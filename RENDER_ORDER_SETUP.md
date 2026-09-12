@@ -8,6 +8,7 @@ Mỗi service là một **Web Service** kiểu Docker, dùng cùng repository Gi
 - Root Directory: `services/catalog-service`
 - Dockerfile Path: `./Dockerfile`
 - Environment variables (Secret): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`
+- Environment variable (Config): `DB_POOL_SIZE=3`
 - Dùng đúng ba biến database và `JWT_SECRET` đang dùng cho Identity Service.
 
 Sau khi trạng thái service là **Live**, sao chép URL public, ví dụ
@@ -18,6 +19,7 @@ Sau khi trạng thái service là **Live**, sao chép URL public, ví dụ
 - Root Directory: `services/order-service`
 - Dockerfile Path: `./Dockerfile`
 - Environment variables (Secret): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`
+- Environment variable (Config): `DB_POOL_SIZE=3`
 - Environment variables (Config):
   - `CATALOG_SERVICE_URL`: URL public của Catalog Service, không thêm `/api`
   - `IDENTITY_SERVICE_URL`: URL public của Identity Service, không thêm `/api`
@@ -43,6 +45,7 @@ chưa tách service. Sau khi lưu, chọn **Redeploy** deployment mới nhất t
 - Root Directory: `services/inventory-service`
 - Dockerfile Path: `./Dockerfile`
 - Environment variables (Secret): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`
+- Environment variable (Config): `DB_POOL_SIZE=3`
 - Config: `IDENTITY_SERVICE_URL` là URL public của Identity Service, không thêm `/api`.
 
 Sau đó thêm `INVENTORY_SERVICE_URL` vào Order Service và `VITE_INVENTORY_API_URL` vào Vercel.
