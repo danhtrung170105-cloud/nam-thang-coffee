@@ -16,7 +16,7 @@ export default function ProductDetail() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const [product, setProduct] = useState(location.state?.product || null);
+  const [product, setProduct] = useState(location.state?.product || findDemoProduct(id) || null);
   const [toppings, setToppings] = useState([]);
   const [size, setSize] = useState(null);
   const [selectedToppings, setSelectedToppings] = useState([]);
@@ -33,10 +33,10 @@ export default function ProductDetail() {
   useEffect(() => {
     let active = true;
     const preset = location.state?.product;
-    setProduct(preset || null);
+    setProduct(preset || findDemoProduct(id) || null);
     setSize(null); setSelectedToppings([]); setSugar('50%'); setIce('Bình thường'); setNote(''); setQuantity(1);
     if (preset) return () => { active = false; };
-    api.get(`/products/${id}`).then((item) => active && setProduct(item)).catch(() => active && setProduct(findDemoProduct(id) || false));
+    api.get(`/products/${id}`).then((item) => active && setProduct(item)).catch(() => {});
     return () => { active = false; };
   }, [id]);
   useEffect(() => {

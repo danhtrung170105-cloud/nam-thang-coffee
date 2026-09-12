@@ -27,7 +27,7 @@ export default function CustomerHeader() {
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(DEMO_PRODUCTS);
   const [language, setLanguage] = useState(() => localStorage.getItem('nam-thang-language') || 'vi');
   const [languageOpen, setLanguageOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);

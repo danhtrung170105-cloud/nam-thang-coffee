@@ -7,17 +7,8 @@ import ProductModal from '../../components/ProductModal';
 import Loading from '../../components/Loading';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../lib/useLanguage';
-import { DEMO_CATEGORIES, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
+import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
 import './menu-modern.css';
-
-const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-const retry = async (request, attempts = 3) => {
-  let lastError;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    try { return await request(); } catch (error) { lastError = error; if (attempt < attempts - 1) await wait(900); }
-  }
-  throw lastError;
-};
 
 export default function Menu() {
   const english = useLanguage() === 'en';
@@ -26,9 +17,11 @@ export default function Menu() {
   const navigate = useNavigate();
   const { tableCode, setTableCode, setFulfillment } = useCart();
 
-  const [categories, setCategories] = useState([]);
-  const [products, setProducts] = useState(null);
-  const [toppings, setToppings] = useState([]);
+  // Hiển thị menu dự phòng ngay lập tức. API thật chỉ chạy nền để thay dữ liệu khi
+  // catalog-service sẵn sàng; khách không còn phải nhìn "Đang tải" trong lúc chờ.
+  const [categories, setCategories] = useState(DEMO_CATEGORIES);
+  const [products, setProducts] = useState(DEMO_PRODUCTS);
+  const [toppings, setToppings] = useState(DEMO_TOPPINGS);
   const [activeCategory, setActiveCategory] = useState(null);
   const [openProduct, setOpenProduct] = useState(null);
   // MỚI: Quản lý sửa món/danh mục/topping ở nơi khác thì trang này tự tải lại, không cần F5 —
@@ -48,17 +41,19 @@ export default function Menu() {
 
   useEffect(() => {
     let active = true;
-    retry(() => api.get('/categories')).then((items) => active && setCategories(items)).catch(() => active && setCategories(DEMO_CATEGORIES));
-    retry(() => api.get('/toppings')).then((items) => active && setToppings(items)).catch(() => active && setToppings(DEMO_TOPPINGS));
+    api.get('/categories').then((items) => active && Array.isArray(items) && items.length && setCategories(items)).catch(() => {});
+    api.get('/toppings').then((items) => active && Array.isArray(items) && items.length && setToppings(items)).catch(() => {});
     return () => { active = false; };
   }, [catalogVersion]);
 
   useEffect(() => {
     let active = true;
-    setProducts(null);
-    retry(() => api.get('/products', { categoryId: activeCategory || undefined, q: searchQuery || undefined, available: true }))
-      .then((items) => active && setProducts(items))
-      .catch(() => active && setProducts(demoProducts({ categoryId: activeCategory, q: searchQuery })));
+    // Đổi tab/tìm kiếm phản hồi tức thì với dữ liệu đã có; request nền không được phép
+    // làm trống danh sách nếu server cloud chậm hoặc chưa được triển khai.
+    setProducts(demoProducts({ categoryId: activeCategory, q: searchQuery }));
+    api.get('/products', { categoryId: activeCategory || undefined, q: searchQuery || undefined, available: true })
+      .then((items) => active && Array.isArray(items) && setProducts(items))
+      .catch(() => {});
     return () => { active = false; };
   }, [activeCategory, searchQuery, catalogVersion]);
 
