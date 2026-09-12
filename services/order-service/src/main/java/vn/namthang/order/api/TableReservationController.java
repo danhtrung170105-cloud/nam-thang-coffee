@@ -58,7 +58,7 @@ public class TableReservationController {
 
   public record Response(String code, Long tableId, String tableName, int floor, String name, String phone,
       String date, String time, int durationHours, String endTime, int guests, String note,
-      String status, boolean canModify) {}
+      String status, boolean canModify, boolean reminderSent) {}
 
   /**
    * MỚI: kết quả 1 yêu cầu gia hạn. result = "EXTENDED" (đã gia hạn ngay trên bàn hiện tại),
@@ -347,6 +347,6 @@ public class TableReservationController {
   private Response dto(TableReservation r) {
     return new Response(r.code, r.table.id, r.table.name, r.table.floor, r.customerName, r.phone,
         r.visitDate, r.visitTime, r.durationHours, r.endTime == null ? null : r.endTime.toString(),
-        r.guests, r.note, r.status.name(), r.status == BookingStatus.CONFIRMED);
+        r.guests, r.note, r.status.name(), r.status == BookingStatus.CONFIRMED, r.reminderSent);
   }
 }
