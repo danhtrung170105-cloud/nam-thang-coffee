@@ -26,7 +26,7 @@ kafka:
   topics:
     inventory-events: namthang.inventory-events
 
-server.port: 8084
+server.port: ${PORT:8084}
 
 management:
   endpoints:

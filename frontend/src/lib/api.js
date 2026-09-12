@@ -1,4 +1,14 @@
+// Ở máy local, một API gateway phục vụ tất cả endpoint qua VITE_API_URL. Trên Render,
+// từng microservice có URL riêng nên frontend tự chọn đúng service theo prefix API.
+// Nếu biến riêng chưa được cấu hình, vẫn lùi về VITE_API_URL để tương thích gateway cũ.
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
+const IDENTITY_BASE_URL = import.meta.env.VITE_IDENTITY_API_URL || BASE_URL;
+const CATALOG_BASE_URL = import.meta.env.VITE_CATALOG_API_URL || BASE_URL;
+const ORDER_BASE_URL = import.meta.env.VITE_ORDER_API_URL || BASE_URL;
+const INVENTORY_BASE_URL = import.meta.env.VITE_INVENTORY_API_URL || BASE_URL;
+const LOYALTY_BASE_URL = import.meta.env.VITE_LOYALTY_API_URL || BASE_URL;
+const PAYMENT_BASE_URL = import.meta.env.VITE_PAYMENT_API_URL || BASE_URL;
+const AI_BASE_URL = import.meta.env.VITE_AI_API_URL || BASE_URL;
 const TOKEN_KEY = 'namthang.token';
 // MỚI (kiến trúc microservices): access token nay chỉ sống 15 phút (trước là 1 ngày) nên cần
 // refresh token dài hạn để tự làm mới mà không bắt khách đăng nhập lại liên tục — xem
@@ -51,13 +61,24 @@ class ApiError extends Error {
 // refresh token bị "dùng" (và xoay vòng) nhiều lần liên tiếp.
 let refreshPromise = null;
 
+function baseUrlFor(path) {
+  if (/^\/(auth|users|customer-memories)(?:\/|$)/.test(path)) return IDENTITY_BASE_URL;
+  if (/^\/(products|categories|toppings|promotions)(?:\/|$)/.test(path)) return CATALOG_BASE_URL;
+  if (/^\/(orders|tables|reservations|dashboard)(?:\/|$)/.test(path)) return ORDER_BASE_URL;
+  if (/^\/inventory(?:\/|$)/.test(path)) return INVENTORY_BASE_URL;
+  if (/^\/loyalty(?:\/|$)/.test(path)) return LOYALTY_BASE_URL;
+  if (/^\/payments(?:\/|$)/.test(path)) return PAYMENT_BASE_URL;
+  if (/^\/ai(?:\/|$)/.test(path)) return AI_BASE_URL;
+  return BASE_URL;
+}
+
 async function tryRefresh() {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     const rt = getRefreshToken();
     if (!rt) return false;
     try {
-      const res = await fetch(`${BASE_URL}/auth/refresh`, {
+      const res = await fetch(`${IDENTITY_BASE_URL}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: rt }),
@@ -79,7 +100,7 @@ async function tryRefresh() {
 }
 
 async function request(path, { method = 'GET', body, auth = true, params, _retried } = {}) {
-  let url = `${BASE_URL}${path}`;
+  let url = `${baseUrlFor(path)}${path}`;
   if (params) {
     const query = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -105,9 +126,9 @@ async function request(path, { method = 'GET', body, auth = true, params, _retri
     });
   } catch (error) {
     if (error?.name === 'AbortError') {
-      throw new ApiError('Máy chủ chưa phản hồi. Hãy kiểm tra Docker Desktop và thử lại.', 504);
+      throw new ApiError('Máy chủ chưa phản hồi. Vui lòng thử lại sau ít phút.', 504);
     }
-    throw new ApiError('Không thể kết nối tới máy chủ. Hãy kiểm tra Docker Desktop.', 0);
+    throw new ApiError('Không thể kết nối tới máy chủ.', 0);
   } finally {
     window.clearTimeout(timeoutId);
   }
