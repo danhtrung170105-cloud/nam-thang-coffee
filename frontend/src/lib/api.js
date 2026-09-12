@@ -112,10 +112,11 @@ async function request(path, { method = 'GET', body, auth = true, params, _retri
   const token = auth ? getToken() : null;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  // Không để giao diện chờ vô hạn khi Docker/gateway có mở cổng nhưng service phía sau
-  // bị treo. Người dùng sẽ nhận được lỗi có thể hiểu được và bấm thử lại được ngay.
+  // Render có thể cần vài chục giây để đánh thức Web Service sau thời gian không có
+  // truy cập. Mốc 8 giây cũ làm checkout tự hủy request trước khi order-service kịp
+  // phản hồi và báo lỗi giả "Máy chủ chưa phản hồi". Vẫn có giới hạn để không chờ vô hạn.
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 45000);
   let res;
   try {
     res = await fetch(url, {
@@ -126,7 +127,7 @@ async function request(path, { method = 'GET', body, auth = true, params, _retri
     });
   } catch (error) {
     if (error?.name === 'AbortError') {
-      throw new ApiError('Máy chủ chưa phản hồi. Vui lòng thử lại sau ít phút.', 504);
+      throw new ApiError('Máy chủ đang khởi động hoặc chưa phản hồi. Vui lòng thử lại sau ít phút.', 504);
     }
     throw new ApiError('Không thể kết nối tới máy chủ.', 0);
   } finally {
