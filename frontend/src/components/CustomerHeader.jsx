@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ClipboardList, Gift, LayoutDashboard, LogOut, Search, Settings, ShoppingBag, User, X } from 'lucide-react';
+import { Gift, LayoutDashboard, LogOut, Search, Settings, ShoppingBag, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../lib/api';
@@ -122,7 +122,6 @@ export default function CustomerHeader() {
               {accountOpen && <div className="account-dropdown">
                 <div className="account-dropdown-user"><span>{user.fullName?.trim().split(/\s+/).slice(-2).map((name) => name[0]).join('').toUpperCase()}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div>
                 <button onClick={() => { navigate('/tai-khoan'); setAccountOpen(false); }}><Settings size={16} /> Thông tin &amp; cài đặt</button>
-                {user.role === 'CUSTOMER' && <button onClick={() => { navigate('/don-hang-cua-toi'); setAccountOpen(false); }}><ClipboardList size={16} /> Đơn hàng của tôi</button>}
                 {STAFF_HOME[user.role] && <button onClick={() => { navigate(STAFF_HOME[user.role]); setAccountOpen(false); }}><LayoutDashboard size={16} /> {user.role === 'OWNER' ? 'Trở về trang quản trị' : user.role === 'MANAGER' ? 'Trở về trang quản lý' : 'Trở về trang làm việc'}</button>}
                 <button className="account-dropdown-logout" onClick={() => { setAccountOpen(false); logout(); navigate('/'); }}><LogOut size={16} /> Đăng xuất</button>
               </div>}
