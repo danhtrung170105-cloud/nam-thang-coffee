@@ -9,6 +9,11 @@ import { formatVnd, ORDER_TYPE_LABEL } from '../../lib/format';
 import './checkout-payment.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
+const DEMO_TABLE_CODES = new Set(Array.from({ length: 36 }, (_, index) => `T${String(index + 1).padStart(2, '0')}`));
+const DEMO_PROMOTIONS = {
+  NAMTHANG10: { description: 'Giảm 10% cho đơn từ 50.000đ', type: 'PERCENT', value: 10, minOrderTotal: 50000 },
+  DEADLINE20K: { description: 'Giảm 20.000đ cho đơn từ 100.000đ', type: 'AMOUNT', value: 20000, minOrderTotal: 100000 },
+};
 
 export default function Checkout() {
   const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear } = useCart();
@@ -33,25 +38,39 @@ export default function Checkout() {
     setTableError('');
     setTableInfo(null);
     if (!code) return;
-    try {
-      const table = await api.get(`/tables/lookup/${encodeURIComponent(code)}`);
-      setTableInfo(table);
-      setTableCode(table.code);
-    } catch (err) {
+    const normalizedCode = code.trim().toUpperCase();
+    // Order service chưa được triển khai trên cloud, nên kiểm tra ngay theo danh sách
+    // 36 bàn chuẩn (T01–T36). Khi service chạy, nó vẫn là nguồn xác nhận trạng thái bàn.
+    if (!DEMO_TABLE_CODES.has(normalizedCode)) {
       setTableError('Không tìm thấy bàn với mã này');
+      return;
     }
+    const number = Number(normalizedCode.slice(1));
+    const table = { code: normalizedCode, name: `Bàn ${normalizedCode}`, status: 'AVAILABLE', floor: Math.ceil(number / 6) };
+    setTableInfo(table);
+    setTableCode(table.code);
   };
 
   const applyPromo = async () => {
     setPromoError('');
     setPromoPreview(null);
     if (!promoCode.trim()) return;
-    try {
-      const preview = await api.get(`/promotions/lookup/${encodeURIComponent(promoCode.trim())}`, { subtotal });
-      setPromoPreview(preview);
-    } catch (err) {
-      setPromoError(err.message || 'Mã khuyến mãi không hợp lệ');
+    const code = promoCode.trim().toUpperCase();
+    const promotion = DEMO_PROMOTIONS[code];
+    // Không gọi sang Identity Service cho endpoint khuyến mãi (nó không sở hữu endpoint
+    // này) để tránh trả lỗi "Yêu cầu đăng nhập" gây hiểu nhầm cho khách.
+    if (!promotion) {
+      setPromoError('Mã khuyến mãi không hợp lệ');
+      return;
     }
+    if (subtotal < promotion.minOrderTotal) {
+      setPromoError(`${code} áp dụng cho đơn từ ${formatVnd(promotion.minOrderTotal)}`);
+      return;
+    }
+    const discount = promotion.type === 'PERCENT'
+      ? Math.floor((subtotal * promotion.value) / 100)
+      : Math.min(subtotal, promotion.value);
+    setPromoPreview({ ...promotion, discount });
   };
 
   const submit = async () => {
