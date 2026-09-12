@@ -1,0 +1,2 @@
+.hero:before{background:linear-gradient(90deg,#251811 0%,rgba(37,24,17,.93) 34%,rgba(37,24,17,.64) 51%,rgba(37,24,17,.18) 76%,rgba(37,24,17,.04) 100%)!important}.hero-copy{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important;backdrop-filter:none!important}.hero-copy>p:not(.eyebrow){background:transparent!important;color:#fff!important}.hero-copy>p:not(.eyebrow)::first-letter{color:#efbb95!important}.hero h1{max-width:570px}.hero-copy{max-width:600px!important}
+

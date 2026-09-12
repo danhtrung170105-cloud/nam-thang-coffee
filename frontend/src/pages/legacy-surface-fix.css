@@ -1,0 +1,11 @@
+/* Let the customer content blend into the page's cream background. */
+.legacy { background: transparent !important; }
+
+/* The layout wrapper already provides page spacing, so avoid adding a second
+   large top gap before the hero. */
+.legacy-main { padding-top: 0 !important; }
+
+/* CustomerLayout already has page padding; on the old home page it made the
+   hero sit unnecessarily far below the header. */
+main:has(.legacy) { padding-top: 16px !important; }
+

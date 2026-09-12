@@ -1,0 +1,81 @@
+import { ArrowUp, ArrowUpRight, Bot, Mail, MessageCircle, Music, Phone, Send, Sparkles, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
+import { ambientTrackCredit, isAmbientPlaying, toggleAmbientSound } from '../lib/ambientSound';
+import './floating-actions.css';
+
+export default function FloatingActions() {
+  const [showTop, setShowTop] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiInput, setAiInput] = useState('');
+  const [aiMessages, setAiMessages] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 420);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    setMusicOn(isAmbientPlaying());
+  }, []);
+
+  const handleToggleMusic = async () => {
+    const nowPlaying = await toggleAmbientSound();
+    setMusicOn(nowPlaying);
+    setShowHint(false);
+  };
+
+  const askAssistant = async (event) => {
+    event.preventDefault();
+    const message = aiInput.trim();
+    if (!message || aiLoading) return;
+    setAiMessages((current) => [...current, { role: 'user', text: message }]);
+    setAiInput('');
+    setAiLoading(true);
+    try {
+      const response = await api.post('/ai/chat', { message });
+      setAiMessages((current) => [...current, { role: 'ai', text: response.reply }]);
+    } catch {
+      setAiMessages((current) => [...current, { role: 'ai', text: 'Trợ lý đang bận một chút. Bạn thử lại sau nhé.' }]);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  return <div className="floating-actions">
+    {aiOpen && <section className="ai-popover" aria-label="Trợ lý chọn món">
+      <button className="contact-close" onClick={() => setAiOpen(false)} aria-label="Đóng"><X size={17} /></button>
+      <div className="ai-popover-head"><span><Bot size={19} /></span><div><b>Năm Tháng AI</b><small><i /> Trợ lý chọn món đang sẵn sàng</small></div></div>
+      <div className={`ai-mini-dialogue${aiMessages.length ? ' has-messages' : ''}`}>
+        {!aiMessages.length && <div className="ai-mini-empty"><span><Sparkles size={20} /></span><b>Hôm nay bạn muốn uống gì?</b><p>Nói về khẩu vị, tâm trạng hoặc khoảng giá — mình sẽ gợi ý món phù hợp.</p></div>}
+        {aiMessages.map((item, index) => <div className={`ai-mini-message ${item.role}`} key={`${item.role}-${index}`}><span>{item.role === 'ai' && <Sparkles size={12} />}</span><p>{item.text}</p></div>)}
+        {aiLoading && <div className="ai-mini-typing"><i /><i /><i /></div>}
+      </div>
+      {!aiMessages.length && <div className="ai-mini-suggestions"><button onClick={() => { setAiInput('Mình muốn đồ ít ngọt, khoảng 40.000đ'); }}>Đồ ít ngọt, khoảng 40.000đ</button><button onClick={() => { setAiInput('Gợi ý một món giúp mình tỉnh táo'); }}>Gợi ý món tỉnh táo</button></div>}
+      <form className="ai-popover-form" onSubmit={askAssistant}><input value={aiInput} onChange={(event) => setAiInput(event.target.value)} placeholder="Ví dụ: đồ ít ngọt, 40.000đ" autoFocus /><button type="submit" disabled={aiLoading || !aiInput.trim()} aria-label="Gửi câu hỏi">{aiLoading ? <i /> : <Send size={17} />}</button></form>
+    </section>}
+    {open && <section className="contact-popover" aria-label="Kênh liên hệ Năm Tháng"><button className="contact-close" onClick={() => setOpen(false)} aria-label="Đóng"><X size={17} /></button><div className="contact-popover-head"><div className="contact-popover-icon"><MessageCircle size={19} /></div><div><b>Liên hệ Năm Tháng</b><span><i /> Đang sẵn sàng hỗ trợ</span></div></div><p>Chọn kênh thuận tiện nhất, chúng mình sẽ phản hồi trong giờ mở cửa.</p><div className="contact-channels"><a className="contact-channel phone" href="tel:0900000000"><span><Phone size={17} /></span><div><small>GỌI ĐIỆN</small><b>0900 000 000</b></div><ArrowUpRight size={15} /></a><a className="contact-channel zalo" href="https://zalo.me/0900000000" target="_blank" rel="noreferrer"><span className="zalo-mark">Z</span><div><small>NHẮN QUA ZALO</small><b>Năm Tháng Coffee</b></div><ArrowUpRight size={15} /></a><a className="contact-channel email" href="mailto:hello@namthang.coffee"><span><Mail size={17} /></span><div><small>EMAIL</small><b>hello@namthang.coffee</b></div><ArrowUpRight size={15} /></a></div><footer>07:00 – 22:00 · Phản hồi mỗi ngày</footer></section>}
+    <button className={`ai-fab${aiOpen ? ' active' : ''}`} onClick={() => { setAiOpen((current) => !current); setOpen(false); }} aria-label="Trợ lý chọn món" aria-expanded={aiOpen}><Bot size={21} /><span>Trợ lý chọn món</span></button>
+    <button className="contact-fab" onClick={() => { setOpen((current) => !current); setAiOpen(false); }} aria-label="Liên hệ"><MessageCircle size={20} /></button>
+    <div style={{ position: 'relative' }}>
+      {showHint && <span className="music-hint"><b>{musicOn ? 'Đang phát nhạc nền' : 'Bật nhạc nền quán'}</b><small>{ambientTrackCredit}</small></span>}
+      <button
+        className={`music-fab${musicOn ? ' playing' : ''}`}
+        onClick={handleToggleMusic}
+        onMouseEnter={() => setShowHint(true)}
+        onMouseLeave={() => setShowHint(false)}
+        aria-label={musicOn ? 'Tắt giai điệu Năm Tháng' : 'Bật giai điệu Năm Tháng'}
+        aria-pressed={musicOn}
+      >
+        {musicOn ? <span className="music-bars"><span /><span /><span /><span /></span> : <Music size={18} />}
+      </button>
+    </div>
+    {showTop && <button className="top-fab" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Về đầu trang"><ArrowUp size={20} /></button>}
+  </div>;
+}

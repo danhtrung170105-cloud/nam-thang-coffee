@@ -1,0 +1,45 @@
+package vn.namthang.order.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import vn.namthang.order.domain.OrderItem;
+
+import java.util.List;
+
+/**
+ * Gọi ĐỒNG BỘ sang inventory-service khi chuyển đơn sang PREPARING — nếu thiếu nguyên
+ * liệu, inventory-service trả lỗi 400 và RestClient sẽ ném HttpClientErrorException,
+ * order-service KHÔNG bắt riêng (để nó rơi thẳng xuống GlobalExceptionHandler.upstream()),
+ * giữ đúng hành vi "chặn chuyển trạng thái nếu thiếu kho" của bản gốc.
+ */
+@Service
+public class InventoryClient {
+  private final RestClient client;
+
+  public record OrderItemQty(Long productId, String productName, int quantity) {}
+  public record EnsureAndDeductRequest(List<OrderItemQty> items) {}
+  public record LowStockCount(long count) {}
+
+  public InventoryClient(RestClient.Builder builder, @Value("${services.inventory-base-url}") String baseUrl) {
+    this.client = builder.baseUrl(baseUrl).build();
+  }
+
+  public void ensureAndDeduct(List<OrderItem> items) {
+    List<OrderItemQty> qtys = items.stream()
+        .map(i -> new OrderItemQty(i.productId, i.productName, i.quantity))
+        .toList();
+    client.post().uri("/internal/inventory/ensure-and-deduct")
+        .body(new EnsureAndDeductRequest(qtys))
+        .retrieve().toBodilessEntity();
+  }
+
+  public long lowStockCount() {
+    try {
+      LowStockCount r = client.get().uri("/internal/inventory/low-stock-count").retrieve().body(LowStockCount.class);
+      return r == null ? 0 : r.count();
+    } catch (Exception e) {
+      return 0;
+    }
+  }
+}

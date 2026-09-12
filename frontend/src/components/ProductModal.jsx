@@ -1,0 +1,130 @@
+import { useMemo, useState } from 'react';
+import { X, Minus, Plus } from 'lucide-react';
+import { formatVnd } from '../lib/format';
+import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
+
+export default function ProductModal({ product, toppings, onClose }) {
+  const { addItem } = useCart();
+  const { push } = useToast();
+  const defaultSize = product.sizes?.find((s) => s.isDefault) || product.sizes?.[0] || null;
+  const [size, setSize] = useState(defaultSize?.label || null);
+  const [selectedToppings, setSelectedToppings] = useState([]);
+  const [quantity, setQuantity] = useState(1);
+  const [sugar, setSugar] = useState('50%');
+  const [ice, setIce] = useState('Bình thường');
+  const [note, setNote] = useState('');
+
+  const availableToppings = (toppings || []).filter((t) => t.available);
+  const isDrink = !/bánh|ăn nhẹ/i.test(product.category?.name || '');
+
+  const unitPrice = useMemo(() => {
+    let price = Number(product.basePrice);
+    if (size) {
+      const s = product.sizes.find((x) => x.label === size);
+      if (s) price += Number(s.priceDelta);
+    }
+    selectedToppings.forEach((name) => {
+      const t = availableToppings.find((x) => x.name === name);
+      if (t) price += Number(t.price);
+    });
+    return price;
+  }, [product, size, selectedToppings, availableToppings]);
+
+  const toggleTopping = (name) => {
+    setSelectedToppings((prev) => (prev.includes(name) ? prev.filter((t) => t !== name) : [...prev, name]));
+  };
+
+  const handleAdd = () => {
+    addItem(product, { size, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note });
+    push(`Đã thêm ${product.name} vào giỏ`, 'success');
+    onClose();
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div>
+            <span className="eyebrow">{product.category?.name}</span>
+            <h2>{product.name}</h2>
+          </div>
+          <button className="round" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <p className="muted">{product.description}</p>
+
+        {product.sizes?.length > 0 && (
+          <div className="option-group">
+            <h4>Size</h4>
+            <div className="option-list">
+              {product.sizes.map((s) => (
+                <button
+                  key={s.label}
+                  className={`option-pill${size === s.label ? ' selected' : ''}`}
+                  onClick={() => setSize(s.label)}
+                >
+                  {s.label} {Number(s.priceDelta) > 0 ? `+${formatVnd(s.priceDelta)}` : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {isDrink && availableToppings.length > 0 && (
+          <div className="option-group">
+            <h4>Topping thêm</h4>
+            <div className="option-list">
+              {availableToppings.map((t) => (
+                <button
+                  key={t.name}
+                  className={`option-pill${selectedToppings.includes(t.name) ? ' selected' : ''}`}
+                  onClick={() => toggleTopping(t.name)}
+                >
+                  {t.name} +{formatVnd(t.price)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {isDrink && <div className="option-group">
+          <h4>Mức đường</h4>
+          <div className="option-list">
+            {['0%', '30%', '50%', '70%', '100%'].map((level) => <button key={level} className={`option-pill${sugar === level ? ' selected' : ''}`} onClick={() => setSugar(level)}>{level}</button>)}
+          </div>
+        </div>}
+
+        {isDrink && <div className="option-group">
+          <h4>Mức đá</h4>
+          <div className="option-list">
+            {['Không đá', 'Ít đá', 'Bình thường'].map((level) => <button key={level} className={`option-pill${ice === level ? ' selected' : ''}`} onClick={() => setIce(level)}>{level}</button>)}
+          </div>
+        </div>}
+
+        <div className="option-group">
+          <h4>Ghi chú cho quán <small>(tuỳ chọn)</small></h4>
+          <textarea className="product-note" rows="2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="VD: tách riêng đá, giao ra bàn khi xong..." />
+        </div>
+
+        <div className="option-group" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <h4 style={{ margin: 0 }}>Số lượng</h4>
+          <div className="counter">
+            <button onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
+              <Minus size={13} />
+            </button>
+            {quantity}
+            <button onClick={() => setQuantity((q) => q + 1)}>
+              <Plus size={13} />
+            </button>
+          </div>
+        </div>
+
+        <button className="primary" onClick={handleAdd}>
+          Thêm vào giỏ · {formatVnd(unitPrice * quantity)}
+        </button>
+      </div>
+    </div>
+  );
+}

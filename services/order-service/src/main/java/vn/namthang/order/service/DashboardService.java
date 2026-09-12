@@ -1,0 +1,109 @@
+package vn.namthang.order.service;
+
+import vn.namthang.order.api.dto.DashboardDtos.*;
+import vn.namthang.order.domain.CafeOrder;
+import vn.namthang.order.domain.OrderItem;
+import vn.namthang.order.domain.OrderStatus;
+import vn.namthang.order.repo.OrderRepository;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Tương đương bản gốc (vn.namthang.service.DashboardService) — toàn bộ phép tính (doanh
+ * thu theo ngày, xếp hạng món, giờ cao điểm) GIỮ NGUYÊN 100%, chỉ khác 2 chỗ vốn phải
+ * JOIN sang bảng của service khác ở bản gốc (inventoryService.lowStock().size() và
+ * users.findByRole(CUSTOMER).size()) — nay gọi REST nội bộ qua InventoryClient/
+ * IdentityClient thay vì gọi thẳng bean cùng process.
+ */
+@Service
+public class DashboardService {
+  private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+  private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("dd/MM");
+
+  private final OrderRepository orders;
+  private final InventoryClient inventoryClient;
+  private final IdentityClient identityClient;
+
+  public DashboardService(OrderRepository orders, InventoryClient inventoryClient, IdentityClient identityClient) {
+    this.orders = orders;
+    this.inventoryClient = inventoryClient;
+    this.identityClient = identityClient;
+  }
+
+  public DashboardResponse build(int days) {
+    List<CafeOrder> all = orders.findAll();
+    List<CafeOrder> completed = all.stream().filter(o -> o.status == OrderStatus.COMPLETED).toList();
+
+    ZonedDateTime todayStart = ZonedDateTime.now(ZONE).toLocalDate().atStartOfDay(ZONE);
+    BigDecimal revenueToday = completed.stream()
+        .filter(o -> o.createdAt.isAfter(todayStart.toInstant()))
+        .map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal revenueTotal = completed.stream().map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
+    long ordersToday = all.stream().filter(o -> o.createdAt.isAfter(todayStart.toInstant())).count();
+    long activeOrders = all.stream()
+        .filter(o -> !Set.of(OrderStatus.COMPLETED, OrderStatus.CANCELLED).contains(o.status)).count();
+
+    Summary summary = new Summary(
+        revenueToday, revenueTotal, ordersToday, all.size(), activeOrders,
+        (int) inventoryClient.lowStockCount(), (int) identityClient.countByRole("CUSTOMER"));
+
+    List<DayRevenue> revenueByDay = buildRevenueByDay(completed, days);
+    List<ProductRank> ranked = rankProducts(completed);
+    List<ProductRank> top = ranked.stream().sorted(Comparator.comparingLong(ProductRank::quantitySold).reversed()).limit(5).toList();
+    List<ProductRank> slow = ranked.stream().sorted(Comparator.comparingLong(ProductRank::quantitySold)).limit(5).toList();
+    List<HourBucket> peakHours = buildPeakHours(all);
+
+    return new DashboardResponse(summary, revenueByDay, top, slow, peakHours);
+  }
+
+  private List<DayRevenue> buildRevenueByDay(List<CafeOrder> completed, int days) {
+    Map<String, BigDecimal> revenueMap = new LinkedHashMap<>();
+    Map<String, Long> countMap = new LinkedHashMap<>();
+    ZonedDateTime cursor = ZonedDateTime.now(ZONE).toLocalDate().atStartOfDay(ZONE).minusDays(days - 1L);
+    for (int i = 0; i < days; i++) {
+      revenueMap.put(cursor.format(DAY_FMT), BigDecimal.ZERO);
+      countMap.put(cursor.format(DAY_FMT), 0L);
+      cursor = cursor.plusDays(1);
+    }
+    for (CafeOrder order : completed) {
+      String key = order.createdAt.atZone(ZONE).format(DAY_FMT);
+      if (revenueMap.containsKey(key)) {
+        revenueMap.merge(key, order.total, BigDecimal::add);
+        countMap.merge(key, 1L, Long::sum);
+      }
+    }
+    return revenueMap.entrySet().stream()
+        .map(e -> new DayRevenue(e.getKey(), e.getValue(), countMap.get(e.getKey())))
+        .toList();
+  }
+
+  private List<ProductRank> rankProducts(List<CafeOrder> completed) {
+    Map<Long, String> names = new HashMap<>();
+    Map<Long, long[]> qty = new HashMap<>();
+    Map<Long, BigDecimal> revenue = new HashMap<>();
+    for (CafeOrder order : completed) {
+      for (OrderItem item : order.items) {
+        names.put(item.productId, item.productName);
+        qty.merge(item.productId, new long[]{item.quantity}, (a, b) -> new long[]{a[0] + b[0]});
+        revenue.merge(item.productId, item.lineTotal, BigDecimal::add);
+      }
+    }
+    return names.keySet().stream()
+        .map(id -> new ProductRank(id, names.get(id), qty.get(id)[0], revenue.getOrDefault(id, BigDecimal.ZERO)))
+        .collect(Collectors.toList());
+  }
+
+  private List<HourBucket> buildPeakHours(List<CafeOrder> all) {
+    Map<Integer, Long> byHour = all.stream()
+        .collect(Collectors.groupingBy(o -> o.createdAt.atZone(ZONE).getHour(), Collectors.counting()));
+    List<HourBucket> buckets = new ArrayList<>();
+    for (int h = 0; h < 24; h++) buckets.add(new HourBucket(h, byHour.getOrDefault(h, 0L)));
+    return buckets;
+  }
+}

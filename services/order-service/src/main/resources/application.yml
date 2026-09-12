@@ -1,0 +1,42 @@
+spring:
+  application.name: order-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/order_db}
+    username: ${DB_USER:namthang}
+    password: ${DB_PASSWORD:namthang}
+  jpa:
+    hibernate.ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:namthang-dev-secret-change-me}
+
+services:
+  catalog-base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+  inventory-base-url: ${INVENTORY_SERVICE_URL:http://localhost:8084}
+  loyalty-base-url: ${LOYALTY_SERVICE_URL:http://localhost:8085}
+  identity-base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+
+kafka:
+  topics:
+    order-events: namthang.order-events
+    table-events: namthang.table-events
+
+server.port: 8083
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

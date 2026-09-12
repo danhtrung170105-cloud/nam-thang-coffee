@@ -1,0 +1,90 @@
+/* Final responsive layer: the header is sized from the available viewport,
+   never from a fixed desktop width. */
+.customer-head {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  transform: none !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Desktop: reserve a proper column for every group instead of letting the
+   fixed legacy columns push the account and bag outside the viewport. */
+@media (min-width: 1250px) {
+  .customer-head {
+    display: grid !important;
+    grid-template-columns: minmax(230px, 280px) minmax(250px, 360px) minmax(0, 1fr) auto !important;
+    align-items: center !important;
+    height: 82px !important;
+    min-height: 0 !important;
+    padding: 0 clamp(32px, 4vw, 76px) !important;
+    gap: clamp(12px, 1.35vw, 24px) !important;
+  }
+  .customer-head .brand { width: auto !important; min-width: 0 !important; }
+  .customer-search { width: auto !important; min-width: 0 !important; max-width: none !important; }
+  .customer-head nav { width: auto !important; min-width: 0 !important; margin: 0 !important; justify-content: space-between !important; gap: clamp(8px, .9vw, 14px) !important; flex-wrap: nowrap !important; }
+  .customer-head nav a, .customer-head nav .lang-btn { flex: 0 0 auto !important; font-size: 12px !important; }
+  .customer-head .head-actions { margin: 0 !important; min-width: 0 !important; }
+  .customer-head .customer-bag { width: 50px !important; height: 50px !important; min-width: 50px !important; }
+}
+
+@media (min-width: 901px) and (max-width: 1249px) {
+  .customer-head {
+    display: grid !important;
+    grid-template-columns: minmax(155px, 1.05fr) minmax(150px, 2.2fr) auto auto auto !important;
+    align-items: center !important;
+    height: clamp(76px, 7.1vw, 88px) !important;
+    min-height: 0 !important;
+    padding: 0 clamp(16px, 2.2vw, 28px) !important;
+    gap: clamp(7px, 1vw, 15px) !important;
+  }
+
+  .customer-head .brand {
+    display: grid !important;
+    width: auto !important;
+    min-width: 0 !important;
+    grid-template-columns: clamp(22px, 2vw, 28px) minmax(0, 1fr) !important;
+    grid-template-rows: clamp(22px, 2.3vw, 28px) 10px !important;
+  }
+  .customer-head .brand svg { width: clamp(20px, 2vw, 25px) !important; height: clamp(20px, 2vw, 25px) !important; }
+  .customer-head .brand span { font-size: clamp(20px, 2.15vw, 27px) !important; line-height: 1 !important; }
+  .customer-head .brand small { font-size: clamp(6px, .65vw, 8px) !important; letter-spacing: 1px !important; }
+
+  .customer-search {
+    min-width: 0 !important;
+    width: auto !important;
+    height: clamp(42px, 4.1vw, 50px) !important;
+    padding: 0 clamp(11px, 1.4vw, 16px) !important;
+  }
+  .customer-search input { min-width: 0 !important; font-size: clamp(12px, 1.2vw, 15px) !important; }
+
+  .customer-head nav {
+    display: flex !important;
+    width: auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    gap: clamp(4px, .8vw, 10px) !important;
+    overflow: visible !important;
+  }
+  .customer-head nav a, .customer-head nav .lang-btn {
+    flex: 0 0 auto !important;
+    padding: clamp(6px, .7vw, 8px) clamp(2px, .4vw, 5px) !important;
+    font-size: clamp(9px, .92vw, 12px) !important;
+  }
+  .customer-head nav a.active { padding: clamp(8px, .85vw, 10px) clamp(7px, .9vw, 11px) !important; }
+
+  .customer-head .head-actions { min-width: 0 !important; margin: 0 !important; }
+  .account-entry > svg { width: clamp(27px, 2.6vw, 32px) !important; height: clamp(27px, 2.6vw, 32px) !important; }
+  .customer-head .customer-bag { flex: 0 0 clamp(40px, 4vw, 46px) !important; width: clamp(40px, 4vw, 46px) !important; height: clamp(40px, 4vw, 46px) !important; }
+}
+
+@media (min-width: 901px) and (max-width: 1080px) {
+  .account-entry span { display: none !important; }
+}
+
+@media (max-width: 900px) {
+  .customer-head { min-width: 0 !important; }
+}
+

@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { ClipboardList, Gift, LayoutDashboard, LogOut, Search, Settings, ShoppingBag, User, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+import { api } from '../lib/api';
+import BrandLogo from './BrandLogo';
+import './customer-header-clean.css';
+
+const searchKey = (value = '') => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+const STAFF_HOME = {
+  STAFF: '/nhan-vien',
+  BARISTA: '/pha-che',
+  CASHIER: '/thu-ngan',
+  MANAGER: '/quan-ly',
+  OWNER: '/quan-ly',
+};
+
+export default function CustomerHeader() {
+  const { user, logout } = useAuth();
+  const { count } = useCart();
+  const navigate = useNavigate();
+  const searchInputRef = useRef(null);
+  const searchFormRef = useRef(null);
+  const [placeholder, setPlaceholder] = useState('');
+  const [searchText, setSearchText] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [language, setLanguage] = useState(() => localStorage.getItem('nam-thang-language') || 'vi');
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [loyaltyPoints, setLoyaltyPoints] = useState(null);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSuggestions([]);
+    // Bỏ con trỏ nhập liệu ngay cả khi lớp nền tối đã bắt sự kiện click.
+    window.requestAnimationFrame(() => {
+      searchInputRef.current?.blur();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+  };
+  useEffect(() => {
+    // Điểm thành viên là quyền lợi khách hàng; nhân sự khi xem giao diện người dùng
+    // không được hiển thị hoặc gọi dữ liệu tích điểm.
+    if (!user || user.role !== 'CUSTOMER') { setLoyaltyPoints(null); return; }
+    api.get('/loyalty/me').then((balance) => setLoyaltyPoints(balance.points)).catch(() => setLoyaltyPoints(null));
+  }, [user]);
+  useEffect(() => {
+    const phrases = language === 'en' ? ['Try Matcha', 'Search Vietnamese iced coffee', 'What would you like to drink?'] : ['Thử Matcha', 'Tìm cà phê sữa đá', 'Bạn muốn uống gì hôm nay?'];
+    let phrase = 0, position = 0, deleting = false, pause = 0;
+    const timer = window.setInterval(() => {
+      if (pause) { pause -= 1; return; }
+      const text = phrases[phrase];
+      if (!deleting) { position += 1; setPlaceholder(text.slice(0, position)); if (position === text.length) { deleting = true; pause = 18; } }
+      else if (position <= 1) {
+        deleting = false;
+        phrase = (phrase + 1) % phrases.length;
+        position = 1;
+        setPlaceholder(phrases[phrase].slice(0, position));
+        pause = 5;
+      } else {
+        position -= 1;
+        setPlaceholder(text.slice(0, position));
+      }
+    }, 70);
+    return () => window.clearInterval(timer);
+  }, [language]);
+  const changeLanguage = (nextLanguage) => { setLanguage(nextLanguage); setLanguageOpen(false); localStorage.setItem('nam-thang-language', nextLanguage); window.dispatchEvent(new CustomEvent('namthang-language-change', { detail: nextLanguage })); };
+  useEffect(() => { api.get('/products', { available: true }).then(setProducts).catch(() => setProducts([])); }, []);
+  useEffect(() => {
+    const term = searchKey(searchText.trim());
+    if (!searchOpen || !term) { setSuggestions([]); return; }
+    setSuggestions(products.filter((product) => searchKey(product.name).startsWith(term)).slice(0, 5));
+  }, [products, searchOpen, searchText]);
+  useEffect(() => {
+    if (!searchOpen) return undefined;
+    const handleOutsidePointer = (event) => {
+      if (!searchFormRef.current?.contains(event.target)) closeSearch();
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer, true);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointer, true);
+  }, [searchOpen]);
+
+  return (
+    <header className="customer-head">
+      {searchOpen && <button className="search-dim" type="button" aria-label={language === 'en' ? 'Close search' : 'Đóng tìm kiếm'} onPointerDown={closeSearch} />}
+      <NavLink to="/" className="brand brand-plain brand-footer-logo" aria-label="Năm Tháng Coffee">
+        <BrandLogo height={66} />
+        <span className="customer-brand-wordmark"><b>Năm Tháng</b><small>COFFEE &amp; STORIES</small></span>
+      </NavLink>
+      <form ref={searchFormRef} className="customer-search" onSubmit={(event) => { event.preventDefault(); const term = searchText.trim(); if (term) navigate(`/menu?q=${encodeURIComponent(term)}`); else navigate('/menu'); closeSearch(); }}>
+        <Search size={17} /><input ref={searchInputRef} value={searchText} onChange={(event) => setSearchText(event.target.value)} onFocus={() => setSearchOpen(true)} placeholder={placeholder} aria-label={language === 'en' ? 'Search drinks' : 'Tìm món'} />
+        {searchText && <button className="search-clear" type="button" aria-label={language === 'en' ? 'Clear search' : 'Xóa nội dung tìm kiếm'} onClick={() => { setSearchText(''); setSuggestions([]); }}><X size={16} /></button>}
+        {searchOpen && searchText.trim() && <div className="search-suggestions">{suggestions.length ? suggestions.map((product) => <button type="button" key={product.id} onMouseDown={(event) => event.preventDefault()} onClick={() => { setSearchText(product.name); navigate(`/menu?q=${encodeURIComponent(product.name)}`); setSearchOpen(false); }}><span>{product.name}</span><small>{product.categoryName || product.category?.name || (language === 'en' ? 'Menu' : 'Thực đơn')}</small></button>) : <p>{language === 'en' ? 'No matching drinks found.' : 'Không tìm thấy món phù hợp.'}</p>}</div>}
+      </form>
+      <nav>
+        <NavLink to="/" end>
+          {language === 'en' ? 'Home' : 'Trang chủ'}
+        </NavLink>
+        <NavLink to="/menu">{language === 'en' ? 'Menu' : 'Thực đơn'}</NavLink>
+        <NavLink to="/dat-ban">{language === 'en' ? 'Book a table' : 'Đặt bàn'}</NavLink>
+        <NavLink to="/cau-chuyen-nam-thang">{language === 'en' ? 'About us' : 'Về chúng tôi'}</NavLink>
+        <NavLink to="/khong-gian-quan">{language === 'en' ? 'Our space' : 'Không gian quán'}</NavLink>
+        <NavLink to="/khuyen-mai">{language === 'en' ? 'Offers' : 'Khuyến mãi'}</NavLink>
+        <NavLink to="/chinh-sach-doi-tra">{language === 'en' ? 'Warranty policy' : 'Chính sách bảo hành'}</NavLink>
+        <div className="language-picker"><button type="button" className="lang-btn" onClick={() => setLanguageOpen((open) => !open)}>{language === 'en' ? 'EN' : 'VI'}⌄</button>{languageOpen && <div className="language-options"><button type="button" onClick={() => changeLanguage('vi')}>VI&nbsp; {language === 'en' ? 'Vietnamese' : 'Tiếng Việt'}</button><button type="button" onClick={() => changeLanguage('en')}>EN&nbsp; English</button></div>}</div>
+      </nav>
+      <div className="head-actions">
+        {user ? (
+          <>
+            {user.role === 'CUSTOMER' && loyaltyPoints !== null && (
+              <button className="loyalty-pill" onClick={() => navigate('/tai-khoan')} title="Điểm tích luỹ của bạn">
+                <Gift size={13} /><b>{loyaltyPoints.toLocaleString('vi-VN')}</b><small>{language === 'en' ? 'pts' : 'điểm'}</small>
+              </button>
+            )}
+            <div className="account-menu">
+              <button className="icon-btn account-menu-trigger" onClick={() => setAccountOpen((open) => !open)} title={user.fullName} aria-label="Mở menu tài khoản" aria-expanded={accountOpen}>
+                <User size={17} />
+              </button>
+              {accountOpen && <div className="account-dropdown">
+                <div className="account-dropdown-user"><span>{user.fullName?.trim().split(/\s+/).slice(-2).map((name) => name[0]).join('').toUpperCase()}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div>
+                <button onClick={() => { navigate('/tai-khoan'); setAccountOpen(false); }}><Settings size={16} /> Thông tin &amp; cài đặt</button>
+                {user.role === 'CUSTOMER' && <button onClick={() => { navigate('/don-hang-cua-toi'); setAccountOpen(false); }}><ClipboardList size={16} /> Đơn hàng của tôi</button>}
+                {STAFF_HOME[user.role] && <button onClick={() => { navigate(STAFF_HOME[user.role]); setAccountOpen(false); }}><LayoutDashboard size={16} /> {user.role === 'OWNER' ? 'Trở về trang quản trị' : user.role === 'MANAGER' ? 'Trở về trang quản lý' : 'Trở về trang làm việc'}</button>}
+                <button className="account-dropdown-logout" onClick={() => { setAccountOpen(false); logout(); navigate('/'); }}><LogOut size={16} /> Đăng xuất</button>
+              </div>}
+            </div>
+          </>
+        ) : (
+          <button className="account-entry" onClick={() => navigate('/dang-nhap')}>
+            <User size={17} /><span><b>{language === 'en' ? 'Account' : 'Tài khoản'}</b><small>{language === 'en' ? 'Sign in' : 'Đăng nhập'}</small></span>
+          </button>
+        )}
+        <button className="bag customer-bag" onClick={() => navigate('/gio-hang')} aria-label={language === 'en' ? 'Shopping cart' : 'Giỏ hàng'}>
+          <ShoppingBag size={15} />
+          {count}
+        </button>
+      </div>
+    </header>
+  );
+}

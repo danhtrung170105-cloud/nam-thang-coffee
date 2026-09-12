@@ -1,0 +1,118 @@
+import { useEffect, useState } from 'react';
+import { Gift, Plus, Trash2 } from 'lucide-react';
+import StaffShell from '../../components/StaffShell';
+import Loading from '../../components/Loading';
+import { api } from '../../lib/api';
+import { useRealtime } from '../../lib/ws';
+import { useToast } from '../../context/ToastContext';
+import { formatVnd } from '../../lib/format';
+import { MANAGER_NAV } from './nav';
+
+const emptyForm = { code: '', description: '', type: 'PERCENT', value: 10, minOrderTotal: 0, active: true };
+
+export default function PromotionManagement() {
+  const [promotions, setPromotions] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const { push } = useToast();
+
+  const load = () => {
+    api.get('/promotions').then(setPromotions).catch(() => setPromotions([]));
+  };
+
+  useEffect(load, []);
+  // MỚI: tự làm mới khi khuyến mãi bị đổi từ nơi khác — xem CatalogEventsProducer.
+  useRealtime('/topic/catalog', load);
+
+  const create = async () => {
+    if (!form.code.trim()) return;
+    try {
+      await api.post('/promotions', {
+        code: form.code.trim().toUpperCase(),
+        description: form.description,
+        type: form.type,
+        value: Number(form.value),
+        minOrderTotal: Number(form.minOrderTotal),
+        active: true,
+      });
+      setForm(emptyForm);
+      push('Đã tạo khuyến mãi', 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể tạo khuyến mãi', 'error');
+    }
+  };
+
+  const toggleActive = async (p) => {
+    await api.patch(`/promotions/${p.id}`, { ...p, active: !p.active });
+    load();
+  };
+
+  const remove = async (id) => {
+    await api.del(`/promotions/${id}`);
+    load();
+  };
+
+  if (promotions === null) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
+
+  return (
+    <StaffShell navItems={MANAGER_NAV}>
+      <div className="work-top">
+        <div>
+          <h1>Khuyến mãi</h1>
+          <p>Tạo mã giảm giá cho khách áp dụng lúc đặt món.</p>
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 20 }}>
+        <h2>
+          <Plus size={18} /> Tạo mã mới
+        </h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+          <input placeholder="Mã (VD: SUMMER10)" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />
+          <select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}>
+            <option value="PERCENT">Giảm theo %</option>
+            <option value="AMOUNT">Giảm số tiền cố định</option>
+          </select>
+          <input type="number" placeholder="Giá trị" value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))} />
+          <input type="number" placeholder="Đơn tối thiểu" value={form.minOrderTotal} onChange={(e) => setForm((f) => ({ ...f, minOrderTotal: e.target.value }))} />
+        </div>
+        <input
+          placeholder="Mô tả hiển thị cho khách"
+          value={form.description}
+          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          style={{ width: '100%', marginTop: 10 }}
+        />
+        <button className="btn dark" style={{ marginTop: 10 }} onClick={create}>
+          Tạo khuyến mãi
+        </button>
+      </div>
+
+      <div className="work-heading">
+        <Gift size={18} /> Danh sách khuyến mãi
+      </div>
+      {promotions.length === 0 ? (
+        <p className="empty">Chưa có khuyến mãi nào.</p>
+      ) : (
+        <div className="panel">
+          {promotions.map((p) => (
+            <div className="row" key={p.id}>
+              <div className="grow">
+                <b>{p.code}</b>
+                <small>{p.description}</small>
+                <small>
+                  {p.type === 'PERCENT' ? `Giảm ${p.value}%` : `Giảm ${formatVnd(p.value)}`} · Đơn tối thiểu {formatVnd(p.minOrderTotal)} · Đã dùng {p.usedCount} lần
+                </small>
+              </div>
+              <button className={`btn ${p.active ? '' : 'danger'}`} onClick={() => toggleActive(p)}>
+                {p.active ? 'Đang áp dụng' : 'Đã tắt'}
+              </button>
+              <button className="round" onClick={() => remove(p.id)}>
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </StaffShell>
+  );
+}

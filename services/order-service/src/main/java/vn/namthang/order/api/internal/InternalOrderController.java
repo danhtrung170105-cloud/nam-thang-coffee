@@ -1,0 +1,58 @@
+package vn.namthang.order.api.internal;
+
+import vn.namthang.order.domain.CafeOrder;
+import vn.namthang.order.domain.PaymentMethod;
+import vn.namthang.order.service.OrderService;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.NoSuchElementException;
+
+/**
+ * API nội bộ (KHÔNG qua Kong, chỉ gọi service-to-service trong mạng Docker/K8s nội bộ) —
+ * dùng cho payment-service: tạo URL thanh toán VNPay cần biết mã đơn + số tiền, và khi
+ * VNPay gọi IPN báo đã thanh toán thì payment-service cần đánh dấu đơn đã trả tiền.
+ * Xem ARCHITECTURE.md mục 3.1 (bảng REST đồng bộ) và mục 6 (Kong không route các path
+ * /internal/**).
+ */
+@RestController
+@RequestMapping("/internal/orders")
+public class InternalOrderController {
+  private final OrderService orderService;
+
+  public InternalOrderController(OrderService orderService) {
+    this.orderService = orderService;
+  }
+
+  public record OrderInfo(Long id, String code, BigDecimal total, String status, String customerPhone) {}
+
+  @GetMapping("/{id}")
+  public OrderInfo one(@PathVariable Long id) {
+    CafeOrder order = orderService.get(id);
+    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone);
+  }
+
+  @GetMapping("/by-code/{code}")
+  public OrderInfo byCode(@PathVariable String code) {
+    CafeOrder order = orderService.all().stream()
+        .filter(o -> o.code.equalsIgnoreCase(code))
+        .findFirst()
+        .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + code));
+    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone);
+  }
+
+  public record MarkPaidRequest(String method, BigDecimal amount) {}
+
+  /** payment-service gọi SAU KHI đã tự xác minh chữ ký VNPay (order-service không biết gì về VNPay). */
+  @PostMapping("/by-code/{code}/mark-paid-gateway")
+  public OrderInfo markPaidGateway(@PathVariable String code, @RequestBody MarkPaidRequest body) {
+    PaymentMethod method;
+    try {
+      method = body.method() == null ? PaymentMethod.VNPAY : PaymentMethod.valueOf(body.method().toUpperCase());
+    } catch (IllegalArgumentException ex) {
+      method = PaymentMethod.VNPAY;
+    }
+    CafeOrder order = orderService.markPaidByGateway(code, method, body.amount());
+    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone);
+  }
+}

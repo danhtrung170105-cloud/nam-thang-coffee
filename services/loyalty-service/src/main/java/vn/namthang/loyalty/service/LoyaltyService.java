@@ -1,0 +1,74 @@
+package vn.namthang.loyalty.service;
+
+import vn.namthang.loyalty.domain.LoyaltyBalance;
+import vn.namthang.loyalty.domain.LoyaltyReason;
+import vn.namthang.loyalty.domain.LoyaltyTransaction;
+import vn.namthang.loyalty.exception.ApiException;
+import vn.namthang.loyalty.repo.LoyaltyBalanceRepository;
+import vn.namthang.loyalty.repo.LoyaltyTransactionRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * Tương đương bản gốc (vn.namthang.service.LoyaltyService) — công thức tích/đổi điểm
+ * GIỮ NGUYÊN 100% (1 điểm / 10.000đ chi tiêu; 100 điểm = 10.000đ giảm giá), chỉ khác chỗ
+ * lưu trữ: thay vì mutate User.loyaltyPoints, giờ đọc/ghi bảng LoyaltyBalance riêng.
+ */
+@Service
+public class LoyaltyService {
+  private static final BigDecimal POINT_UNIT = BigDecimal.valueOf(10_000);
+  public static final int POINTS_PER_DISCOUNT_UNIT = 100;
+  public static final BigDecimal DISCOUNT_PER_100_POINTS = BigDecimal.valueOf(10_000);
+
+  private final LoyaltyTransactionRepository transactions;
+  private final LoyaltyBalanceRepository balances;
+
+  public LoyaltyService(LoyaltyTransactionRepository transactions, LoyaltyBalanceRepository balances) {
+    this.transactions = transactions;
+    this.balances = balances;
+  }
+
+  public int balanceOf(Long userId) {
+    return balances.findById(userId).map(b -> b.points).orElse(0);
+  }
+
+  @Transactional
+  public void earnFromOrder(Long userId, BigDecimal orderTotal, Long orderId) {
+    if (userId == null) return;
+    int earned = orderTotal.divide(POINT_UNIT, 0, RoundingMode.DOWN).intValue();
+    if (earned <= 0) return;
+    applyDelta(userId, earned, LoyaltyReason.EARN_ORDER, orderId);
+  }
+
+  @Transactional
+  public int redeem(Long userId, int points, Long orderId) {
+    if (points < 1) throw new IllegalArgumentException("Số điểm không hợp lệ");
+    if (balanceOf(userId) < points) throw new IllegalArgumentException("Không đủ điểm để đổi");
+    applyDelta(userId, -points, LoyaltyReason.REDEEM_DISCOUNT, orderId);
+    return points;
+  }
+
+  public BigDecimal discountForPoints(int points) {
+    return DISCOUNT_PER_100_POINTS
+        .multiply(BigDecimal.valueOf(points))
+        .divide(BigDecimal.valueOf(POINTS_PER_DISCOUNT_UNIT), 0, RoundingMode.DOWN);
+  }
+
+  private void applyDelta(Long userId, int delta, LoyaltyReason reason, Long orderId) {
+    LoyaltyBalance balance = balances.findById(userId).orElseGet(() -> new LoyaltyBalance(userId));
+    balance.points += delta;
+    if (balance.points < 0) throw new ApiException(HttpStatus.BAD_REQUEST, "Điểm không đủ");
+    balances.save(balance);
+
+    LoyaltyTransaction tx = new LoyaltyTransaction();
+    tx.userId = userId;
+    tx.points = delta;
+    tx.reason = reason;
+    tx.orderId = orderId;
+    transactions.save(tx);
+  }
+}

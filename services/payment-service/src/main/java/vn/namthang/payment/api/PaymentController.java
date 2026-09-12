@@ -1,0 +1,94 @@
+package vn.namthang.payment.api;
+
+import jakarta.servlet.http.HttpServletRequest;
+import vn.namthang.payment.service.OrderClient;
+import vn.namthang.payment.service.OrderClient.OrderInfo;
+import vn.namthang.payment.service.VnPayService;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.HttpClientErrorException;
+
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Tương đương bản gốc (vn.namthang.api.PaymentController) — path/hành vi giữ nguyên. Khác
+ * biệt DUY NHẤT: không còn OrderRepository/OrderService cùng process, đọc/ghi trạng thái
+ * đơn qua OrderClient (REST nội bộ sang order-service). Endpoint công khai — khách chưa
+ * đăng nhập vẫn phải gọi được (payment-service không bật Spring Security, xem pom.xml).
+ */
+@RestController
+@RequestMapping("/api/payments")
+public class PaymentController {
+  private final VnPayService vnPay;
+  private final OrderClient orders;
+
+  public PaymentController(VnPayService vnPay, OrderClient orders) {
+    this.vnPay = vnPay;
+    this.orders = orders;
+  }
+
+  public record PaymentUrlResponse(String paymentUrl) {}
+
+  /** Khách bấm "Thanh toán VNPay" ở trang xác nhận đơn -> lấy link rồi redirect sang VNPay. */
+  @PostMapping("/vnpay/create/{orderId}")
+  public PaymentUrlResponse createVnPayUrl(@PathVariable Long orderId, HttpServletRequest request) {
+    OrderInfo order = orders.getOrder(orderId);
+    String ip = request.getHeader("X-Forwarded-For");
+    if (ip == null || ip.isBlank()) ip = request.getRemoteAddr();
+    String url = vnPay.buildPaymentUrl(order.code(), order.total(), ip);
+    return new PaymentUrlResponse(url);
+  }
+
+  /**
+   * IPN (server-to-server) — cấu hình URL công khai của endpoint này trên trang quản trị merchant
+   * VNPay. Đây là nguồn xác nhận thanh toán đáng tin cậy duy nhất; vnp_ReturnUrl (khách được
+   * chuyển hướng trình duyệt về) chỉ để hiển thị UI, KHÔNG dùng để xác nhận đã thanh toán vì khách
+   * có thể tự sửa URL. Lưu ý: khi chạy ở máy cá nhân (localhost) VNPay sẽ không gọi được IPN này vì
+   * không có địa chỉ public — cần deploy lên server có domain/IP public thì IPN mới hoạt động.
+   */
+  @GetMapping("/vnpay/ipn")
+  public Map<String, String> vnpayIpn(@RequestParam Map<String, String> allParams) {
+    Map<String, String> response = new LinkedHashMap<>();
+    if (!vnPay.verifySignature(allParams)) {
+      response.put("RspCode", "97");
+      response.put("Message", "Invalid signature");
+      return response;
+    }
+    String txnRef = allParams.get("vnp_TxnRef");
+    String responseCode = allParams.get("vnp_ResponseCode");
+    String amountRaw = allParams.get("vnp_Amount");
+    if (txnRef == null || amountRaw == null) {
+      response.put("RspCode", "99");
+      response.put("Message", "Missing params");
+      return response;
+    }
+    try {
+      if ("00".equals(responseCode)) {
+        BigDecimal amount = new BigDecimal(amountRaw).divide(BigDecimal.valueOf(100));
+        orders.markPaidGateway(txnRef, "VNPAY", amount);
+      }
+      response.put("RspCode", "00");
+      response.put("Message", "Confirm Success");
+    } catch (HttpClientErrorException.NotFound e) {
+      response.put("RspCode", "01");
+      response.put("Message", "Order not found");
+    }
+    return response;
+  }
+
+  /**
+   * Trang khách hàng (FE) gọi khi VNPay redirect trình duyệt khách về, để hỏi backend "đã thanh
+   * toán thật chưa" (có kiểm chữ ký) trước khi hiển thị "thành công"/"thất bại" — không tin trực
+   * tiếp vào query string trên URL vì khách có thể tự sửa.
+   */
+  @GetMapping("/vnpay/verify")
+  public Map<String, Object> verifyReturn(@RequestParam Map<String, String> allParams) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    boolean valid = vnPay.verifySignature(allParams);
+    result.put("valid", valid);
+    result.put("success", valid && "00".equals(allParams.get("vnp_ResponseCode")));
+    result.put("orderCode", allParams.get("vnp_TxnRef"));
+    return result;
+  }
+}

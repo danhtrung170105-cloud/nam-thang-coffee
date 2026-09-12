@@ -1,0 +1,43 @@
+spring:
+  application.name: ai-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ai_db}
+    username: ${DB_USER:namthang}
+    password: ${DB_PASSWORD:namthang}
+  sql:
+    init:
+      mode: always
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:namthang-dev-secret-change-me}
+
+services:
+  catalog-base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
+  order-base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
+
+anthropic:
+  api-key: ${ANTHROPIC_API_KEY:}
+  model: ${ANTHROPIC_MODEL:claude-3-5-haiku-20241022}
+
+voyage:
+  api-key: ${VOYAGE_API_KEY:}
+  model: ${VOYAGE_MODEL:voyage-3-lite}
+
+ai:
+  # Chu kỳ đồng bộ menu/khuyến mãi -> knowledge_chunks (mili-giây). 5 phút đủ nhanh cho demo
+  # đồ án (đổi giá/thêm món sẽ phản ánh vào RAG trong tối đa 5 phút) mà không gọi API embedding
+  # quá dày.
+  sync-interval-ms: ${AI_SYNC_INTERVAL_MS:300000}
+  retrieval-top-k: ${AI_RETRIEVAL_TOP_K:6}
+
+server.port: 8087
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

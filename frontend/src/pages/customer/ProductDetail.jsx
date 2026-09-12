@@ -1,0 +1,92 @@
+import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { api } from '../../lib/api';
+import { formatVnd } from '../../lib/format';
+import { productImage, fallbackProductImage } from '../../lib/productImage';
+import { productDescription } from '../../lib/productCopy';
+import Loading from '../../components/Loading';
+import ProductModal from '../../components/ProductModal';
+import { useCart } from '../../context/CartContext';
+import { useToast } from '../../context/ToastContext';
+import './product-detail.css';
+
+export default function ProductDetail() {
+  const { id } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [product, setProduct] = useState(location.state?.product || null);
+  const [toppings, setToppings] = useState([]);
+  const [size, setSize] = useState(null);
+  const [selectedToppings, setSelectedToppings] = useState([]);
+  const [sugar, setSugar] = useState('50%');
+  const [ice, setIce] = useState('Bình thường');
+  const [note, setNote] = useState('');
+  const [quantity, setQuantity] = useState(1);
+  const [related, setRelated] = useState([]);
+  const [quickAdd, setQuickAdd] = useState(null);
+  const { addItem } = useCart();
+  const { push } = useToast();
+
+  useEffect(() => { api.get('/toppings').then(setToppings).catch(() => setToppings([])); }, []);
+  useEffect(() => {
+    let active = true;
+    const preset = location.state?.product;
+    setProduct(preset || null);
+    setSize(null); setSelectedToppings([]); setSugar('50%'); setIce('Bình thường'); setNote(''); setQuantity(1);
+    if (preset) return () => { active = false; };
+    api.get(`/products/${id}`).then((item) => active && setProduct(item)).catch(() => api.get('/products', { available: true }).then((list) => active && setProduct(list.find((item) => String(item.id) === String(id)) || false)).catch(() => active && setProduct(false)));
+    return () => { active = false; };
+  }, [id]);
+  useEffect(() => {
+    if (!product) return;
+    api.get('/products', { available: true }).then((items) => {
+      const others = items.filter((item) => item.id !== product.id);
+      const differentCategory = others.filter((item) => item.category?.id !== product.category?.id);
+      const sameCategory = others.filter((item) => item.category?.id === product.category?.id);
+      setRelated([...differentCategory, ...sameCategory].slice(0, 4));
+    }).catch(() => setRelated([]));
+  }, [product]);
+
+  const availableToppings = toppings.filter((item) => item.available);
+  const isDrink = !/bánh|ăn nhẹ/i.test(product?.category?.name || '');
+  const activeSize = size || product?.sizes?.find((item) => item.isDefault)?.label || product?.sizes?.[0]?.label || null;
+  const unitPrice = useMemo(() => {
+    if (!product) return 0;
+    const sizeDelta = Number(product.sizes?.find((item) => item.label === activeSize)?.priceDelta || 0);
+    const toppingsTotal = selectedToppings.reduce((sum, name) => sum + Number(availableToppings.find((item) => item.name === name)?.price || 0), 0);
+    return Number(product.basePrice) + sizeDelta + toppingsTotal;
+  }, [product, activeSize, selectedToppings, availableToppings]);
+
+  if (product === null) return <Loading />;
+  if (!product) return <div className="product-not-found"><h2>Không tìm thấy món này</h2><button className="btn dark" onClick={() => navigate('/menu')}>Quay lại thực đơn</button></div>;
+  const addToCart = () => { addItem(product, { size: activeSize, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); push(`Đã thêm ${product.name} vào giỏ`, 'success'); };
+  const buyNow = () => { addItem(product, { size: activeSize, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); navigate('/gio-hang'); };
+
+  return <div className="product-detail">
+    <button className="detail-back" onClick={() => navigate(-1)}><ArrowLeft size={17} /> Quay lại thực đơn</button>
+    <section className="detail-card">
+      <div className="detail-image"><img src={productImage(product)} alt={product.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackProductImage; }} /></div>
+      <div className="detail-content">
+        <span className="eyebrow">{product.category?.name || 'THỰC ĐƠN NĂM THÁNG'}</span>
+        <h1>{product.name}</h1>
+        <div className="detail-meta"><span>Tình trạng: <b>{product.available ? 'Còn hàng' : 'Tạm hết hàng'}</b></span><i /> <span>Mã món: NT{String(product.id).padStart(3, '0')}</span></div>
+        <p className="detail-description">{productDescription(product)}</p>
+        <b className="detail-price">{formatVnd(product.basePrice)}</b>
+        <div className="detail-options">
+          {product.sizes?.length > 0 && <div className="option-group"><h4>Size</h4><div className="option-list">{product.sizes.map((item) => <button key={item.label} className={`option-pill${activeSize === item.label ? ' selected' : ''}`} onClick={() => setSize(item.label)}>{item.label} {Number(item.priceDelta) > 0 ? `+${formatVnd(item.priceDelta)}` : ''}</button>)}</div></div>}
+          {isDrink && availableToppings.length > 0 && <div className="option-group"><h4>Topping thêm</h4><div className="option-list">{availableToppings.map((item) => <button key={item.name} className={`option-pill${selectedToppings.includes(item.name) ? ' selected' : ''}`} onClick={() => setSelectedToppings((current) => current.includes(item.name) ? current.filter((name) => name !== item.name) : [...current, item.name])}>{item.name} +{formatVnd(item.price)}</button>)}</div></div>}
+          {isDrink && <><div className="option-group"><h4>Mức đường</h4><div className="option-list">{['0%', '30%', '50%', '70%', '100%'].map((item) => <button key={item} className={`option-pill${sugar === item ? ' selected' : ''}`} onClick={() => setSugar(item)}>{item}</button>)}</div></div><div className="option-group"><h4>Mức đá</h4><div className="option-list">{['Không đá', 'Ít đá', 'Bình thường'].map((item) => <button key={item} className={`option-pill${ice === item ? ' selected' : ''}`} onClick={() => setIce(item)}>{item}</button>)}</div></div></>}
+          <div className="option-group"><h4>Ghi chú cho quán <small>(tuỳ chọn)</small></h4><textarea className="product-note" rows="2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="VD: tách riêng đá, giao ra bàn khi xong..." /></div>
+          <div className="detail-quantity"><h4>Số lượng</h4><div className="counter"><button onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={13} /></button>{quantity}<button onClick={() => setQuantity((current) => current + 1)}><Plus size={13} /></button></div></div>
+        </div>
+        <div className="detail-purchase-actions">
+          <button className="primary detail-add" disabled={!product.available} onClick={addToCart}>Thêm vào giỏ hàng · {formatVnd(unitPrice * quantity)}</button>
+          <button className="detail-buy-now" disabled={!product.available} onClick={buyNow}>Mua ngay</button>
+        </div>
+      </div>
+    </section>
+    {related.length > 0 && <section className="related-products"><div><span className="eyebrow">GỢI Ý CHO BẠN</span><h2>Có thể bạn sẽ thích</h2></div><div className="related-grid">{related.map((item) => <article className="related-card" key={item.id} role="button" tabIndex={0} onClick={() => navigate(`/menu/${item.id}`, { state: { product: item } })} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/menu/${item.id}`, { state: { product: item } }); }}><div className="related-photo"><img src={productImage(item)} alt={item.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackProductImage; }} /><button className="related-add" aria-label={`Thêm ${item.name} vào giỏ`} onClick={(event) => { event.stopPropagation(); setQuickAdd(item); }}><Plus size={18} /></button></div><span>{item.category?.name || 'Thực đơn'}</span><b>{item.name}</b><small>{formatVnd(item.basePrice)}</small><em>Xem chi tiết →</em></article>)}</div></section>}
+    {quickAdd && <ProductModal product={quickAdd} toppings={availableToppings} onClose={() => setQuickAdd(null)} />}
+  </div>;
+}

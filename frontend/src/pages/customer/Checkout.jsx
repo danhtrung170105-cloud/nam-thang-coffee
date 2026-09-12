@@ -1,0 +1,259 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { api } from '../../lib/api';
+import { formatVnd, ORDER_TYPE_LABEL } from '../../lib/format';
+import './checkout-payment.css';
+
+const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
+
+export default function Checkout() {
+  const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear } = useCart();
+  const { user } = useAuth();
+  const { push } = useToast();
+  const navigate = useNavigate();
+
+  const { orderType, customerName, customerPhone, deliveryAddress } = fulfillment;
+
+  const [tableInput, setTableInput] = useState(tableCode || '');
+  const [tableInfo, setTableInfo] = useState(null);
+  const [tableError, setTableError] = useState('');
+  const [note, setNote] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [promoPreview, setPromoPreview] = useState(null);
+  const [promoError, setPromoError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
+
+  const lookupTable = async (code) => {
+    setTableError('');
+    setTableInfo(null);
+    if (!code) return;
+    try {
+      const table = await api.get(`/tables/lookup/${encodeURIComponent(code)}`);
+      setTableInfo(table);
+      setTableCode(table.code);
+    } catch (err) {
+      setTableError('Không tìm thấy bàn với mã này');
+    }
+  };
+
+  const applyPromo = async () => {
+    setPromoError('');
+    setPromoPreview(null);
+    if (!promoCode.trim()) return;
+    try {
+      const preview = await api.get(`/promotions/lookup/${encodeURIComponent(promoCode.trim())}`, { subtotal });
+      setPromoPreview(preview);
+    } catch (err) {
+      setPromoError(err.message || 'Mã khuyến mãi không hợp lệ');
+    }
+  };
+
+  const submit = async () => {
+    setError('');
+
+    if (orderType === 'DINE_IN' && !tableInfo) {
+      setTableError('Vui lòng nhập đúng mã bàn trước khi đặt món');
+      return;
+    }
+    if (orderType !== 'DINE_IN' && !customerPhone?.trim()) {
+      setError('Vui lòng nhập số điện thoại liên hệ');
+      return;
+    }
+    if (orderType === 'DELIVERY' && !deliveryAddress?.trim()) {
+      setError('Vui lòng nhập địa chỉ giao hàng');
+      return;
+    }
+    if (paymentMethod === 'MOMO') {
+      push('Ví MoMo đang được kết nối, bạn chọn Tiền mặt hoặc VNPay giúp mình nhé', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const order = await api.post('/orders', {
+        orderType,
+        tableCode: orderType === 'DINE_IN' ? tableInfo.code : undefined,
+        customerName: orderType !== 'DINE_IN' ? customerName || undefined : undefined,
+        customerPhone: orderType !== 'DINE_IN' ? customerPhone : undefined,
+        deliveryAddress: orderType === 'DELIVERY' ? deliveryAddress : undefined,
+        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, toppings: i.toppings })),
+        promotionCode: promoPreview ? promoCode.trim() : undefined,
+        note: note || undefined,
+        paymentMethod,
+      });
+
+      if (paymentMethod === 'VNPAY') {
+        const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
+        clear();
+        window.location.href = paymentUrl;
+        return;
+      }
+
+      clear();
+      push('Đặt món thành công! Đang theo dõi đơn của bạn...', 'success');
+      navigate(`/don-hang/${order.code}`);
+    } catch (err) {
+      setError(err.message || 'Đặt món thất bại, vui lòng thử lại');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const total = subtotal - (promoPreview?.discount || 0);
+
+  return (
+    <div className="menu-layout">
+      <div>
+        <div className="section-head">
+          <h2>Xác nhận đặt món</h2>
+        </div>
+
+        <div className="panel">
+          <h2>Hình thức nhận hàng</h2>
+          <div className="order-type-picker">
+            {ORDER_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={orderType === t ? 'selected' : ''}
+                onClick={() => setFulfillment({ orderType: t })}
+              >
+                {ORDER_TYPE_LABEL[t]}
+              </button>
+            ))}
+          </div>
+
+          {orderType === 'DINE_IN' && (
+            <div className="field" style={{ marginTop: 14 }}>
+              <label>Mã bàn (xem trên bàn hoặc mã QR)</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" />
+                <button type="button" className="btn dark" onClick={() => lookupTable(tableInput)}>
+                  Xác nhận
+                </button>
+              </div>
+              {tableError && <p className="warning">{tableError}</p>}
+              {tableInfo && (
+                <p className="ok">
+                  Đã chọn {tableInfo.name} ({tableInfo.status === 'AVAILABLE' ? 'còn trống' : 'đang có khách'})
+                </p>
+              )}
+              {!user && <p className="muted" style={{ marginTop: 8 }}>Bạn đang đặt món với tư cách khách. Đăng nhập để tích điểm cho đơn này.</p>}
+            </div>
+          )}
+
+          {orderType !== 'DINE_IN' && (
+            <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
+              <div className="field">
+                <label>Tên người nhận (tuỳ chọn)</label>
+                <input value={customerName} onChange={(e) => setFulfillment({ customerName: e.target.value })} placeholder="VD: Anh Tuấn" />
+              </div>
+              <div className="field">
+                <label>Số điện thoại liên hệ</label>
+                <input value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" />
+              </div>
+              {orderType === 'DELIVERY' && (
+                <div className="field">
+                  <label>Địa chỉ giao hàng</label>
+                  <textarea
+                    rows={2}
+                    value={deliveryAddress}
+                    onChange={(e) => setFulfillment({ deliveryAddress: e.target.value })}
+                    placeholder="Số nhà, đường, phường/xã..."
+                  />
+                </div>
+              )}
+              {orderType === 'TAKEAWAY' && (
+                <p className="muted">Quán sẽ chuẩn bị món và báo bạn khi sẵn sàng để đến lấy tại quầy.</p>
+              )}
+              {orderType === 'DELIVERY' && (
+                <p className="muted">Nhân viên quán sẽ giao tận nơi theo địa chỉ bạn nhập ở trên.</p>
+              )}
+            </div>
+          )}
+
+          <div className="field" style={{ marginTop: 14 }}>
+            <label>Ghi chú cho quán (tuỳ chọn)</label>
+            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: ít đá, giao ra bàn ngay khi xong..." />
+          </div>
+        </div>
+
+        <div className="panel" style={{ marginTop: 16 }}>
+          <h2>Món đã chọn</h2>
+          {items.map((i) => (
+            <div className="row" key={i.key}>
+              <div className="grow">
+                <b>{i.name}</b>
+                <small>
+                  {i.quantity} × {formatVnd(i.unitPrice)} {i.size ? `· ${i.size}` : ''}
+                </small>
+                {(i.sugar || i.ice || i.note) && <small>{[i.sugar, i.ice, i.note].filter(Boolean).join(' · ')}</small>}
+              </div>
+              <b>{formatVnd(i.unitPrice * i.quantity)}</b>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <aside>
+        <div className="cart">
+          <div className="cart-title">
+            <h3>Tổng thanh toán</h3>
+          </div>
+          <div className="promo-box">
+            <input placeholder="Mã khuyến mãi" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} />
+            <button type="button" className="btn" onClick={applyPromo}>
+              Áp dụng
+            </button>
+          </div>
+          {promoError && <p className="warning">{promoError}</p>}
+          {promoPreview && (
+            <p className="ok">
+              {promoPreview.description} — giảm {formatVnd(promoPreview.discount)}
+            </p>
+          )}
+          <div className="total">
+            <span>Tạm tính</span>
+            <b>{formatVnd(subtotal)}</b>
+          </div>
+          {promoPreview && (
+            <div className="total">
+              <span>Giảm giá</span>
+              <b>-{formatVnd(promoPreview.discount)}</b>
+            </div>
+          )}
+          <div className="total">
+            <span>Thành tiền</span>
+            <b>{formatVnd(total)}</b>
+          </div>
+          <div className="payment-methods">
+            <span>Phương thức thanh toán</span>
+            <div>
+              <button className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}>Tiền mặt</button>
+              <button className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}>VNPay</button>
+              <button className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}>MoMo</button>
+            </div>
+            {paymentMethod === 'CASH' && (
+              <small>
+                {orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}
+                {orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}
+                {orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}
+              </small>
+            )}
+            {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
+            {paymentMethod === 'MOMO' && <small>Ví MoMo sắp được kết nối — hiện chưa dùng được, bạn chọn Tiền mặt hoặc VNPay giúp mình.</small>}
+          </div>
+          {error && <div className="form-error">{error}</div>}
+          <button className="primary" disabled={submitting || items.length === 0} onClick={submit}>
+            {submitting ? 'Đang gửi đơn...' : 'Xác nhận đặt món'}
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}

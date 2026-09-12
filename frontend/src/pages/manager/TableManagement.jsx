@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { LayoutGrid, Plus, Printer, Trash2 } from 'lucide-react';
+import StaffShell from '../../components/StaffShell';
+import Loading from '../../components/Loading';
+import { api } from '../../lib/api';
+import { useRealtime } from '../../lib/ws';
+import { useToast } from '../../context/ToastContext';
+import { TABLE_STATUS_LABEL } from '../../lib/format';
+import { MANAGER_NAV } from './nav';
+
+export default function TableManagement() {
+  const [tables, setTables] = useState(null);
+  const [form, setForm] = useState({ code: '', name: '', capacity: 4 });
+  const [qrByCode, setQrByCode] = useState({});
+  const { push } = useToast();
+
+  const load = () => {
+    api.get('/tables').then(setTables).catch(() => setTables([]));
+  };
+
+  useEffect(load, []);
+  // MỚI: trang "Sơ đồ bàn" (Nhân viên) đã có realtime cho bàn/đơn; trang này (Quản lý) thì
+  // chưa, nên trạng thái bàn có thể lệch giữa 2 vai trò — thêm để luôn khớp nhau.
+  useRealtime('/topic/tables', load);
+  useRealtime('/topic/orders', load);
+
+  useEffect(() => {
+    if (!tables) return;
+    tables.forEach((t) => {
+      if (qrByCode[t.code]) return;
+      const url = `${window.location.origin}/ban/${t.code}`;
+      QRCode.toDataURL(url, { margin: 1, width: 140 }).then((dataUrl) => {
+        setQrByCode((prev) => ({ ...prev, [t.code]: dataUrl }));
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tables]);
+
+  const addTable = async () => {
+    if (!form.code.trim()) return;
+    try {
+      await api.post('/tables', { code: form.code.trim().toUpperCase(), name: form.name || `Bàn ${form.code}`, capacity: Number(form.capacity) || 4 });
+      setForm({ code: '', name: '', capacity: 4 });
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể thêm bàn', 'error');
+    }
+  };
+
+  const deleteTable = async (id) => {
+    try {
+      await api.del(`/tables/${id}`);
+      load();
+    } catch (err) {
+      push('Không thể xoá bàn đang có đơn', 'error');
+    }
+  };
+
+  return (
+    <StaffShell navItems={MANAGER_NAV}>
+      <div className="work-top">
+        <div>
+          <h1>Quản lý bàn</h1>
+          <p>Mỗi bàn có mã QR riêng để khách quét gọi món.</p>
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 20 }}>
+        <h2>
+          <Plus size={18} /> Thêm bàn mới
+        </h2>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input placeholder="Mã bàn (VD: T09)" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} style={{ width: 140 }} />
+          <input placeholder="Tên hiển thị" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} style={{ width: 180 }} />
+          <input type="number" placeholder="Sức chứa" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} style={{ width: 100 }} />
+          <button className="btn dark" onClick={addTable}>
+            Thêm bàn
+          </button>
+        </div>
+      </div>
+
+      <div className="work-heading">
+        <LayoutGrid size={18} /> Danh sách bàn
+      </div>
+      {tables === null ? (
+        <Loading />
+      ) : (
+        <div className="table-grid">
+          {tables.map((t) => (
+            <div className="dine-table center" key={t.id}>
+              <span className={`table-status ${t.status}`}>{TABLE_STATUS_LABEL[t.status]}</span>
+              <h3>{t.name}</h3>
+              <p className="muted" style={{ fontSize: 12 }}>
+                {t.code} · {t.capacity} người
+              </p>
+              <div className="qr-box">
+                {qrByCode[t.code] ? <img src={qrByCode[t.code]} alt={`QR ${t.code}`} width={120} height={120} /> : <Loading label="" />}
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 10, justifyContent: 'center' }}>
+                <a className="btn" href={qrByCode[t.code]} download={`qr-${t.code}.png`}>
+                  <Printer size={13} /> Tải QR
+                </a>
+                <button className="round" onClick={() => deleteTable(t.id)}>
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </StaffShell>
+  );
+}

@@ -1,0 +1,296 @@
+import { useEffect, useState } from 'react';
+import { Coffee, Pencil, Plus, Trash2, X } from 'lucide-react';
+import StaffShell from '../../components/StaffShell';
+import Loading from '../../components/Loading';
+import { api } from '../../lib/api';
+import { useRealtime } from '../../lib/ws';
+import { useToast } from '../../context/ToastContext';
+import { formatVnd } from '../../lib/format';
+import { MANAGER_NAV } from './nav';
+
+const emptyForm = { name: '', description: '', imageUrl: '', categoryId: '', basePrice: 0, available: true, sizes: [] };
+
+export default function MenuManagement() {
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState(null);
+  const [toppings, setToppings] = useState([]);
+  const [newCategory, setNewCategory] = useState('');
+  const [newTopping, setNewTopping] = useState({ name: '', price: 0 });
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const { push } = useToast();
+
+  const load = () => {
+    api.get('/categories').then(setCategories).catch(() => setCategories([]));
+    api.get('/products').then(setProducts).catch(() => setProducts([]));
+    api.get('/toppings').then(setToppings).catch(() => setToppings([]));
+  };
+
+  useEffect(load, []);
+  // MỚI: tự làm mới khi món/danh mục/topping bị đổi từ nơi khác (tab khác, thiết bị khác) —
+  // xem CatalogEventsProducer (catalog-service) + CatalogInventoryFanoutConsumer (realtime-service).
+  useRealtime('/topic/catalog', load);
+
+  const openCreate = () => {
+    setForm({ ...emptyForm, categoryId: categories[0]?.id || '' });
+    setEditing('new');
+  };
+
+  const openEdit = (p) => {
+    setForm({
+      name: p.name,
+      description: p.description || '',
+      imageUrl: p.imageUrl || '',
+      categoryId: p.category?.id || '',
+      basePrice: p.basePrice,
+      available: p.available,
+      sizes: p.sizes || [],
+    });
+    setEditing(p.id);
+  };
+
+  const saveProduct = async () => {
+    const payload = {
+      name: form.name,
+      description: form.description,
+      imageUrl: form.imageUrl,
+      categoryId: Number(form.categoryId) || null,
+      basePrice: Number(form.basePrice),
+      available: form.available,
+      sizes: form.sizes.map((s) => ({ label: s.label, priceDelta: Number(s.priceDelta || 0), isDefault: !!s.isDefault })),
+    };
+    try {
+      if (editing === 'new') {
+        await api.post('/products', payload);
+        push('Đã thêm món mới', 'success');
+      } else {
+        await api.patch(`/products/${editing}`, payload);
+        push('Đã cập nhật món', 'success');
+      }
+      setEditing(null);
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể lưu món', 'error');
+    }
+  };
+
+  const deleteProduct = async (id) => {
+    try {
+      await api.del(`/products/${id}`);
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể xoá món', 'error');
+    }
+  };
+
+  const toggleAvailable = async (p) => {
+    try {
+      await api.patch(`/products/${p.id}/availability`, null, { available: !p.available });
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể cập nhật', 'error');
+    }
+  };
+
+  const addCategory = async () => {
+    if (!newCategory.trim()) return;
+    await api.post('/categories', { name: newCategory.trim(), sortOrder: categories.length + 1 });
+    setNewCategory('');
+    load();
+  };
+
+  const deleteCategory = async (id) => {
+    try {
+      await api.del(`/categories/${id}`);
+      load();
+    } catch (err) {
+      push('Không thể xoá — có thể còn món thuộc danh mục này', 'error');
+    }
+  };
+
+  const addTopping = async () => {
+    if (!newTopping.name.trim()) return;
+    await api.post('/toppings', { name: newTopping.name.trim(), price: Number(newTopping.price), available: true });
+    setNewTopping({ name: '', price: 0 });
+    load();
+  };
+
+  const deleteTopping = async (id) => {
+    await api.del(`/toppings/${id}`);
+    load();
+  };
+
+  const updateSizeRow = (idx, key, value) => {
+    setForm((f) => ({ ...f, sizes: f.sizes.map((s, i) => (i === idx ? { ...s, [key]: value } : s)) }));
+  };
+  const addSizeRow = () => setForm((f) => ({ ...f, sizes: [...f.sizes, { label: '', priceDelta: 0, isDefault: f.sizes.length === 0 }] }));
+  const removeSizeRow = (idx) => setForm((f) => ({ ...f, sizes: f.sizes.filter((_, i) => i !== idx) }));
+
+  return (
+    <StaffShell navItems={MANAGER_NAV}>
+      <div className="work-top">
+        <div>
+          <h1>Quản lý thực đơn</h1>
+          <p>Danh mục, món, size và topping.</p>
+        </div>
+      </div>
+
+      <div className="admin-grid" style={{ marginTop: 20 }}>
+        <div className="panel">
+          <div className="toolbar">
+            <h2>
+              <Coffee size={18} /> Danh sách món
+            </h2>
+            <button className="btn dark" onClick={openCreate}>
+              <Plus size={14} /> Thêm món
+            </button>
+          </div>
+          {products === null ? (
+            <Loading />
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Món</th>
+                    <th>Danh mục</th>
+                    <th>Giá</th>
+                    <th>Trạng thái</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.name}</td>
+                      <td>{p.category?.name}</td>
+                      <td>{formatVnd(p.basePrice)}</td>
+                      <td>
+                        <button className={`btn ${p.available ? '' : 'danger'}`} onClick={() => toggleAvailable(p)}>
+                          {p.available ? 'Đang bán' : 'Hết hàng'}
+                        </button>
+                      </td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button className="round" onClick={() => openEdit(p)}>
+                          <Pencil size={14} />
+                        </button>
+                        <button className="round" onClick={() => deleteProduct(p.id)}>
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+          <div className="panel">
+            <h2>Danh mục</h2>
+            {categories.map((c) => (
+              <div className="row" key={c.id}>
+                <div className="grow">{c.name}</div>
+                <button className="round" onClick={() => deleteCategory(c.id)}>
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <input placeholder="Tên danh mục mới" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+              <button className="btn dark" onClick={addCategory}>
+                Thêm
+              </button>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h2>Topping</h2>
+            {toppings.map((t) => (
+              <div className="row" key={t.id}>
+                <div className="grow">
+                  {t.name} <small>{formatVnd(t.price)}</small>
+                </div>
+                <button className="round" onClick={() => deleteTopping(t.id)}>
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <input placeholder="Tên topping" value={newTopping.name} onChange={(e) => setNewTopping((f) => ({ ...f, name: e.target.value }))} />
+              <input type="number" placeholder="Giá" style={{ width: 90 }} value={newTopping.price} onChange={(e) => setNewTopping((f) => ({ ...f, price: e.target.value }))} />
+              <button className="btn dark" onClick={addTopping}>
+                Thêm
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {editing && (
+        <div className="modal-backdrop" onClick={() => setEditing(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>{editing === 'new' ? 'Thêm món mới' : 'Sửa món'}</h2>
+              <button className="round" onClick={() => setEditing(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="field">
+              <label>Tên món</label>
+              <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+            </div>
+            <div className="field">
+              <label>Danh mục</label>
+              <select value={form.categoryId} onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>Giá cơ bản (đ)</label>
+              <input type="number" value={form.basePrice} onChange={(e) => setForm((f) => ({ ...f, basePrice: e.target.value }))} />
+            </div>
+            <div className="field">
+              <label>Mô tả</label>
+              <textarea rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+            </div>
+            <div className="field">
+              <label>Đường dẫn ảnh (tuỳ chọn)</label>
+              <input value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} />
+            </div>
+
+            <div className="option-group">
+              <h4>Size (tuỳ chọn)</h4>
+              {form.sizes.map((s, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                  <input placeholder="Tên size" value={s.label} onChange={(e) => updateSizeRow(idx, 'label', e.target.value)} style={{ width: 90 }} />
+                  <input type="number" placeholder="+ giá" value={s.priceDelta} onChange={(e) => updateSizeRow(idx, 'priceDelta', e.target.value)} style={{ width: 90 }} />
+                  <button className="round" onClick={() => removeSizeRow(idx)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+              <button className="btn" onClick={addSizeRow}>
+                <Plus size={13} /> Thêm size
+              </button>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 13 }}>
+              <input type="checkbox" checked={form.available} onChange={(e) => setForm((f) => ({ ...f, available: e.target.checked }))} />
+              Đang bán
+            </label>
+
+            <button className="primary" onClick={saveProduct}>
+              Lưu món
+            </button>
+          </div>
+        </div>
+      )}
+    </StaffShell>
+  );
+}

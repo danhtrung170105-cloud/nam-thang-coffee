@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.4.3</version>
+  </parent>
+  <groupId>vn.namthang</groupId>
+  <artifactId>payment-service</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <java.version>21</java.version>
+  </properties>
+  <!--
+    payment-service KHÔNG có DB/JPA riêng: bản thân nó không lưu trạng thái nào — Payment
+    entity vẫn ở order-service (tránh giao dịch phân tán 2 DB cho 1 hành động "đã trả
+    tiền"). payment-service chỉ làm 2 việc: (1) tạo/xác minh chữ ký VNPay (thuần tính
+    toán, xem VnPayService — port y hệt bản gốc), (2) gọi REST nội bộ sang order-service
+    để đọc thông tin đơn/đánh dấu đã thanh toán. Không cần Spring Security vì toàn bộ 3
+    endpoint /api/payments/vnpay/** vốn công khai ở bản gốc (khách vãng lai chưa đăng
+    nhập vẫn phải thanh toán được, và VNPay IPN gọi server-to-server không có JWT).
+  -->
+  <dependencies>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

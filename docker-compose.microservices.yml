@@ -1,0 +1,207 @@
+# Dựng TOÀN BỘ kiến trúc microservices: Postgres (6 DB logic) + Redis + Kafka (KRaft) +
+# Kong + 8 service Spring Boot + frontend. Chạy SONG SONG với docker-compose.yml gốc (bản
+# monolith cũ vẫn còn nguyên, không đụng tới) — xem ARCHITECTURE.md mục 8, 10.
+#
+#   docker compose -f docker-compose.microservices.yml up --build
+#
+# Sau khi lên: frontend http://localhost:5180, Kong (entrypoint API) http://localhost:8000,
+# Kong Admin API http://localhost:8001 (chỉ dùng để debug route, KHÔNG expose ra ngoài khi
+# triển khai thật).
+
+x-jwt-secret: &jwt-secret
+  JWT_SECRET: ${JWT_SECRET:-namthang-dev-secret-change-me-in-production}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: namthang
+      POSTGRES_PASSWORD: namthang
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres-init:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U namthang"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.7.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "29092:29092"
+
+  identity-service:
+    build: ./services/identity-service
+    environment:
+      <<: *jwt-secret
+      DB_URL: jdbc:postgresql://postgres:5432/identity_db
+      DB_USER: namthang
+      DB_PASSWORD: namthang
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+      LOYALTY_SERVICE_URL: http://loyalty-service:8085
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["8081:8081"]
+
+  catalog-service:
+    build: ./services/catalog-service
+    environment:
+      <<: *jwt-secret
+      DB_URL: jdbc:postgresql://postgres:5432/catalog_db
+      DB_USER: namthang
+      DB_PASSWORD: namthang
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["8082:8082"]
+
+  order-service:
+    build: ./services/order-service
+    environment:
+      <<: *jwt-secret
+      DB_URL: jdbc:postgresql://postgres:5432/order_db
+      DB_USER: namthang
+      DB_PASSWORD: namthang
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      INVENTORY_SERVICE_URL: http://inventory-service:8084
+      LOYALTY_SERVICE_URL: http://loyalty-service:8085
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+      catalog-service: { condition: service_started }
+      inventory-service: { condition: service_started }
+      loyalty-service: { condition: service_started }
+    ports: ["8083:8083"]
+
+  inventory-service:
+    build: ./services/inventory-service
+    environment:
+      <<: *jwt-secret
+      DB_URL: jdbc:postgresql://postgres:5432/inventory_db
+      DB_USER: namthang
+      DB_PASSWORD: namthang
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["8084:8084"]
+
+  loyalty-service:
+    build: ./services/loyalty-service
+    environment:
+      <<: *jwt-secret
+      DB_URL: jdbc:postgresql://postgres:5432/loyalty_db
+      DB_USER: namthang
+      DB_PASSWORD: namthang
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    ports: ["8085:8085"]
+
+  payment-service:
+    build: ./services/payment-service
+    environment:
+      ORDER_SERVICE_URL: http://order-service:8083
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:5180/vnpay-return}
+    depends_on:
+      order-service: { condition: service_started }
+    ports: ["8086:8086"]
+
+  ai-service:
+    build: ./services/ai-service
+    environment:
+      <<: *jwt-secret
+      DB_URL: jdbc:postgresql://postgres:5432/ai_db
+      DB_USER: namthang
+      DB_PASSWORD: namthang
+      CATALOG_SERVICE_URL: http://catalog-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-haiku-20241022}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+      VOYAGE_MODEL: ${VOYAGE_MODEL:-voyage-3-lite}
+    depends_on:
+      postgres: { condition: service_healthy }
+      catalog-service: { condition: service_started }
+      order-service: { condition: service_started }
+    ports: ["8087:8087"]
+
+  realtime-service:
+    build: ./services/realtime-service
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      kafka: { condition: service_started }
+    ports: ["8088:8088"]
+
+  kong:
+    image: kong:3.7
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+    volumes:
+      - ./gateway/kong.yml:/kong/kong.yml:ro
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    depends_on:
+      - identity-service
+      - catalog-service
+      - order-service
+      - inventory-service
+      - loyalty-service
+      - payment-service
+      - ai-service
+      - realtime-service
+      - redis
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000/api
+    depends_on:
+      - kong
+    ports:
+      - "5180:80"
+
+volumes:
+  postgres-data:

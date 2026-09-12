@@ -1,0 +1,36 @@
+spring:
+  application.name: catalog-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/catalog_db}
+    username: ${DB_USER:namthang}
+    password: ${DB_PASSWORD:namthang}
+  jpa:
+    hibernate.ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:namthang-dev-secret-change-me}
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
+
+kafka:
+  topics:
+    catalog-events: namthang.catalog-events
+
+server.port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

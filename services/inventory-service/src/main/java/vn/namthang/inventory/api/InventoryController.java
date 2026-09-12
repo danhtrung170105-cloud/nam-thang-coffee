@@ -1,0 +1,141 @@
+package vn.namthang.inventory.api;
+
+import vn.namthang.inventory.api.dto.InventoryDtos.RecipeRequest;
+import vn.namthang.inventory.api.dto.InventoryDtos.RestockRequest;
+import vn.namthang.inventory.domain.Ingredient;
+import vn.namthang.inventory.domain.RecipeItem;
+import vn.namthang.inventory.domain.StockMovement;
+import vn.namthang.inventory.kafka.InventoryEventsProducer;
+import vn.namthang.inventory.repo.IngredientRepository;
+import vn.namthang.inventory.repo.RecipeItemRepository;
+import vn.namthang.inventory.repo.StockMovementRepository;
+import vn.namthang.inventory.security.CurrentUser;
+import vn.namthang.inventory.service.IdentityClient;
+import vn.namthang.inventory.service.InventoryService;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.NoSuchElementException;
+
+/**
+ * Tương đương bản gốc (vn.namthang.api.InventoryController) — path/quyền giữ nguyên, chỉ
+ * thêm gọi InventoryEventsProducer sau mỗi lần thay đổi (MỚI — đồng bộ dữ liệu kho giữa
+ * Quản lý và Nhân viên, xem InventoryEventsProducer).
+ */
+@RestController
+@RequestMapping("/api/inventory")
+@PreAuthorize("hasAnyRole('STAFF','BARISTA','CASHIER','MANAGER','OWNER')")
+public class InventoryController {
+  private final IngredientRepository ingredients;
+  private final RecipeItemRepository recipeItems;
+  private final InventoryService inventoryService;
+  private final StockMovementRepository stockMovements;
+  private final IdentityClient identity;
+  private final InventoryEventsProducer events;
+
+  public InventoryController(IngredientRepository ingredients, RecipeItemRepository recipeItems,
+      InventoryService inventoryService, StockMovementRepository stockMovements, IdentityClient identity,
+      InventoryEventsProducer events) {
+    this.ingredients = ingredients;
+    this.recipeItems = recipeItems;
+    this.inventoryService = inventoryService;
+    this.stockMovements = stockMovements;
+    this.identity = identity;
+    this.events = events;
+  }
+
+  @GetMapping("/ingredients")
+  public List<Ingredient> ingredients() {
+    return ingredients.findAll();
+  }
+
+  @GetMapping("/low-stock")
+  public List<Ingredient> lowStock() {
+    return inventoryService.lowStock();
+  }
+
+  @PatchMapping("/ingredients/{id}/stock")
+  public Ingredient restock(@PathVariable Long id, @RequestBody RestockRequest body,
+      @AuthenticationPrincipal CurrentUser principal) {
+    if (body.amount() == null || body.amount().compareTo(BigDecimal.ZERO) <= 0) {
+      throw new IllegalArgumentException("Số lượng nhập phải lớn hơn 0");
+    }
+    Ingredient existing = ingredients.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
+    existing.stock = existing.stock.add(body.amount());
+    ingredients.save(existing);
+
+    StockMovement movement = new StockMovement();
+    movement.ingredient = existing;
+    movement.amount = body.amount();
+    movement.note = body.note();
+    if (principal != null) {
+      movement.performedById = principal.id();
+      var user = identity.find(principal.id());
+      movement.performedByName = user != null ? user.fullName() : principal.email();
+      movement.performedByRole = principal.role();
+    }
+    stockMovements.save(movement);
+    events.changed("INGREDIENT", id);
+
+    return existing;
+  }
+
+  @GetMapping("/stock-movements")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public List<StockMovement> stockMovements() {
+    return stockMovements.findTop50ByOrderByCreatedAtDesc();
+  }
+
+  @PostMapping("/ingredients")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public Ingredient createIngredient(@RequestBody Ingredient body) {
+    body.id = null;
+    Ingredient saved = ingredients.save(body);
+    events.changed("INGREDIENT", saved.id);
+    return saved;
+  }
+
+  @PatchMapping("/ingredients/{id}")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public Ingredient updateIngredient(@PathVariable Long id, @RequestBody Ingredient body) {
+    Ingredient existing = ingredients.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
+    existing.name = body.name;
+    existing.unit = body.unit;
+    existing.stock = body.stock;
+    existing.reorderLevel = body.reorderLevel;
+    Ingredient saved = ingredients.save(existing);
+    events.changed("INGREDIENT", id);
+    return saved;
+  }
+
+  @DeleteMapping("/ingredients/{id}")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public void deleteIngredient(@PathVariable Long id) {
+    ingredients.deleteById(id);
+    events.changed("INGREDIENT", id);
+  }
+
+  @GetMapping("/recipes/{productId}")
+  public List<RecipeItem> recipesFor(@PathVariable Long productId) {
+    return recipeItems.findByProductId(productId);
+  }
+
+  @PostMapping("/recipes")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public RecipeItem addRecipe(@RequestBody RecipeRequest body) {
+    Ingredient ingredient = ingredients.findById(body.ingredientId()).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
+    RecipeItem saved = recipeItems.save(new RecipeItem(body.productId(), ingredient, body.qtyPerUnit()));
+    events.changed("RECIPE", saved.id);
+    return saved;
+  }
+
+  @DeleteMapping("/recipes/{id}")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public void deleteRecipe(@PathVariable Long id) {
+    recipeItems.deleteById(id);
+    events.changed("RECIPE", id);
+  }
+}

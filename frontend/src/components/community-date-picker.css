@@ -1,0 +1,25 @@
+.memory-date {
+  position: relative;
+}
+
+.memory-tools .memory-date > input {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.memory-tools .memory-date-picker {
+  display: grid;
+  flex: 0 0 29px;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border-radius: 8px;
+  color: #8f5a45;
+  transition: background .18s ease, color .18s ease;
+}
+
+.memory-tools .memory-date-picker:hover,
+.memory-tools .memory-date-picker:focus-visible {
+  background: #f2e5dc;
+  color: #573c2e;
+}

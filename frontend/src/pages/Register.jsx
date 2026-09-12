@@ -1,0 +1,96 @@
+import { ArrowRight, ChevronLeft, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import BrandLogo from '../components/BrandLogo';
+import { useLanguage } from '../lib/useLanguage';
+
+export default function Register() {
+  const { register } = useAuth();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ fullName: '', username: '', email: '', phone: '', password: '' });
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const english = useLanguage() === 'en';
+
+  const socialLogin = (provider) => {
+    setError(`Đăng ký bằng ${provider} cần được kết nối với thông tin OAuth của quán trước khi sử dụng.`);
+  };
+
+  const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      await register(form);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.message || 'Đăng ký thất bại');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="auth-shell auth-shell-refined">
+      <aside className="auth-side auth-side-refined">
+        <div className="auth-photo auth-photo-register" aria-hidden="true" />
+        <div className="auth-photo-overlay" aria-hidden="true" />
+        <Link to="/" className="auth-side-logo">
+          <BrandLogo height={54} />
+        </Link>
+        <div className="auth-side-copy">
+          <span className="auth-kicker">{english ? 'NĂM THÁNG MEMBERS' : 'THÀNH VIÊN NĂM THÁNG'}</span>
+          <h2>{english ? <>Every visit,<br />another memory.</> : <>Mỗi lần ghé quán,<br />thêm một điều để nhớ.</>}</h2>
+          <p>{english ? 'Create an account to earn points from your first drink, receive member offers and save your favourite orders.' : 'Tạo tài khoản để tích điểm từ ly đầu tiên, nhận ưu đãi thành viên và lưu lại những đơn hàng bạn yêu thích.'}</p>
+          <div className="auth-side-note"><ShieldCheck size={17} /><span>{english ? 'Your information is always protected.' : 'Thông tin của bạn luôn được bảo vệ.'}</span></div>
+        </div>
+      </aside>
+      <main className="auth-form-wrap auth-form-wrap-refined">
+        <form className="auth-form auth-register-form" onSubmit={submit}>
+          <Link to="/" className="auth-form-logo">
+            <BrandLogo height={48} />
+          </Link>
+          <span className="auth-kicker auth-kicker-form">{english ? 'JOIN NĂM THÁNG' : 'GIA NHẬP NĂM THÁNG'}</span>
+          <h1>{english ? 'Create account' : 'Tạo tài khoản'}</h1>
+          <p className="sub">{english ? 'It only takes a minute to start your member experience.' : 'Chỉ mất một phút để bắt đầu trải nghiệm thành viên.'}</p>
+          {error && <div className="form-error">{error}</div>}
+          <div className="field">
+            <label>{english ? 'Full name' : 'Họ và tên'}</label>
+            <div className="auth-input"><UserRound size={18} /><input value={form.fullName} onChange={update('fullName')} placeholder="Nguyễn Minh Anh" required autoFocus /></div>
+          </div>
+          <div className="field">
+            <label>{english ? 'Username' : 'Tên đăng nhập'}</label>
+            <div className="auth-input"><UserRound size={18} /><input value={form.username} onChange={update('username')} placeholder={english ? 'e.g. minh_anh' : 'Ví dụ: minh_anh'} required minLength={3} maxLength={40} /></div>
+          </div>
+          <div className="field">
+            <label>Email</label>
+            <div className="auth-input"><Mail size={18} /><input type="email" value={form.email} onChange={update('email')} placeholder="tenban@email.com" required /></div>
+          </div>
+          <div className="field">
+            <label>{english ? 'Phone number' : 'Số điện thoại'}</label>
+            <div className="auth-input"><Phone size={18} /><input value={form.phone} onChange={update('phone')} placeholder="0900 000 000" /></div>
+          </div>
+          <div className="field">
+            <label>{english ? 'Password' : 'Mật khẩu'}</label>
+            <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={form.password} onChange={update('password')} placeholder={english ? 'At least 6 characters' : 'Tối thiểu 6 ký tự'} required minLength={6} /></div>
+          </div>
+          <button className="primary" disabled={loading}>
+            {loading ? (english ? 'Creating account...' : 'Đang tạo tài khoản...') : <>{english ? 'Create account' : 'Tạo tài khoản'} <ArrowRight size={17} /></>}
+          </button>
+          <div className="auth-divider"><span>{english ? 'or continue with' : 'hoặc tiếp tục với'}</span></div>
+          <div className="auth-social-grid">
+            <button type="button" className="auth-social google" onClick={() => socialLogin('Google')}><span className="social-mark">G</span> Google</button>
+            <button type="button" className="auth-social facebook" onClick={() => socialLogin('Facebook')}><span className="social-mark">f</span> Facebook</button>
+          </div>
+          <p className="form-hint">
+            {english ? 'Already have an account?' : 'Đã có tài khoản?'} <Link className="link-btn" to="/dang-nhap">{english ? 'Sign in' : 'Đăng nhập'}</Link>
+          </p>
+        </form>
+        <Link to="/" className="auth-back"><ChevronLeft size={16} /> {english ? 'Back to home' : 'Về trang chủ'}</Link>
+      </main>
+    </div>
+  );
+}

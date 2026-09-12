@@ -1,0 +1,2 @@
+.customer-app:has(.header-search:focus-within)::after{content:'';position:fixed;inset:0;z-index:4;background:rgba(31,22,18,.54);backdrop-filter:blur(2px);animation:search-dim-in .18s ease-out}.customer-head{z-index:6!important}.header-suggestion-panel{z-index:1000!important}@keyframes search-dim-in{from{opacity:0}to{opacity:1}}
+

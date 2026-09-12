@@ -1,0 +1,17 @@
+# Dependencies and generated output
+**/node_modules/
+**/dist/
+**/target/
+*.log
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+k8s/01-secrets.yaml
+
+# Local-only artefacts
+Claude outputs/
+work/
+.DS_Store
+Thumbs.db

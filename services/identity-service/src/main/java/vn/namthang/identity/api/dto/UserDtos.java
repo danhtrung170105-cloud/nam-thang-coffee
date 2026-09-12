@@ -1,0 +1,15 @@
+package vn.namthang.identity.api.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import vn.namthang.identity.domain.Role;
+
+public class UserDtos {
+  public record StaffCreateRequest(@NotBlank @Email String email, @NotBlank @Size(min = 3, max = 40) String username, @NotBlank String password, @NotBlank String fullName, Role role) {}
+
+  public record UserView(Long id, String email, String username, String fullName, String phone, Role role, boolean active, int loyaltyPoints) {}
+
+  /** Dùng cho các service khác gọi /internal/users/{id} — tối giản, không lộ passwordHash. */
+  public record UserSummary(Long id, String email, String fullName, String phone, Role role, boolean active) {}
+}
