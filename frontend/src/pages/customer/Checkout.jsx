@@ -108,10 +108,21 @@ export default function Checkout() {
       });
 
       if (paymentMethod === 'VNPAY') {
-        const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
-        clear();
-        window.location.href = paymentUrl;
-        return;
+        try {
+          const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
+          clear();
+          window.location.href = paymentUrl;
+          return;
+        } catch (payErr) {
+          // Đơn đã được tạo thành công ở order-service — chỉ riêng bước lấy link VNPay bị lỗi
+          // (thường do quán chưa cấu hình VNPAY_TMN_CODE/VNPAY_HASH_SECRET, xem .env.example).
+          // Không nên báo như thể việc đặt món thất bại: đơn vẫn tồn tại, chỉ là chưa thanh
+          // toán online được, nên báo rõ cho khách và để họ thanh toán tiền mặt tại quầy/khi nhận hàng.
+          clear();
+          push('Đặt món thành công! Cổng VNPay hiện chưa khả dụng, vui lòng thanh toán tiền mặt khi nhận món.', 'error');
+          navigate(`/don-hang/${order.code}`);
+          return;
+        }
       }
 
       clear();
