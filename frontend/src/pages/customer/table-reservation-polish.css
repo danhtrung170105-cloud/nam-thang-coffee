@@ -1,1 +1,10 @@
 .reservation-booking .table-choice { gap: 18px; }
+
+/* MỚI (đặt bàn theo khung giờ): xem trước giờ kết thúc, dòng trạng thái vòng đời đặt bàn,
+   và hàng nút trong modal nhắc gia hạn / gợi ý chuyển bàn (tái dùng .modal-backdrop/.modal
+   sẵn có của toàn app, chỉ thêm style cho hàng nút bên trong). */
+.reservation-time-preview { margin: 0; padding: 10px 13px; border-radius: 10px; background: #f8f0ea; color: #6b4b3a; font-size: 13px; font-weight: 700; }
+.reservation-status-line { font-size: 12px; color: #806558; font-weight: 700; }
+.reservation-modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+.reservation-modal-actions button { flex: 1; padding: 11px 14px; border-radius: 10px; font-size: 13px; font-weight: 800; margin-top: 0; }
+.reservation-modal-actions button:not(.primary) { border: 1px solid #d9bda9; background: #fffaf6; color: #744330; }

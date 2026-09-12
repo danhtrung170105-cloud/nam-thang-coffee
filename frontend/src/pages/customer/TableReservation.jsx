@@ -1,42 +1,460 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { useRealtime } from '../../lib/ws';
 import './table-reservation.css';
 import './table-reservation-polish.css';
 import './table-reservation-floorplan.css';
 
+// MỞ RỘNG (đặt bàn theo khung giờ): trang này trước đây chọn bàn theo trạng thái sống
+// (AVAILABLE/RESERVED/...) áp dụng chung cho cả ngày. Giờ khách chọn ngày + giờ bắt đầu +
+// thời lượng (1-4 giờ) + số khách TRƯỚC, hệ thống tính giờ kết thúc và chỉ cho chọn những
+// bàn THỰC SỰ trống suốt khung giờ đó (qua /reservations/search-tables) — một bàn có thể
+// vẫn "còn trống" ngay bây giờ nhưng đã có khách khác đặt đúng khung giờ khách muốn.
 const today = new Date().toISOString().slice(0, 10);
 const floorCopy = { 1: ['Tầng 1 · Học tập', 'Gần quầy bar, thuận tiện lấy nước và học nhóm ngắn.'], 2: ['Tầng 2 · Học tập', 'Yên tĩnh, nhiều ánh sáng tự nhiên và gần kệ sách.'], 3: ['Tầng 3 · Làm việc', 'Bàn dài, ổ cắm riêng và booth gọi điện.'], 4: ['Tầng 4 · Làm việc', 'Không gian họp nhỏ, pantry và khu làm việc chung.'], 5: ['Tầng 5 · Gặp gỡ', 'Sofa lounge, phù hợp những cuộc trò chuyện riêng tư.'], 6: ['Tầng 6 · Gặp gỡ', 'Sân thượng thoáng, đón gió và ngắm hoàng hôn.'] };
 const floorPlan = { 1: { zone: 'Quầy bar & nhận món', detail: 'Lối vào chính · tiện lấy nước', access: 'Cửa chính', side: 'Quầy bánh', stairs: 'Cầu thang\nthang máy', window: 'Cửa kính mặt tiền' }, 2: { zone: 'Khu học yên tĩnh', detail: 'Ánh sáng dịu · kệ sách', access: 'Hành lang tầng 2', side: 'Kệ sách', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 3: { zone: 'Bàn dài làm việc', detail: 'Ổ cắm tại mỗi bàn', access: 'Hành lang tầng 3', side: 'Phone booth', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 4: { zone: 'Khu làm việc chung', detail: 'Gần pantry · hợp họp nhỏ', access: 'Hành lang tầng 4', side: 'Pantry', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 5: { zone: 'Sofa lounge', detail: 'Không gian trò chuyện ấm cúng', access: 'Hành lang tầng 5', side: 'Góc sách', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ panorama' }, 6: { zone: 'Sân thượng gặp gỡ', detail: 'Bàn ngoài trời · đón hoàng hôn', access: 'Cửa kính ra sân thượng', side: 'Quầy nước nhỏ', stairs: 'Cầu thang\nthang máy', window: 'Lan can kính' } };
-const statusLabel = { AVAILABLE: 'Còn trống', RESERVED: 'Đã được đặt', OCCUPIED: 'Đang có khách', PAYMENT_PENDING: 'Đang có khách' };
+const statusLabel = { AVAILABLE: 'Còn trống', RESERVED: 'Đã được đặt', OCCUPIED: 'Đang có khách', PAYMENT_PENDING: 'Đang có khách', CLEANING: 'Đang dọn dẹp', UNAVAILABLE: 'Không thể sử dụng' };
+const BOOKING_STATUS_LABEL = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', CHECKED_IN: 'Đã đến quán', USING: 'Đang sử dụng', COMPLETED: 'Đã hoàn thành', CANCELLED: 'Đã hủy', NO_SHOW: 'Không đến' };
 const mapTableCode = (table) => `B${String(table.code || table.name || '').replace(/\D/g, '').padStart(2, '0')}`;
 const ALL_FLOORS = [1, 2, 3, 4, 5, 6];
+const DURATIONS = [1, 2, 3, 4];
+const TIME_OPTIONS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+const GUEST_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
 const DEMO_TABLES = Array.from({ length: 36 }, (_, index) => {
   const number = index + 1;
   return { id: number, code: `T${String(number).padStart(2, '0')}`, name: `Bàn ${String(number).padStart(2, '0')}`, capacity: number % 2 ? 2 : 4, floor: Math.floor(index / 6) + 1, status: 'AVAILABLE' };
 });
 
-function FloorPlan({ floor, tables, selected, reservation, onSelect }) {
+// Cộng số giờ vào 1 mốc "HH:mm" dạng chuỗi để hiển thị xem trước giờ kết thúc, không cần
+// dựng Date đầy đủ (khớp cách backend tính LocalDateTime.plusHours nhưng chỉ để hiển thị).
+function addHoursToTime(time, hours) {
+  const [h, m] = (time || '0:0').split(':').map(Number);
+  const total = h * 60 + m + hours * 60;
+  const endH = Math.floor(total / 60) % 24;
+  const endM = total % 60;
+  return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+}
+
+// endTime từ server là chuỗi LocalDateTime "yyyy-MM-ddTHH:mm:ss" không kèm múi giờ — chỉ
+// cần cắt trực tiếp phần HH:mm, không cần parse Date (tránh lệch múi giờ trình duyệt).
+function formatHHmm(isoLike) {
+  if (!isoLike || isoLike.length < 16) return '';
+  return isoLike.slice(11, 16);
+}
+
+function FloorPlan({ floor, tables, selected, candidateIds, reservation, onSelect }) {
   const meta = floorPlan[floor] || floorPlan[1];
-  return <section className="reservation-intro reservation-floorplan"><div className="floorplan-title"><span>SƠ ĐỒ KHÔNG GIAN</span><b>NĂM THÁNG COFFEE</b></div><div className="floorplan-level"><strong>{floorCopy[floor]?.[0]}</strong></div><div className={`floorplan-frame floor-${floor}`} aria-label={`Sơ đồ ${floorCopy[floor]?.[0]}`}><div className="plan-window plan-window-top">{meta.window}</div><div className="plan-window plan-window-side">CỬA SỔ</div><div className="plan-side-zone">{meta.side}</div><div className="plan-zone"><b>{meta.zone}</b><span>Khu vực chung</span></div><div className={`plan-tables layout-${floor}`} aria-label="Các bàn trên tầng">{tables.map((table) => { const selectable = table.status === 'AVAILABLE' || (reservation?.tableId === table.id && reservation.canModify); const active = selected?.id === table.id; return <button key={table.id} type="button" disabled={!selectable} onClick={() => onSelect(table)} className={`${active ? 'selected ' : ''}${!selectable ? 'unavailable' : ''}`} title={`${table.name} · ${statusLabel[table.status] || 'Còn trống'}`}><b>{mapTableCode(table)}</b><small>{table.capacity} chỗ</small></button>; })}</div><div className="plan-stairs">{meta.stairs.split('\n').map((line) => <span key={line}>{line}</span>)}</div><div className="plan-access">↕&nbsp; {meta.access}</div></div></section>;
+  return (
+    <section className="reservation-intro reservation-floorplan">
+      <div className="floorplan-title">
+        <span>SƠ ĐỒ KHÔNG GIAN</span>
+        <b>NĂM THÁNG COFFEE</b>
+      </div>
+      <div className="floorplan-level">
+        <strong>{floorCopy[floor]?.[0]}</strong>
+      </div>
+      <div className={`floorplan-frame floor-${floor}`} aria-label={`Sơ đồ ${floorCopy[floor]?.[0]}`}>
+        <div className="plan-window plan-window-top">{meta.window}</div>
+        <div className="plan-window plan-window-side">CỬA SỔ</div>
+        <div className="plan-side-zone">{meta.side}</div>
+        <div className="plan-zone">
+          <b>{meta.zone}</b>
+          <span>Khu vực chung</span>
+        </div>
+        <div className={`plan-tables layout-${floor}`} aria-label="Các bàn trên tầng">
+          {tables.map((table) => {
+            const selectable = candidateIds.has(table.id) || (reservation?.tableId === table.id && reservation.canModify);
+            const active = selected?.id === table.id;
+            return (
+              <button
+                key={table.id}
+                type="button"
+                disabled={!selectable}
+                onClick={() => onSelect(table)}
+                className={`${active ? 'selected ' : ''}${!selectable ? 'unavailable' : ''}`}
+                title={`${table.name} · ${statusLabel[table.status] || 'Còn trống'}`}
+              >
+                <b>{mapTableCode(table)}</b>
+                <small>{table.capacity} chỗ</small>
+              </button>
+            );
+          })}
+        </div>
+        <div className="plan-stairs">
+          {meta.stairs.split('\n').map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </div>
+        <div className="plan-access">↕&nbsp; {meta.access}</div>
+      </div>
+    </section>
+  );
 }
 
 export default function TableReservation() {
-  const { push } = useToast(); const [tables, setTables] = useState(DEMO_TABLES); const [floor, setFloor] = useState(1); const [selected, setSelected] = useState(null); const [reservation, setReservation] = useState(null); const [form, setForm] = useState({ name: '', phone: '', date: today, time: '18:00', guests: '2', note: '' });
-  const load = () => api.get('/tables/available').then((list) => setTables(list?.length ? list : DEMO_TABLES)).catch(() => setTables(DEMO_TABLES));
-  useEffect(() => { load(); const code = localStorage.getItem('namthang.reservation'); if (code) api.get(`/reservations/${code}`).then(setReservation).catch(() => localStorage.removeItem('namthang.reservation')); }, []);
-  const floors = useMemo(() => ALL_FLOORS, []); const shown = tables.filter((table) => (table.floor || 1) === floor);
+  const { push } = useToast();
+  const [tables, setTables] = useState(DEMO_TABLES);
+  const [floor, setFloor] = useState(1);
+  const [selected, setSelected] = useState(null);
+  const [reservation, setReservation] = useState(null);
+  const [candidateIds, setCandidateIds] = useState(new Set());
+  const [form, setForm] = useState({ name: '', phone: '', date: today, time: '18:00', durationHours: '1', guests: '2', note: '' });
+  const [reminderOpen, setReminderOpen] = useState(false);
+  const [reminderHandledFor, setReminderHandledFor] = useState(null);
+  const [switchPrompt, setSwitchPrompt] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadTables = () =>
+    api
+      .get('/tables/available')
+      .then((list) => setTables(list?.length ? list : DEMO_TABLES))
+      .catch(() => setTables(DEMO_TABLES));
+
+  const loadReservation = (code) =>
+    api
+      .get(`/reservations/${code}`)
+      .then(setReservation)
+      .catch(() => {
+        localStorage.removeItem('namthang.reservation');
+        setReservation(null);
+      });
+
+  const loadCandidates = () => {
+    if (!form.date || !form.time || !form.durationHours || !form.guests) return;
+    api
+      .get('/reservations/search-tables', { date: form.date, time: form.time, durationHours: form.durationHours, guests: form.guests })
+      .then((list) => setCandidateIds(new Set((list || []).map((t) => t.id))))
+      .catch(() => setCandidateIds(new Set()));
+  };
+
+  useEffect(() => {
+    loadTables();
+    const code = localStorage.getItem('namthang.reservation');
+    if (code) loadReservation(code);
+  }, []);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(loadCandidates, [form.date, form.time, form.durationHours, form.guests]);
+
+  const refreshAll = () => {
+    loadTables();
+    loadCandidates();
+    if (reservation?.code) loadReservation(reservation.code);
+  };
+  useRealtime('/topic/tables', refreshAll);
+
+  // Khi server đã đánh dấu reminderSent (job quét mỗi phút, xem ReservationReminderService)
+  // và đặt bàn đang USING, tự bật lời nhắc gia hạn — chỉ 1 lần cho mỗi lượt hết giờ (đánh dấu
+  // bằng cặp code+endTime, vì endTime đổi sau mỗi lần gia hạn thành công nên sẽ nhắc lại đúng
+  // lúc gần hết giờ lần tiếp theo).
+  useEffect(() => {
+    if (reservation && reservation.status === 'USING' && reservation.reminderSent) {
+      const marker = `${reservation.code}:${reservation.endTime}`;
+      if (reminderHandledFor !== marker) setReminderOpen(true);
+    } else {
+      setReminderOpen(false);
+    }
+  }, [reservation, reminderHandledFor]);
+
+  const floors = useMemo(() => ALL_FLOORS, []);
+  const shown = tables.filter((table) => (table.floor || 1) === floor);
+  const previewEnd = form.time && form.durationHours ? addHoursToTime(form.time, +form.durationHours) : '';
+  const activeReservation = reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status) ? reservation : null;
+
   const select = (table) => {
-    if (table.status !== 'AVAILABLE') return;
+    const selectable = candidateIds.has(table.id) || (reservation?.tableId === table.id && reservation.canModify);
+    if (!selectable) return;
     if (selected?.id === table.id) {
       setSelected(null);
       return;
     }
     setSelected(table);
-    setForm((current) => ({ ...current, guests: String(Math.min(Math.max(+current.guests, 1), table.capacity)) }));
-  }; const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
-  const submit = async (event) => { event.preventDefault(); try { const body = { ...form, tableId: selected.id, guests: +form.guests }; const result = reservation ? await api.patch(`/reservations/${reservation.code}`, body) : await api.post('/reservations', body); setReservation(result); localStorage.setItem('namthang.reservation', result.code); push(reservation ? 'Đã cập nhật đặt bàn' : 'Đã giữ bàn thành công', 'success'); load(); } catch (error) { push(error.message || 'Không thể đặt bàn', 'error'); } };
-  const edit = () => { if (!reservation?.canModify) return; const table = (tables || []).find((item) => item.id === reservation.tableId) || { id: reservation.tableId, name: reservation.tableName, capacity: reservation.guests, floor: reservation.floor, status: 'AVAILABLE' }; setSelected(table); setFloor(reservation.floor); setForm({ name: reservation.name, phone: reservation.phone, date: reservation.date, time: reservation.time, guests: String(reservation.guests), note: reservation.note || '' }); };
-  const cancel = async () => { try { const result = await api.del(`/reservations/${reservation.code}`); setReservation(result); localStorage.removeItem('namthang.reservation'); setSelected(null); load(); push('Đã hủy giữ bàn', 'success'); } catch (error) { push(error.message || 'Không thể hủy bàn', 'error'); } };
-  return <main className="reservation-page"><FloorPlan floor={floor} tables={shown} selected={selected} reservation={reservation} onSelect={select} /><section className="reservation-booking">{reservation && !reservation.cancelled && <div className="reservation-manage"><b>Mã đặt bàn: {reservation.code}</b><span>{reservation.tableName} · {floorCopy[reservation.floor]?.[0]} · {reservation.time}</span>{reservation.canModify ? <div><button onClick={edit}>Sửa đặt bàn</button><button onClick={cancel}>Hủy bàn</button></div> : <small>Đã hết 15 phút chỉnh sửa hoặc hủy đặt bàn.</small>}</div>}<div className="table-choice"><div><span>SƠ ĐỒ BÀN</span><h2>Chọn tầng bạn thích</h2><p>Bàn đã đặt hoặc đang có khách được làm mờ và không thể chọn.</p></div><div className="floor-tabs">{floors.map((item) => <button type="button" className={floor === item ? 'selected' : ''} onClick={() => { setFloor(item); setSelected(null); }} key={item}><b>{floorCopy[item]?.[0]}</b><small>{(tables || []).filter((table) => (table.floor || 1) === item && table.status === 'AVAILABLE').length} bàn trống</small></button>)}</div><div className="available-tables">{shown.map((table) => { const available = table.status === 'AVAILABLE' || (reservation?.tableId === table.id && reservation.canModify); return <button type="button" disabled={!available} className={`${selected?.id === table.id ? 'selected ' : ''}${!available ? 'unavailable' : ''}`} onClick={() => select(table)} key={table.id}><b>{table.name}</b><span>{table.capacity} chỗ</span><small>{selected?.id === table.id ? 'Đã chọn' : statusLabel[table.status]}</small></button>; })}</div></div>{selected && <form className="reservation-form" onSubmit={submit}><div><span>{reservation ? 'SỬA' : 'GIỮ'} {selected.name.toUpperCase()}</span><h2>{reservation ? 'Cập nhật đặt bàn' : 'Hẹn gặp bạn nhé'}</h2><p>Bàn được giữ 10 phút từ giờ hẹn; nếu chưa đến, bàn tự hủy để nhường khách khác.</p></div><label>Họ và tên<input required value={form.name} onChange={change('name')} /></label><label>Số điện thoại<input required value={form.phone} onChange={change('phone')} /></label><div className="reservation-row"><label>Ngày<input type="date" min={today} value={form.date} onChange={change('date')} /></label><label>Giờ<select value={form.time} onChange={change('time')}><option>08:00</option><option>10:00</option><option>14:00</option><option>16:00</option><option>18:00</option><option>20:00</option></select></label></div><label>Số khách<select value={form.guests} onChange={change('guests')}>{Array.from({ length: selected.capacity }, (_, index) => <option key={index} value={index + 1}>{index + 1} khách</option>)}</select></label><label>Nhắn quán<textarea rows="3" value={form.note} onChange={change('note')} /></label><button className="primary">{reservation ? 'Lưu thay đổi' : 'Gửi yêu cầu giữ bàn'}</button></form>}</section></main>;
+  };
+
+  const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    try {
+      const body = { ...form, tableId: selected.id, durationHours: +form.durationHours, guests: +form.guests };
+      const result =
+        activeReservation && activeReservation.canModify
+          ? await api.patch(`/reservations/${activeReservation.code}`, body)
+          : await api.post('/reservations', body);
+      setReservation(result);
+      localStorage.setItem('namthang.reservation', result.code);
+      push(activeReservation ? 'Đã cập nhật đặt bàn' : 'Đã đặt bàn thành công', 'success');
+      setSelected(null);
+      loadTables();
+      loadCandidates();
+    } catch (error) {
+      push(error.message || 'Không thể đặt bàn', 'error');
+    }
+  };
+
+  const edit = () => {
+    if (!activeReservation?.canModify) return;
+    const table = tables.find((item) => item.id === activeReservation.tableId) || {
+      id: activeReservation.tableId,
+      name: activeReservation.tableName,
+      capacity: activeReservation.guests,
+      floor: activeReservation.floor,
+      status: 'AVAILABLE',
+    };
+    setSelected(table);
+    setFloor(activeReservation.floor);
+    setForm({
+      name: activeReservation.name,
+      phone: activeReservation.phone,
+      date: activeReservation.date,
+      time: activeReservation.time,
+      durationHours: String(activeReservation.durationHours || 1),
+      guests: String(activeReservation.guests),
+      note: activeReservation.note || '',
+    });
+  };
+
+  const cancel = async () => {
+    try {
+      const result = await api.del(`/reservations/${activeReservation.code}`);
+      setReservation(result);
+      localStorage.removeItem('namthang.reservation');
+      setSelected(null);
+      loadTables();
+      loadCandidates();
+      push('Đã hủy đặt bàn', 'success');
+    } catch (error) {
+      push(error.message || 'Không thể hủy bàn', 'error');
+    }
+  };
+
+  const closeReminder = (markHandled) => {
+    if (markHandled && reservation) setReminderHandledFor(`${reservation.code}:${reservation.endTime}`);
+    setReminderOpen(false);
+  };
+
+  const requestExtend = async () => {
+    if (!reservation) return;
+    setBusy(true);
+    try {
+      const result = await api.post(`/reservations/${reservation.code}/extend`);
+      closeReminder(true);
+      if (result.result === 'EXTENDED') {
+        setReservation(result.reservation);
+        push(result.message, 'success');
+      } else if (result.result === 'SWITCH_SUGGESTED') {
+        setReservation(result.reservation);
+        setSwitchPrompt({ message: result.message, suggestedTable: result.suggestedTable });
+      } else {
+        setReservation(result.reservation);
+        push(result.message, 'error');
+      }
+    } catch (error) {
+      push(error.message || 'Không thể gia hạn', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const declineExtend = () => closeReminder(true);
+
+  const confirmSwitch = async () => {
+    if (!reservation || !switchPrompt?.suggestedTable) return;
+    setBusy(true);
+    try {
+      const result = await api.post(`/reservations/${reservation.code}/switch-table`, undefined, { tableId: switchPrompt.suggestedTable.id });
+      setReservation(result.reservation);
+      push(result.message, 'success');
+    } catch (error) {
+      push(error.message || 'Không thể chuyển bàn', 'error');
+    } finally {
+      setSwitchPrompt(null);
+      setBusy(false);
+      loadTables();
+    }
+  };
+
+  const declineSwitch = () => setSwitchPrompt(null);
+
+  return (
+    <main className="reservation-page">
+      <FloorPlan floor={floor} tables={shown} selected={selected} candidateIds={candidateIds} reservation={activeReservation} onSelect={select} />
+      <section className="reservation-booking">
+        {activeReservation && (
+          <div className="reservation-manage">
+            <b>Mã đặt bàn: {activeReservation.code}</b>
+            <span>
+              {activeReservation.tableName} · {floorCopy[activeReservation.floor]?.[0]} · {activeReservation.time} – {formatHHmm(activeReservation.endTime)}
+            </span>
+            <span className="reservation-status-line">Trạng thái: {BOOKING_STATUS_LABEL[activeReservation.status] || activeReservation.status}</span>
+            {activeReservation.canModify ? (
+              <div>
+                <button onClick={edit}>Sửa đặt bàn</button>
+                <button onClick={cancel}>Hủy bàn</button>
+              </div>
+            ) : (
+              <small>
+                {activeReservation.status === 'USING'
+                  ? `Bạn đang sử dụng bàn đến ${formatHHmm(activeReservation.endTime)}.`
+                  : 'Đặt bàn đã được quán xử lý, không thể tự sửa/hủy trực tuyến nữa.'}
+              </small>
+            )}
+          </div>
+        )}
+
+        <div className="table-choice">
+          <div>
+            <span>SƠ ĐỒ BÀN</span>
+            <h2>Chọn thời gian và tầng bạn thích</h2>
+            <p>Chỉ những bàn còn trống suốt khung giờ bạn chọn mới có thể đặt.</p>
+          </div>
+
+          <div className="reservation-row">
+            <label>
+              Ngày
+              <input type="date" min={today} value={form.date} onChange={change('date')} />
+            </label>
+            <label>
+              Giờ bắt đầu
+              <select value={form.time} onChange={change('time')}>
+                {TIME_OPTIONS.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="reservation-row">
+            <label>
+              Thời lượng
+              <select value={form.durationHours} onChange={change('durationHours')}>
+                {DURATIONS.map((h) => (
+                  <option key={h} value={h}>
+                    {h} giờ
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Số khách
+              <select value={form.guests} onChange={change('guests')}>
+                {GUEST_OPTIONS.map((n) => (
+                  <option key={n} value={n}>
+                    {n} khách
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="reservation-time-preview">
+            Thời gian sử dụng: <b>{form.time} – {previewEnd}</b>
+          </p>
+
+          <div className="floor-tabs">
+            {floors.map((item) => (
+              <button
+                type="button"
+                className={floor === item ? 'selected' : ''}
+                onClick={() => {
+                  setFloor(item);
+                  setSelected(null);
+                }}
+                key={item}
+              >
+                <b>{floorCopy[item]?.[0]}</b>
+                <small>{tables.filter((table) => (table.floor || 1) === item && candidateIds.has(table.id)).length} bàn trống</small>
+              </button>
+            ))}
+          </div>
+
+          <div className="available-tables">
+            {shown.map((table) => {
+              const available = candidateIds.has(table.id) || (activeReservation?.tableId === table.id && activeReservation.canModify);
+              return (
+                <button
+                  type="button"
+                  disabled={!available}
+                  className={`${selected?.id === table.id ? 'selected ' : ''}${!available ? 'unavailable' : ''}`}
+                  onClick={() => select(table)}
+                  key={table.id}
+                >
+                  <b>{table.name}</b>
+                  <span>{table.capacity} chỗ</span>
+                  <small>{selected?.id === table.id ? 'Đã chọn' : available ? 'Còn trống khung giờ này' : 'Không phù hợp/đã kín'}</small>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {selected && (
+          <form className="reservation-form" onSubmit={submit}>
+            <div>
+              <span>
+                {activeReservation ? 'SỬA' : 'GIỮ'} {selected.name?.toUpperCase()}
+              </span>
+              <h2>{activeReservation ? 'Cập nhật đặt bàn' : 'Hẹn gặp bạn nhé'}</h2>
+              <p>
+                Thời gian sử dụng: {form.time} – {previewEnd}. Vui lòng đến đúng giờ để không bị hủy chỗ.
+              </p>
+            </div>
+            <label>
+              Họ và tên
+              <input required value={form.name} onChange={change('name')} />
+            </label>
+            <label>
+              Số điện thoại
+              <input required value={form.phone} onChange={change('phone')} />
+            </label>
+            <label>
+              Nhắn quán
+              <textarea rows="3" value={form.note} onChange={change('note')} />
+            </label>
+            <button className="primary">{activeReservation ? 'Lưu thay đổi' : 'Gửi yêu cầu đặt bàn'}</button>
+          </form>
+        )}
+      </section>
+
+      {reminderOpen && reservation && (
+        <div className="modal-backdrop" onClick={() => closeReminder(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Sắp hết giờ sử dụng bàn</h2>
+            <p>Thời gian sử dụng bàn của bạn sẽ kết thúc lúc {formatHHmm(reservation.endTime)}. Bạn có muốn gia hạn thêm 1 giờ không?</p>
+            <div className="reservation-modal-actions">
+              <button className="primary" disabled={busy} onClick={requestExtend}>
+                Gia hạn thêm 1 giờ
+              </button>
+              <button disabled={busy} onClick={declineExtend}>
+                Không gia hạn
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {switchPrompt && (
+        <div className="modal-backdrop" onClick={declineSwitch}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Chuyển sang bàn khác?</h2>
+            <p>{switchPrompt.message}</p>
+            {switchPrompt.suggestedTable && (
+              <p>
+                <b>
+                  Bàn gợi ý: {switchPrompt.suggestedTable.name} ({switchPrompt.suggestedTable.capacity} chỗ)
+                </b>
+              </p>
+            )}
+            <div className="reservation-modal-actions">
+              <button className="primary" disabled={busy} onClick={confirmSwitch}>
+                Chuyển sang bàn khác
+              </button>
+              <button disabled={busy} onClick={declineSwitch}>
+                Kết thúc sử dụng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
 }

@@ -167,7 +167,7 @@ async function request(path, { method = 'GET', body, auth = true, params, _retri
 
 export const api = {
   get: (path, params) => request(path, { params }),
-  post: (path, body) => request(path, { method: 'POST', body }),
+  post: (path, body, params) => request(path, { method: 'POST', body, params }),
   patch: (path, body, params) => request(path, { method: 'PATCH', body, params }),
   del: (path) => request(path, { method: 'DELETE' }),
   // Render có thể đưa service miễn phí vào trạng thái ngủ. Đánh thức Order bằng endpoint
