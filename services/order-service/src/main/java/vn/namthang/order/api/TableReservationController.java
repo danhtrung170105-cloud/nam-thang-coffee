@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.List;
@@ -20,14 +21,14 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * MỞ RỘNG (đặt bàn theo khung giờ + kiểm tra xung đột + check-in/hoàn tất/no-show) — bản gốc
- * chỉ đặt 1 mốc giờ và coi 1 bàn có đúng 1 trạng thái RESERVED toàn cục, không cho phép nhiều
- * lượt đặt tương lai không trùng giờ trên cùng 1 bàn, và không có vòng đời khách đến/dùng
- * bàn/hoàn tất. Bản này: 1 bàn CÓ THỂ có nhiều đặt chỗ trong tương lai miễn không chồng lấn
- * khung giờ [startTime, endTime) — kiểm tra qua TableReservationRepository.findOverlapping().
+ * MỞ RỘNG (đặt bàn theo khung giờ + kiểm tra xung đột + check-in/hoàn tất/no-show + gia hạn/
+ * chuyển bàn) — bản gốc chỉ đặt 1 mốc giờ và coi 1 bàn có đúng 1 trạng thái RESERVED toàn cục,
+ * không cho phép nhiều lượt đặt tương lai không trùng giờ trên cùng 1 bàn, và không có vòng đời
+ * khách đến/dùng bàn/hoàn tất. Bản này: 1 bàn CÓ THỂ có nhiều đặt chỗ trong tương lai miễn không
+ * chồng lấn khung giờ [startTime, endTime) — kiểm tra qua TableReservationRepository.findOverlapping().
  * table.status KHÔNG còn bị "đặt trước" khoá cứng nữa (bàn vẫn dùng được ngay bây giờ dù có
  * khách đặt giờ khác trong ngày) — chỉ đổi khi check-in (OCCUPIED) / hoàn tất (CLEANING),
- * khớp đúng luồng nghiệp vụ thật. Gia hạn/chuyển bàn/nhắc trước giờ để ở giai đoạn sau.
+ * khớp đúng luồng nghiệp vụ thật. Nhắc trước giờ để ở giai đoạn sau (task #48).
  */
 @RestController
 @RequestMapping("/api/reservations")
@@ -36,6 +37,8 @@ public class TableReservationController {
       List.of(BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN, BookingStatus.USING);
   private static final int MIN_DURATION_HOURS = 1;
   private static final int MAX_DURATION_HOURS = 4;
+  private static final int EXTENSION_HOURS = 1;
+  private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
 
   private final TableReservationRepository reservations;
   private final DiningTableRepository tables;
@@ -57,22 +60,20 @@ public class TableReservationController {
       String date, String time, int durationHours, String endTime, int guests, String note,
       String status, boolean canModify) {}
 
+  /**
+   * MỚI: kết quả 1 yêu cầu gia hạn. result = "EXTENDED" (đã gia hạn ngay trên bàn hiện tại),
+   * "SWITCH_SUGGESTED" (bàn hiện tại bận, có bàn khác phù hợp — cần khách xác nhận qua
+   * /switch-table), hoặc "NO_TABLE_AVAILABLE" (không còn bàn nào phù hợp, từ chối gia hạn).
+   */
+  public record ExtendResult(String result, Response reservation, TableCandidate suggestedTable, String message) {}
+
   /** Tìm bàn đủ chỗ và KHÔNG có lượt đặt nào chồng lấn khung giờ khách yêu cầu. */
   @GetMapping("/search-tables")
   public List<TableCandidate> searchTables(@RequestParam String date, @RequestParam String time,
       @RequestParam(defaultValue = "1") int durationHours, @RequestParam(defaultValue = "1") int guests) {
     LocalDateTime start = parseDateTime(date, time);
     LocalDateTime end = start.plusHours(clampDuration(durationHours));
-    Set<Long> busy = reservations.findAllOverlapping(start, end, ACTIVE).stream()
-        .map(r -> r.table.id)
-        .collect(Collectors.toSet());
-    return tables.findAll().stream()
-        .filter(t -> t.status != TableStatus.UNAVAILABLE)
-        .filter(t -> t.capacity >= guests)
-        .filter(t -> !busy.contains(t.id))
-        .sorted(Comparator.comparing(t -> t.code))
-        .map(t -> new TableCandidate(t.id, t.code, t.name, t.capacity, t.floor))
-        .toList();
+    return candidateTables(null, start, end, guests);
   }
 
   /** Danh sách đặt bàn cho nhân viên/quản lý (tuỳ chọn lọc theo ngày yyyy-MM-dd). */
@@ -188,6 +189,78 @@ public class TableReservationController {
     return dto(r);
   }
 
+  /**
+   * MỚI (gia hạn): mỗi lần gia hạn thêm đúng 1 giờ (EXTENSION_HOURS). Ưu tiên gia hạn ngay
+   * trên bàn hiện tại nếu bàn còn trống cho khung giờ thêm; nếu bàn hiện tại đã có lượt đặt
+   * kế tiếp chồng vào khung giờ thêm thì KHÔNG từ chối ngay — tự tìm 1 bàn khác còn trống,
+   * đủ chỗ, cho khung giờ đó và trả về để khách xác nhận chuyển bàn qua /switch-table. Chỉ
+   * khi không tìm được bàn nào phù hợp mới từ chối gia hạn.
+   */
+  @PostMapping("/{code}/extend")
+  public ExtendResult extend(@PathVariable String code) {
+    TableReservation r = find(code);
+    if (r.status != BookingStatus.USING) {
+      throw ApiException.conflict("Chỉ có thể gia hạn khi đang sử dụng bàn");
+    }
+    LocalDateTime oldEnd = r.endTime;
+    LocalDateTime newEnd = oldEnd.plusHours(EXTENSION_HOURS);
+    boolean currentTableFree = reservations.findOverlapping(r.table.id, oldEnd, newEnd, ACTIVE).stream()
+        .allMatch(other -> other.id.equals(r.id));
+    if (currentTableFree) {
+      r.endTime = newEnd;
+      r.durationHours += EXTENSION_HOURS;
+      r.updatedAt = Instant.now();
+      reservations.save(r);
+      return new ExtendResult("EXTENDED", dto(r), null,
+          "Gia hạn thành công. Bạn có thể tiếp tục sử dụng bàn đến " + newEnd.format(HHMM) + ".");
+    }
+    List<TableCandidate> alternatives = candidateTables(r.table.id, oldEnd, newEnd, r.guests);
+    if (!alternatives.isEmpty()) {
+      return new ExtendResult("SWITCH_SUGGESTED", dto(r), alternatives.get(0),
+          "Bàn hiện tại của bạn đã có lịch đặt tiếp theo lúc " + oldEnd.format(HHMM)
+              + ". Hiện có bàn khác phù hợp để bạn tiếp tục sử dụng. Bạn có muốn chuyển bàn không?");
+    }
+    return new ExtendResult("NO_TABLE_AVAILABLE", dto(r), null,
+        "Bàn của bạn có lịch đặt tiếp theo lúc " + oldEnd.format(HHMM)
+            + ". Hiện chưa có bàn trống phù hợp để hỗ trợ chuyển bàn. Cảm ơn bạn đã thông cảm và vui lòng hoàn tất sử dụng bàn trước "
+            + oldEnd.format(HHMM) + ".");
+  }
+
+  /**
+   * MỚI (chuyển bàn): khách xác nhận chuyển sang bàn do /extend gợi ý. Kiểm tra lại xung đột
+   * ngay tại thời điểm xác nhận (phòng trường hợp bàn gợi ý vừa bị người khác giữ mất) trước
+   * khi commit — tránh 2 khách cùng được gợi ý 1 bàn rồi cùng xác nhận. Bàn cũ chuyển sang
+   * CLEANING (đã dùng xong, cần dọn cho lượt đặt kế tiếp), bàn mới chuyển sang OCCUPIED.
+   */
+  @PostMapping("/{code}/switch-table")
+  public ExtendResult switchTable(@PathVariable String code, @RequestParam Long tableId) {
+    TableReservation r = find(code);
+    if (r.status != BookingStatus.USING) {
+      throw ApiException.conflict("Chỉ có thể chuyển bàn khi đang sử dụng bàn");
+    }
+    DiningTable newTable = validTableFor(tableId, r.guests);
+    if (newTable.id.equals(r.table.id)) {
+      throw ApiException.conflict("Bàn mới phải khác bàn đang sử dụng");
+    }
+    LocalDateTime oldEnd = r.endTime;
+    LocalDateTime newEnd = oldEnd.plusHours(EXTENSION_HOURS);
+    ensureNoConflict(newTable.id, oldEnd, newEnd, r.id);
+    DiningTable oldTable = r.table;
+    r.table = newTable;
+    r.endTime = newEnd;
+    r.durationHours += EXTENSION_HOURS;
+    r.updatedAt = Instant.now();
+    oldTable.status = TableStatus.CLEANING;
+    newTable.status = TableStatus.OCCUPIED;
+    tables.save(oldTable);
+    tables.save(newTable);
+    reservations.save(r);
+    events.tableChanged(oldTable);
+    events.tableChanged(newTable);
+    return new ExtendResult("EXTENDED", dto(r), null,
+        "Đã chuyển sang bàn " + newTable.code + ". Bạn có thể tiếp tục sử dụng bàn đến " + newEnd.format(HHMM) + ".");
+  }
+
   private TableReservation find(String code) {
     return reservations.findByCode(code)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy mã đặt bàn"));
@@ -215,6 +288,25 @@ public class TableReservationController {
     if (conflict) {
       throw ApiException.conflict("Bàn đã có lượt đặt trong khung giờ này, vui lòng chọn bàn hoặc khung giờ khác");
     }
+  }
+
+  /**
+   * MỚI: danh sách bàn đủ chỗ, không UNAVAILABLE, không chồng lấn khung giờ [start, end),
+   * sắp theo sức chứa tăng dần (ưu tiên bàn vừa đủ, tránh phí bàn lớn) rồi theo mã bàn.
+   * excludeTableId dùng khi tìm bàn THAY THẾ cho 1 bàn đã biết là không còn trống (gia hạn).
+   */
+  private List<TableCandidate> candidateTables(Long excludeTableId, LocalDateTime start, LocalDateTime end, int guests) {
+    Set<Long> busy = reservations.findAllOverlapping(start, end, ACTIVE).stream()
+        .map(r -> r.table.id)
+        .collect(Collectors.toSet());
+    return tables.findAll().stream()
+        .filter(t -> excludeTableId == null || !t.id.equals(excludeTableId))
+        .filter(t -> t.status != TableStatus.UNAVAILABLE)
+        .filter(t -> t.capacity >= guests)
+        .filter(t -> !busy.contains(t.id))
+        .sorted(Comparator.comparingInt((DiningTable t) -> t.capacity).thenComparing(t -> t.code))
+        .map(t -> new TableCandidate(t.id, t.code, t.name, t.capacity, t.floor))
+        .toList();
   }
 
   private void validate(Request b) {
