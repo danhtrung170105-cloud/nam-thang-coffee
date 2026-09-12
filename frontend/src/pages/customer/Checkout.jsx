@@ -1,6 +1,7 @@
 import { Banknote, Check, CreditCard, Tag, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import QRCode from 'qrcode';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -14,6 +15,18 @@ const DEMO_PROMOTIONS = {
   NAMTHANG10: { description: 'Giảm 10% cho đơn từ 50.000đ', type: 'PERCENT', value: 10, minOrderTotal: 50000 },
   DEADLINE20K: { description: 'Giảm 20.000đ cho đơn từ 100.000đ', type: 'AMOUNT', value: 20000, minOrderTotal: 100000 },
 };
+
+function GatewayQr({ url, data, alt }) {
+  const [image, setImage] = useState(url || '');
+  useEffect(() => {
+    let active = true;
+    if (url) { setImage(url); return undefined; }
+    if (!data) { setImage(''); return undefined; }
+    QRCode.toDataURL(data, { width: 280, margin: 1 }).then((value) => active && setImage(value)).catch(() => active && setImage(''));
+    return () => { active = false; };
+  }, [url, data]);
+  return image ? <img className="momo-qr-image" src={image} alt={alt} /> : <p className="warning">Không tạo được ảnh QR. Bạn có thể mở ứng dụng qua nút bên dưới.</p>;
+}
 
 export default function Checkout() {
   const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear } = useCart();
@@ -34,7 +47,7 @@ export default function Checkout() {
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [orderServiceStatus, setOrderServiceStatus] = useState('warming');
-  const [momoPayment, setMomoPayment] = useState(null);
+  const [qrPayment, setQrPayment] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -48,14 +61,14 @@ export default function Checkout() {
   // QR dialog is open so a customer gets an immediate receipt even if they scanned
   // with another device; the browser never marks an order paid on its own.
   useEffect(() => {
-    if (!momoPayment?.orderCode) return undefined;
+    if (!qrPayment?.orderCode) return undefined;
     let active = true;
     const check = async () => {
       try {
-        const order = await api.get(`/orders/track/${encodeURIComponent(momoPayment.orderCode)}`);
+        const order = await api.get(`/orders/track/${encodeURIComponent(qrPayment.orderCode)}`);
         if (active && order.paymentStatus === 'PAID') {
-          setMomoPayment(null);
-          push('Thanh toán MoMo thành công. Cảm ơn bạn!', 'success');
+          setQrPayment(null);
+          push(`Thanh toán ${qrPayment.provider} thành công. Cảm ơn bạn!`, 'success');
           navigate(`/don-hang/${order.code}`);
         }
       } catch {
@@ -66,7 +79,7 @@ export default function Checkout() {
     check();
     const timer = window.setInterval(check, 3000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [momoPayment?.orderCode, navigate, push]);
+  }, [qrPayment?.orderCode, qrPayment?.provider, navigate, push]);
 
   const lookupTable = async (code) => {
     setTableError('');
@@ -166,13 +179,30 @@ export default function Checkout() {
             throw new Error('MoMo chưa trả về mã QR cho giao dịch này');
           }
           clear();
-          setMomoPayment(payment);
+          setQrPayment({ ...payment, provider: 'MoMo' });
           return;
         } catch (payErr) {
           // The order itself exists, but it is still unpaid. Send the customer to the
           // receipt instead of pretending a QR payment was successful.
           clear();
           push(`Đơn đã được tạo nhưng chưa khởi tạo được MoMo: ${payErr.message || 'vui lòng thanh toán tại quầy'}`, 'error');
+          navigate(`/don-hang/${order.code}`);
+          return;
+        }
+      }
+
+      if (paymentMethod === 'ZALOPAY') {
+        try {
+          const payment = await api.post(`/payments/zalopay/create/${order.id}`);
+          if (!payment.qrCodeData && !payment.payUrl) {
+            throw new Error('ZaloPay chưa trả về mã QR cho giao dịch này');
+          }
+          clear();
+          setQrPayment({ ...payment, provider: 'ZaloPay' });
+          return;
+        } catch (payErr) {
+          clear();
+          push(`Đơn đã được tạo nhưng chưa khởi tạo được ZaloPay: ${payErr.message || 'vui lòng thanh toán tại quầy'}`, 'error');
           navigate(`/don-hang/${order.code}`);
           return;
         }
@@ -323,6 +353,7 @@ export default function Checkout() {
               <button type="button" className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
               <button type="button" className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
               <button type="button" className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
+              <button type="button" className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
             </div>
             <div className="payment-note">
               {paymentMethod === 'CASH' && (
@@ -334,6 +365,7 @@ export default function Checkout() {
               )}
               {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
               {paymentMethod === 'MOMO' && <small>Mã QR MoMo sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi MoMo xác nhận giao dịch.</small>}
+              {paymentMethod === 'ZALOPAY' && <small>Mã QR ZaloPay sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi ZaloPay xác nhận giao dịch.</small>}
             </div>
           </div>
           {error && <div className="form-error">{error}</div>}
@@ -344,23 +376,19 @@ export default function Checkout() {
           </button>
         </div>
       </aside>
-      {momoPayment && (
+      {qrPayment && (
         <div className="momo-qr-backdrop" role="dialog" aria-modal="true" aria-labelledby="momo-qr-title">
           <section className="momo-qr-dialog">
-            <span className="receipt-kicker">THANH TOÁN MOMO</span>
+            <span className="receipt-kicker">THANH TOÁN {qrPayment.provider.toUpperCase()}</span>
             <h2 id="momo-qr-title">Quét mã QR để thanh toán</h2>
-            <p>Đơn <b>#{momoPayment.orderCode}</b> đang chờ thanh toán. Sau khi MoMo xác nhận, hóa đơn sẽ tự cập nhật.</p>
-            {momoPayment.qrCodeUrl ? (
-              <img className="momo-qr-image" src={momoPayment.qrCodeUrl} alt="Mã QR thanh toán MoMo" />
-            ) : (
-              <p className="warning">MoMo không trả về ảnh QR. Bạn có thể mở ứng dụng qua nút bên dưới.</p>
-            )}
-            <p className="momo-qr-total">{formatVnd(momoPayment.amount)}</p>
+            <p>Đơn <b>#{qrPayment.orderCode}</b> đang chờ thanh toán. Sau khi {qrPayment.provider} xác nhận, hóa đơn sẽ tự cập nhật.</p>
+            <GatewayQr url={qrPayment.qrCodeUrl} data={qrPayment.qrCodeData} alt={`Mã QR thanh toán ${qrPayment.provider}`} />
+            <p className="momo-qr-total">{formatVnd(qrPayment.amount)}</p>
             <div className="momo-qr-actions">
-              {(momoPayment.deeplink || momoPayment.payUrl) && (
-                <a className="btn dark" href={momoPayment.deeplink || momoPayment.payUrl} target="_blank" rel="noreferrer">Mở MoMo</a>
+              {(qrPayment.deeplink || qrPayment.payUrl) && (
+                <a className="btn dark" href={qrPayment.deeplink || qrPayment.payUrl} target="_blank" rel="noreferrer">Mở {qrPayment.provider}</a>
               )}
-              <button type="button" className="btn" onClick={() => navigate(`/don-hang/${momoPayment.orderCode}`)}>Xem hóa đơn</button>
+              <button type="button" className="btn" onClick={() => navigate(`/don-hang/${qrPayment.orderCode}`)}>Xem hóa đơn</button>
             </div>
             <small className="muted">Đừng đóng trang khi đang thanh toán. Bạn vẫn có thể xem hóa đơn nếu cần quay lại sau.</small>
           </section>

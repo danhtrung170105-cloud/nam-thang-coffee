@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import vn.namthang.payment.service.OrderClient;
 import vn.namthang.payment.service.OrderClient.OrderInfo;
 import vn.namthang.payment.service.MomoService;
+import vn.namthang.payment.service.ZaloPayService;
 import vn.namthang.payment.service.VnPayService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpClientErrorException;
@@ -24,11 +25,13 @@ import java.util.Map;
 public class PaymentController {
   private final VnPayService vnPay;
   private final MomoService momo;
+  private final ZaloPayService zaloPay;
   private final OrderClient orders;
 
-  public PaymentController(VnPayService vnPay, MomoService momo, OrderClient orders) {
+  public PaymentController(VnPayService vnPay, MomoService momo, ZaloPayService zaloPay, OrderClient orders) {
     this.vnPay = vnPay;
     this.momo = momo;
+    this.zaloPay = zaloPay;
     this.orders = orders;
   }
 
@@ -72,6 +75,31 @@ public class PaymentController {
       return org.springframework.http.ResponseEntity.noContent().build();
     } catch (RuntimeException ex) {
       return org.springframework.http.ResponseEntity.status(502).build();
+    }
+  }
+
+  public record ZaloPayPaymentResponse(String orderCode, BigDecimal amount, String appTransId, String payUrl,
+                                       String qrCodeData, String deeplink, String message) {}
+
+  @PostMapping("/zalopay/create/{orderId}")
+  public ZaloPayPaymentResponse createZaloPayPayment(@PathVariable Long orderId) {
+    OrderInfo order = orders.getOrder(orderId);
+    ZaloPayService.CreatedPayment payment = zaloPay.create(order.code(), order.total());
+    return new ZaloPayPaymentResponse(order.code(), order.total(), payment.appTransId(), payment.orderUrl(),
+        payment.qrCode(), payment.deeplink(), payment.message());
+  }
+
+  /** ZaloPay requires a JSON acknowledgement; payment is trusted only after key2 HMAC verification. */
+  @PostMapping("/zalopay/callback")
+  public Map<String, Object> zaloPayCallback(@RequestBody Map<String, Object> body) {
+    try {
+      ZaloPayService.Callback callback = zaloPay.callback(body);
+      OrderInfo order = orders.getOrderByCode(callback.orderCode());
+      if (order.total().compareTo(callback.amount()) != 0) return Map.of("return_code", -1, "return_message", "Số tiền không khớp");
+      orders.markPaidGateway(order.code(), "ZALOPAY", callback.amount());
+      return Map.of("return_code", 1, "return_message", "success");
+    } catch (RuntimeException ex) {
+      return Map.of("return_code", -1, "return_message", "invalid callback");
     }
   }
 

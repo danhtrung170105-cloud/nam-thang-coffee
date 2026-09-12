@@ -141,6 +141,12 @@ services:
       MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
       MOMO_IPN_URL: ${MOMO_IPN_URL:-}
       MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-http://localhost:5180/thanh-toan}
+      ZALOPAY_ENDPOINT: ${ZALOPAY_ENDPOINT:-https://sb-openapi.zalopay.vn/api}
+      ZALOPAY_APP_ID: ${ZALOPAY_APP_ID:-}
+      ZALOPAY_KEY1: ${ZALOPAY_KEY1:-}
+      ZALOPAY_KEY2: ${ZALOPAY_KEY2:-}
+      ZALOPAY_CALLBACK_URL: ${ZALOPAY_CALLBACK_URL:-}
+      ZALOPAY_REDIRECT_URL: ${ZALOPAY_REDIRECT_URL:-http://localhost:5180/thanh-toan}
     depends_on:
       order-service: { condition: service_started }
     ports: ["8086:8086"]

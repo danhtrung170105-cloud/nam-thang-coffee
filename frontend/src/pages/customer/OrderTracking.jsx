@@ -35,7 +35,7 @@ export default function OrderTracking() {
 
   const stepIndex = order.status === 'CANCELLED' ? -1 : STEPS.indexOf(order.status);
   const paid = order.paymentStatus === 'PAID';
-  const paymentMethod = order.paymentMethod === 'VNPAY' ? 'VNPay' : order.paymentMethod === 'MOMO' ? 'MoMo' : 'Tiền mặt';
+  const paymentMethod = order.paymentMethod === 'VNPAY' ? 'VNPay' : order.paymentMethod === 'MOMO' ? 'MoMo' : order.paymentMethod === 'ZALOPAY' ? 'ZaloPay' : 'Tiền mặt';
 
   return (
     <div>

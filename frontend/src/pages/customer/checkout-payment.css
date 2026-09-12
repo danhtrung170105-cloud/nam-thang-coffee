@@ -45,7 +45,7 @@
 .checkout-summary .payment-methods-heading { display:flex; align-items:baseline; justify-content:space-between; }
 .checkout-summary .payment-methods-heading > span { color:#5d4538; font-size:12px; font-weight:850; }
 .checkout-summary .payment-methods-heading > small { color:#a28c7e; font-size:10px; }
-.checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { gap:8px; }
+.checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(4,1fr); gap:8px; }
 .checkout-summary .payment-methods button { min-height:70px; gap:6px; border:1px solid #e5d7cd; border-radius:12px; background:#fff; color:#725747; font-size:10.5px; }
 .checkout-summary .payment-methods button > svg:first-child { color:#ad7055; }
 .checkout-summary .payment-methods button > svg:last-child { position:absolute; top:7px; right:7px; color:#fff7f1; }
@@ -84,4 +84,5 @@
 .loyalty-stepper > div b { display: block; font-size: 15px; color: #5a4032; }
 .loyalty-stepper > div small { color: #9a7866; font-size: 11.5px; }
 
-@media (max-width: 480px) { .order-type-picker, .payment-methods > div { grid-template-columns: 1fr; } .order-type-picker button { flex-direction: row; align-items: center; gap: 12px; min-height: auto; padding: 12px 14px; } }
+@media (max-width: 640px) { .checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(2,1fr); } }
+@media (max-width: 480px) { .order-type-picker, .payment-methods > div { grid-template-columns: 1fr; } .checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(2,1fr); } .order-type-picker button { flex-direction: row; align-items: center; gap: 12px; min-height: auto; padding: 12px 14px; } }
