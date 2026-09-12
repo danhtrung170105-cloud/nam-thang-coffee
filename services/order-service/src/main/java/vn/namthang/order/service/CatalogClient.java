@@ -3,6 +3,7 @@ package vn.namthang.order.service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,8 +27,13 @@ public class CatalogClient {
   public ProductInfo getProduct(Long id) {
     try {
       return client.get().uri("/internal/products/{id}", id).retrieve().body(ProductInfo.class);
+    } catch (RestClientResponseException e) {
+      if (e.getStatusCode().value() == 404) {
+        throw new NoSuchElementException("Món đã chọn không còn tồn tại");
+      }
+      throw new IllegalStateException("Catalog hiện không phản hồi. Vui lòng thử lại sau ít phút.");
     } catch (Exception e) {
-      throw new NoSuchElementException("Không có sản phẩm");
+      throw new IllegalStateException("Không thể kết nối Catalog. Vui lòng thử lại sau ít phút.");
     }
   }
 
