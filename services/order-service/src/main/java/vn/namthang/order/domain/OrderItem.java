@@ -1,5 +1,6 @@
 package vn.namthang.order.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 
@@ -13,6 +14,7 @@ public class OrderItem {
 
   @ManyToOne
   @JoinColumn(name = "order_id")
+  @JsonIgnore
   public CafeOrder order;
 
   public Long productId;
