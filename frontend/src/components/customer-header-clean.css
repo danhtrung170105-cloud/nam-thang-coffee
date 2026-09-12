@@ -1,7 +1,9 @@
 .customer-head {
   position: sticky; top: 0; z-index: 50;
   display: grid !important;
-  grid-template-columns: 218px minmax(235px, 330px) max-content max-content;
+  /* Cột giữa co giãn để menu luôn cân giữa ô tìm kiếm và cụm tài khoản/giỏ hàng,
+     thay vì bị dồn sát về phía ô tìm kiếm. */
+  grid-template-columns: 218px minmax(235px, 330px) minmax(0, 1fr) max-content;
   align-items: center;
   gap: clamp(12px, 1vw, 18px) !important;
   width: 100% !important; min-width: 0 !important; max-width: none !important;
@@ -16,7 +18,7 @@
 .customer-search { position: relative; z-index: 2; display: flex; align-items: center; width: 100%; min-width: 0; height: 48px; padding: 0 17px; gap: 10px; border-radius: 999px; background: #f3f1ef; color: #86909d; transition: .18s ease; }.customer-search:focus-within { background: #fffdfa; box-shadow: 0 0 0 3px #d99a7140, 0 8px 24px rgba(42,25,16,.18); }
 .search-suggestions { position: absolute; z-index: 3; top: calc(100% + 10px); left: 0; right: 0; overflow: hidden; border: 1px solid #e7d9cf; border-radius: 14px; background: #fffdfa; box-shadow: 0 18px 38px rgba(32,20,14,.24); }.search-suggestions button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 15px; background: transparent; color: #443027; text-align: left; }.search-suggestions button + button { border-top: 1px solid #f0e8e1; }.search-suggestions button:hover { background: #f8efe9; }.search-suggestions span { font-size: 13px; font-weight: 700; }.search-suggestions small { color: #9b7663; font-size: 11px; }.search-suggestions p { margin: 0; padding: 14px 15px; color: #8b766b; font-size: 12px; }
 .customer-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #4f3b31; font-size: 14px; }.customer-search .search-clear{display:grid;flex:0 0 auto;width:26px;height:26px;place-items:center;border-radius:50%;color:#846f63}.customer-search .search-clear:hover{background:#e7ddd6;color:#573c2e}
-.customer-head nav { display: flex !important; justify-content: flex-start; align-items: center; min-width: 0; width: 100%; margin: 0 !important; padding: 0 !important; gap: clamp(10px, 1.05vw, 18px) !important; flex-wrap: nowrap !important; background: transparent !important; overflow: visible !important; }
+.customer-head nav { display: flex !important; justify-content: center; align-items: center; min-width: 0; width: 100%; margin: 0 !important; padding: 0 !important; gap: clamp(10px, 1.05vw, 18px) !important; flex-wrap: nowrap !important; background: transparent !important; overflow: visible !important; }
 .customer-head nav a, .customer-head nav .lang-btn { position:relative; padding: 9px 2px !important; border: 0; border-radius: 9px; background: transparent; color: #806f66; font-size: 12px; white-space: nowrap; transition:color .18s ease,transform .18s ease; }
 .customer-head nav a::after { position:absolute;right:2px;bottom:3px;left:2px;height:2px;border-radius:99px;background:#b86a49;content:'';transform:scaleX(0);transform-origin:center;transition:transform .18s ease; }
 .customer-head nav a:hover { color:#533a2d; transform:translateY(-1px); }.customer-head nav a:hover::after { transform:scaleX(1); }
@@ -40,7 +42,7 @@
   .customer-head .brand.brand-footer-logo { width: 205px !important; min-width: 205px; gap: 8px; }
   .customer-head .brand.brand-footer-logo > svg.brand-logo { height: 58px !important; }
   .customer-brand-wordmark b { font-size: 23px; }
-  .customer-head nav { gap: 8px !important; overflow: visible !important; }
+  .customer-head nav { justify-content: center; gap: clamp(9px, .9vw, 14px) !important; overflow: visible !important; }
   .customer-head nav a, .customer-head nav .lang-btn { font-size: 10.5px; }
   .customer-head nav a.active { padding: 9px 11px !important; }
   .customer-head .head-actions { justify-self: end; gap: 7px; padding-left: 10px; }
