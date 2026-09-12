@@ -6,6 +6,7 @@ const STORAGE_KEY = 'namthang.cart';
 const TABLE_KEY = 'namthang.table';
 const FULFILLMENT_KEY = 'namthang.fulfillment';
 const LEGACY_DEMO_PRODUCT_IDS = new Set([1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009]);
+const LEGACY_SIZE_MIGRATIONS = { 1001: null, 1002: 'S', 1003: 'S', 1004: 'S', 1005: 'S', 1006: null, 1007: null, 1008: null, 1009: null };
 
 function loadInitial(key, fallback) {
   try {
@@ -21,10 +22,17 @@ function storageKey(base, userId) {
 }
 
 // Các bản web cũ từng lưu menu dự phòng với mã 1001–1009. Những mã này không
-// tồn tại trong Catalog thật (mã 1–9), nên giữ lại sẽ làm Order Service báo
-// "Không có sản phẩm". Bỏ riêng các dòng legacy, không đụng món thật của khách.
+// tồn tại trong Catalog thật (mã 1–9). Chuyển chúng sang mã thật để khách không mất giỏ
+// hàng; đồng thời chuẩn hoá size cũ để Order Service chấp nhận được.
 function validCartItems(value) {
-  return Array.isArray(value) ? value.filter((item) => !LEGACY_DEMO_PRODUCT_IDS.has(Number(item?.productId))) : [];
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const oldId = Number(item?.productId);
+    if (!LEGACY_DEMO_PRODUCT_IDS.has(oldId)) return item;
+    const productId = oldId - 1000;
+    const size = LEGACY_SIZE_MIGRATIONS[oldId];
+    return { ...item, productId, size, key: itemKey(productId, size, item.toppings, item.sugar, item.ice, item.note) };
+  });
 }
 
 function itemKey(productId, size, toppings, sugar, ice, note) {
