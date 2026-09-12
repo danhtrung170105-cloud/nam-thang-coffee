@@ -42,7 +42,7 @@ export default function App() {
   useEffect(() => {
     // Chạy nền, không làm chậm màn hình đầu tiên; mục tiêu là service Order đã sẵn sàng
     // khi khách hoàn tất chọn món và tới checkout.
-    api.warmOrderService().catch(() => {});
+    Promise.allSettled([api.warmOrderService(), api.warmCatalogService()]);
   }, []);
 
   useEffect(() => {

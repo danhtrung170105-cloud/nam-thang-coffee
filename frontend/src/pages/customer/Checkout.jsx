@@ -37,7 +37,7 @@ export default function Checkout() {
 
   useEffect(() => {
     let active = true;
-    api.warmOrderService()
+    Promise.all([api.warmOrderService(), api.warmCatalogService()])
       .then(() => active && setOrderServiceStatus('ready'))
       .catch(() => active && setOrderServiceStatus('unavailable'));
     return () => { active = false; };

@@ -61,6 +61,7 @@ class ApiError extends Error {
 // refresh token bị "dùng" (và xoay vòng) nhiều lần liên tiếp.
 let refreshPromise = null;
 let orderWarmPromise = null;
+let catalogWarmPromise = null;
 
 function baseUrlFor(path) {
   if (/^\/(auth|users|customer-memories)(?:\/|$)/.test(path)) return IDENTITY_BASE_URL;
@@ -179,6 +180,17 @@ export const api = {
       });
     }
     return orderWarmPromise;
+  },
+  // Order luôn gọi Catalog để kiểm tra giá/size/topping khi tạo đơn, nên cần đánh thức
+  // cả hai service cùng lúc. Nếu chỉ đánh thức Order, nút đặt món vẫn phải chờ Catalog ngủ.
+  warmCatalogService: () => {
+    if (!catalogWarmPromise) {
+      catalogWarmPromise = request('/products', { auth: false, params: { available: true } }).catch((error) => {
+        catalogWarmPromise = null;
+        throw error;
+      });
+    }
+    return catalogWarmPromise;
   },
 };
 
