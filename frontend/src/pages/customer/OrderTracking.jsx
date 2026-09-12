@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { CheckCircle2, Circle, Coffee, Gift } from 'lucide-react';
+import { CheckCircle2, Circle, Coffee, Gift, ReceiptText } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
-import { formatVnd, STATUS_LABEL, ORDER_TYPE_LABEL, pointsForOrderTotal } from '../../lib/format';
+import { formatDateTime, formatVnd, STATUS_LABEL, ORDER_TYPE_LABEL, pointsForOrderTotal } from '../../lib/format';
 import Loading from '../../components/Loading';
 
 const STEPS = ['CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'COMPLETED'];
@@ -34,15 +34,33 @@ export default function OrderTracking() {
   if (!order) return <Loading />;
 
   const stepIndex = order.status === 'CANCELLED' ? -1 : STEPS.indexOf(order.status);
+  const paid = order.paymentStatus === 'PAID';
+  const paymentMethod = order.paymentMethod === 'VNPAY' ? 'VNPay' : order.paymentMethod === 'MOMO' ? 'MoMo' : 'Tiền mặt';
 
   return (
     <div>
       <div className="section-head">
-        <h2>Đơn #{order.code}</h2>
+        <div>
+          <p className="receipt-kicker">HÓA ĐƠN CỦA BẠN</p>
+          <h2>Đơn #{order.code}</h2>
+        </div>
         <Link className="link-btn" to="/menu">
           Đặt thêm món
         </Link>
       </div>
+
+      <section className={`receipt-thanks ${paid ? 'is-paid' : 'is-cash'}`}>
+        <div className="receipt-icon"><ReceiptText size={23} /></div>
+        <div>
+          <b>{paid ? 'Cảm ơn bạn đã thanh toán!' : 'Cảm ơn bạn đã đặt món!'}</b>
+          <p>
+            {paid
+              ? `Thanh toán ${paymentMethod} đã thành công. Quán đang chuẩn bị đơn của bạn.`
+              : 'Hóa đơn đã được tạo. Vui lòng thanh toán cho nhân viên khi nhận đồ.'}
+          </p>
+        </div>
+        <span className="receipt-payment-state">{paid ? 'Đã thanh toán' : 'Thanh toán tại quầy'}</span>
+      </section>
 
       <div className="panel">
         <div className="tracking">
@@ -74,7 +92,10 @@ export default function OrderTracking() {
       </div>
 
       <div className="panel" style={{ marginTop: 16 }}>
-        <h2>Chi tiết đơn</h2>
+        <div className="receipt-title-row">
+          <h2>Chi tiết hóa đơn</h2>
+          {order.createdAt && <span>{formatDateTime(order.createdAt)}</span>}
+        </div>
         {order.items.map((i) => (
           <div className="order-line" key={i.id}>
             <span>
@@ -103,9 +124,10 @@ export default function OrderTracking() {
           <span>Thành tiền</span>
           <b>{formatVnd(order.total)}</b>
         </div>
-        <p className="muted" style={{ marginTop: 10 }}>
-          Thanh toán: {order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}
-        </p>
+        <div className={`receipt-payment-note ${paid ? 'is-paid' : 'is-cash'}`}>
+          <span>Phương thức: {paymentMethod}</span>
+          <b>{paid ? 'Đã thanh toán' : 'Thanh toán cho nhân viên khi nhận đồ'}</b>
+        </div>
         {order.customer && (
           <p className="loyalty-earn-hint" style={{ marginTop: 10 }}>
             <Gift size={12} />

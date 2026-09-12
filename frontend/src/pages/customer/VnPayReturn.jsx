@@ -43,10 +43,10 @@ export default function VnPayReturn() {
           <>
             <CheckCircle2 size={36} color="#2e7d32" />
             <h2 style={{ marginTop: 12 }}>Thanh toán VNPay thành công</h2>
-            <p className="muted">Quán đã nhận được tiền, đơn của bạn đang được xử lý.</p>
+            <p className="muted">Cảm ơn bạn! Quán đã nhận được tiền và đang chuẩn bị đơn của bạn.</p>
             {orderCode && (
               <Link className="btn dark" style={{ marginTop: 16, display: 'inline-flex' }} to={`/don-hang/${orderCode}`}>
-                Theo dõi đơn hàng
+                Xem hóa đơn và theo dõi đơn
               </Link>
             )}
           </>
