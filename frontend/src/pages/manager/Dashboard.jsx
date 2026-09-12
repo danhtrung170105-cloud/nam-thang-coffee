@@ -17,16 +17,37 @@ export default function Dashboard() {
   const [days, setDays] = useState(7);
   const [data, setData] = useState(null);
   const [insight, setInsight] = useState('');
+  const [dashboardError, setDashboardError] = useState(false);
 
   useEffect(() => {
-    api.get('/dashboard', { days }).then(setData).catch(() => setData(null));
+    setDashboardError(false);
+    api.get('/dashboard', { days })
+      .then(setData)
+      .catch(() => {
+        setData(null);
+        setDashboardError(true);
+      });
   }, [days]);
 
   useEffect(() => {
     api.get('/ai/insight').then((r) => setInsight(r.insight)).catch(() => {});
   }, []);
 
-  if (!data) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
+  if (!data && !dashboardError) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
+
+  if (dashboardError) {
+    return (
+      <StaffShell navItems={MANAGER_NAV}>
+        <div className="panel" style={{ maxWidth: 680, margin: '64px auto', textAlign: 'center', padding: 32 }}>
+          <AlertTriangle size={28} style={{ color: 'var(--warn)' }} />
+          <h2 style={{ marginTop: 12 }}>Chưa thể tải số liệu quản trị</h2>
+          <p className="empty" style={{ marginTop: 8 }}>
+            Dịch vụ đơn hàng của hệ thống chưa sẵn sàng. Vui lòng thử lại sau hoặc liên hệ quản trị viên.
+          </p>
+        </div>
+      </StaffShell>
+    );
+  }
 
   const slowProducts = data.slowProducts || [];
   const peakHours = data.peakHours || [];
