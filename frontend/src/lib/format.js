@@ -24,6 +24,19 @@ export const TABLE_STATUS_LABEL = {
   RESERVED: 'Đã được giữ',
   OCCUPIED: 'Đang sử dụng',
   PAYMENT_PENDING: 'Đang có khách',
+  CLEANING: 'Đang dọn dẹp',
+  UNAVAILABLE: 'Không thể sử dụng',
+};
+
+// MỚI (đặt bàn theo khung giờ): nhãn vòng đời 1 lượt đặt bàn — xem BookingStatus.java.
+export const BOOKING_STATUS_LABEL = {
+  PENDING: 'Chờ xác nhận',
+  CONFIRMED: 'Đã xác nhận',
+  CHECKED_IN: 'Đã đến quán',
+  USING: 'Đang sử dụng',
+  COMPLETED: 'Đã hoàn thành',
+  CANCELLED: 'Đã hủy',
+  NO_SHOW: 'Không đến',
 };
 
 export const ORDER_TYPE_LABEL = {

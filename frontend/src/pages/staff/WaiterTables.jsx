@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LayoutGrid, Package, Plus, Search } from 'lucide-react';
+import { AlertTriangle, LayoutGrid, Package, Plus, Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import StatusPill from '../../components/StatusPill';
 import Loading from '../../components/Loading';
@@ -15,10 +15,22 @@ const NAV = [
 ];
 
 const ACTIVE = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
+// MỚI (đặt bàn theo khung giờ): những trạng thái đặt bàn còn cần nhân viên theo dõi/thao tác
+// trên sơ đồ bàn — bỏ qua PENDING (chưa dùng ở luồng hiện tại), COMPLETED/CANCELLED/NO_SHOW
+// (đã xong việc).
+const RESERVATION_ACTIONABLE = new Set(['CONFIRMED', 'CHECKED_IN', 'USING']);
+const today = () => new Date().toISOString().slice(0, 10);
+
+// endTime từ server là chuỗi LocalDateTime "yyyy-MM-ddTHH:mm:ss", cắt trực tiếp HH:mm.
+function formatHHmm(isoLike) {
+  if (!isoLike || isoLike.length < 16) return '';
+  return isoLike.slice(11, 16);
+}
 
 export default function WaiterTables() {
   const [tables, setTables] = useState(null);
   const [orders, setOrders] = useState([]);
+  const [reservations, setReservations] = useState([]);
   const [query, setQuery] = useState('');
   const { push } = useToast();
   const navigate = useNavigate();
@@ -26,6 +38,7 @@ export default function WaiterTables() {
   const load = () => {
     api.get('/tables').then(setTables).catch(() => setTables([]));
     api.get('/orders').then(setOrders).catch(() => setOrders([]));
+    api.get('/reservations', { date: today() }).then(setReservations).catch(() => setReservations([]));
   };
 
   useEffect(load, []);
@@ -45,6 +58,19 @@ export default function WaiterTables() {
     () => orders.filter((o) => !o.table && ACTIVE.has(o.status)),
     [orders]
   );
+
+  // MỚI: mỗi bàn có thể có nhiều lượt đặt trong ngày (không trùng giờ) — chỉ cần hiện lượt
+  // gần nhất cần nhân viên chú ý (đang dùng, hoặc lượt sắp tới còn chờ khách tới) để không rối.
+  const reservationByTableId = useMemo(() => {
+    const map = {};
+    reservations
+      .filter((r) => RESERVATION_ACTIONABLE.has(r.status))
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+      .forEach((r) => {
+        if (!map[r.tableId]) map[r.tableId] = r;
+      });
+    return map;
+  }, [reservations]);
 
   const filteredTables = useMemo(() => {
     const list = tables || [];
@@ -72,12 +98,42 @@ export default function WaiterTables() {
     }
   };
 
+  const checkInReservation = async (reservation) => {
+    try {
+      await api.post(`/reservations/${reservation.code}/check-in`);
+      push(`Đã check-in khách ${reservation.name}`, 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể check-in', 'error');
+    }
+  };
+
+  const noShowReservation = async (reservation) => {
+    try {
+      await api.post(`/reservations/${reservation.code}/no-show`);
+      push('Đã đánh dấu khách không đến', 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể cập nhật', 'error');
+    }
+  };
+
+  const completeReservation = async (reservation) => {
+    try {
+      await api.post(`/reservations/${reservation.code}/complete`);
+      push('Đã hoàn tất lượt dùng bàn, chuyển sang dọn dẹp', 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể hoàn tất', 'error');
+    }
+  };
+
   return (
     <StaffShell navItems={NAV}>
       <div className="work-top">
         <div>
           <h1>Sơ đồ bàn</h1>
-          <p>Theo dõi tình trạng bàn và hỗ trợ khách gọi món.</p>
+          <p>Theo dõi tình trạng bàn, đặt bàn và hỗ trợ khách gọi món.</p>
         </div>
       </div>
 
@@ -96,13 +152,48 @@ export default function WaiterTables() {
         <div className="table-grid" style={{ marginTop: 24 }}>
           {filteredTables.map((t) => {
             const order = activeOrderByTable[t.code];
+            const reservation = reservationByTableId[t.id];
+            const reminderDue = reservation?.status === 'USING' && reservation.reminderSent;
             return (
-              <div className="dine-table" key={t.id}>
+              <div className={`dine-table${reminderDue ? ' table-reminder-due' : ''}`} key={t.id}>
                 <span className={`table-status ${t.status}`}>{TABLE_STATUS_LABEL[t.status]}</span>
                 <h3>{t.name}</h3>
                 <p className="muted" style={{ margin: '0 0 10px', fontSize: 12 }}>
                   Sức chứa {t.capacity} người
                 </p>
+
+                {reservation && reservation.status === 'CONFIRMED' && (
+                  <div className="table-reservation-info">
+                    <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
+                      Đặt bàn {reservation.time} · {reservation.name} · {reservation.guests} khách
+                    </p>
+                    <div className="row" style={{ gap: 8, padding: 0 }}>
+                      <button className="btn dark" style={{ flex: 1 }} onClick={() => checkInReservation(reservation)}>
+                        Khách đã đến
+                      </button>
+                      <button className="btn" style={{ flex: 1 }} onClick={() => noShowReservation(reservation)}>
+                        Không đến
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {reservation && reservation.status === 'USING' && (
+                  <div className="table-reservation-info">
+                    {reminderDue && (
+                      <p className="reservation-reminder-badge">
+                        <AlertTriangle size={12} /> Sắp hết giờ lúc {formatHHmm(reservation.endTime)}
+                      </p>
+                    )}
+                    <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
+                      {reservation.name} đang dùng bàn đến {formatHHmm(reservation.endTime)}
+                    </p>
+                    <button className="btn dark" style={{ width: '100%' }} onClick={() => completeReservation(reservation)}>
+                      Khách đã rời — Hoàn tất
+                    </button>
+                  </div>
+                )}
+
                 {order ? (
                   <>
                     <div className="row" style={{ padding: '8px 0' }}>
@@ -130,11 +221,11 @@ export default function WaiterTables() {
                   <button className="btn dark" style={{ width: '100%' }} onClick={() => navigate(`/menu?table=${t.code}`)}>
                     <Plus size={14} /> Tạo đơn hộ khách
                   </button>
-                ) : (
+                ) : !reservation ? (
                   <button className="btn" style={{ width: '100%' }} onClick={() => freeTable(t)}>
                     Đặt lại trạng thái trống
                   </button>
-                )}
+                ) : null}
               </div>
             );
           })}

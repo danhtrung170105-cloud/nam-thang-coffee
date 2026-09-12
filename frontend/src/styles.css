@@ -322,6 +322,16 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
 .table-status.AVAILABLE { background: #dbece6; color: #287156; }
 .table-status.OCCUPIED { background: #fbe7b8; color: #856100; }
 .table-status.PAYMENT_PENDING { background: #f9d9d9; color: #a3382f; }
+.table-status.RESERVED { background: #e2e6fb; color: #3c449e; }
+.table-status.CLEANING { background: #ece3fb; color: #6a3fa0; }
+.table-status.UNAVAILABLE { background: #e7e2dc; color: #6b6058; }
+
+/* MỚI (đặt bàn theo khung giờ): khối thông tin đặt bàn + nút check-in/hoàn tất trong thẻ bàn,
+   và viền cảnh báo khi bàn sắp hết giờ sử dụng (đã tới hạn nhắc gia hạn). */
+.table-reservation-info { padding: 10px; margin: 0 0 10px; border-radius: 10px; background: #f7f3ee; border: 1px solid var(--line); }
+.table-reservation-info:last-child { margin-bottom: 0; }
+.dine-table.table-reminder-due { border-color: #edcda1; background: #fffaf4; }
+.reservation-reminder-badge { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 11px; font-weight: 800; color: #a3382f; }
 .order-card { background: #fff; border-top: 3px solid #d89a6e; text-align: left; }
 .order-top, .order-card footer, .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .order-card h3 { margin: 10px 0 8px; font: 700 18px var(--serif); }

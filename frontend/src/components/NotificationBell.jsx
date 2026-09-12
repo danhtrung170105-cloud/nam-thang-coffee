@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Bell, Clock } from 'lucide-react';
+import { AlertTriangle, Bell, Clock, Timer } from 'lucide-react';
 import { api } from '../lib/api';
 import { useRealtime } from '../lib/ws';
 
@@ -15,6 +15,7 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [lowStock, setLowStock] = useState([]);
   const [stale, setStale] = useState([]);
+  const [dueReservations, setDueReservations] = useState([]);
 
   const load = () => {
     api.get('/inventory/low-stock').then(setLowStock).catch(() => setLowStock([]));
@@ -29,6 +30,13 @@ export default function NotificationBell() {
         );
       })
       .catch(() => setStale([]));
+    // MỚI (đặt bàn theo khung giờ): bàn đang USING mà server đã đánh dấu reminderSent nghĩa
+    // là sắp hết giờ trong 30 phút tới (xem ReservationReminderService) — nhắc nhân viên chủ
+    // động hỏi khách có gia hạn hay dọn bàn cho lượt kế tiếp.
+    api
+      .get('/reservations', { date: new Date().toISOString().slice(0, 10) })
+      .then((list) => setDueReservations((list || []).filter((r) => r.status === 'USING' && r.reminderSent)))
+      .catch(() => setDueReservations([]));
   };
 
   useEffect(load, []);
@@ -43,7 +51,7 @@ export default function NotificationBell() {
     return () => window.clearInterval(interval);
   }, []);
 
-  const count = lowStock.length + stale.length;
+  const count = lowStock.length + stale.length + dueReservations.length;
 
   return (
     <div className="notif-bell-wrap" onMouseLeave={() => setOpen(false)}>
@@ -70,6 +78,14 @@ export default function NotificationBell() {
                 {i.name} sắp hết ({i.stock} {i.unit})
               </span>
             </div>
+          ))}
+          {dueReservations.map((r) => (
+            <Link to="/nhan-vien" key={`r-${r.code}`} className="notif-item" onClick={() => setOpen(false)}>
+              <Timer size={14} />
+              <span>
+                {r.tableName} sắp hết giờ sử dụng (đến {(r.endTime || '').slice(11, 16)}) · khách {r.name}
+              </span>
+            </Link>
           ))}
         </div>
       )}
