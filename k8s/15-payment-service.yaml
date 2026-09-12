@@ -22,6 +22,16 @@ spec:
               valueFrom: { secretKeyRef: { name: namthang-secrets, key: vnpay-tmn-code } }
             - name: VNPAY_HASH_SECRET
               valueFrom: { secretKeyRef: { name: namthang-secrets, key: vnpay-hash-secret } }
+            - name: MOMO_PARTNER_CODE
+              valueFrom: { secretKeyRef: { name: namthang-secrets, key: momo-partner-code } }
+            - name: MOMO_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: namthang-secrets, key: momo-access-key } }
+            - name: MOMO_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: namthang-secrets, key: momo-secret-key } }
+            - name: MOMO_IPN_URL
+              valueFrom: { secretKeyRef: { name: namthang-secrets, key: momo-ipn-url } }
+            - name: MOMO_REDIRECT_URL
+              valueFrom: { secretKeyRef: { name: namthang-secrets, key: momo-redirect-url } }
           readinessProbe:
             httpGet: { path: /actuator/health, port: 8086 }
             initialDelaySeconds: 15

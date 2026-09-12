@@ -7,6 +7,14 @@ vnpay:
   pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
   return-url: ${VNPAY_RETURN_URL:http://localhost:5173/vnpay-return}
 
+momo:
+  endpoint: ${MOMO_ENDPOINT:https://test-payment.momo.vn/v2/gateway/api/create}
+  partner-code: ${MOMO_PARTNER_CODE:}
+  access-key: ${MOMO_ACCESS_KEY:}
+  secret-key: ${MOMO_SECRET_KEY:}
+  ipn-url: ${MOMO_IPN_URL:}
+  redirect-url: ${MOMO_REDIRECT_URL:}
+
 services:
   order-base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
 

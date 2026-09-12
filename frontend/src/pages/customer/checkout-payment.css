@@ -57,6 +57,14 @@
 .checkout-summary > .primary { min-height:51px; margin-top:15px; border-radius:12px; background:linear-gradient(135deg,#624535,#3f2b21); box-shadow:0 10px 20px rgba(58,35,25,.18); font-size:13px; letter-spacing:.1px; }
 .checkout-summary > .primary:hover:not(:disabled) { filter:brightness(1.08); transform:translateY(-1px); }
 
+.momo-qr-backdrop { position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:18px; background:rgba(42,29,22,.52); backdrop-filter:blur(3px); }
+.momo-qr-dialog { width:min(100%,390px); display:grid; justify-items:center; gap:12px; padding:26px; border:1px solid #ead7c9; border-radius:20px; background:#fffdfa; box-shadow:0 24px 60px rgba(39,22,15,.32); text-align:center; }
+.momo-qr-dialog h2 { margin:0; color:#3d2a21; font:800 25px/1.15 Georgia,serif; }
+.momo-qr-dialog p { margin:0; color:#765e51; font-size:13px; line-height:1.55; }
+.momo-qr-image { width:min(236px,72vw); aspect-ratio:1; object-fit:contain; padding:8px; border:1px solid #ead7c9; border-radius:14px; background:#fff; }
+.momo-qr-total { color:#4c3022 !important; font:800 24px Georgia,serif !important; }
+.momo-qr-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:9px; }
+
 .loyalty-panel { background: linear-gradient(155deg, #fffaf6, #fcf1e4); border-color: #ecd6bd; }
 .loyalty-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .loyalty-toggle-row b { display: block; font-size: 14px; color: #5a4032; }

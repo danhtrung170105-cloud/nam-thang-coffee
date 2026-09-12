@@ -26,6 +26,10 @@ public class OrderClient {
     return client.get().uri("/internal/orders/{id}", id).retrieve().body(OrderInfo.class);
   }
 
+  public OrderInfo getOrderByCode(String code) {
+    return client.get().uri("/internal/orders/by-code/{code}", code).retrieve().body(OrderInfo.class);
+  }
+
   public OrderInfo markPaidGateway(String orderCode, String method, BigDecimal amount) {
     return client.post().uri("/internal/orders/by-code/{code}/mark-paid-gateway", orderCode)
         .body(new MarkPaidRequest(method, amount))

@@ -44,7 +44,16 @@ ANTHROPIC_API_KEY=sk-ant-...        # để trống -> AI rơi xuống bộ tr�
 VOYAGE_API_KEY=pa-...               # để trống -> RAG dùng embedding băm cục bộ (vẫn chạy được, kém chính xác hơn)
 VNPAY_TMN_CODE=...                  # để trống -> nút "Thanh toán VNPay" báo lỗi rõ ràng thay vì tạo link sai
 VNPAY_HASH_SECRET=...
+MOMO_PARTNER_CODE=...                # Merchant của Năm Tháng (sandbox hoặc production)
+MOMO_ACCESS_KEY=...
+MOMO_SECRET_KEY=...
+MOMO_IPN_URL=https://<payment-domain>/api/payments/momo/ipn
+MOMO_REDIRECT_URL=https://<frontend-domain>/thanh-toan
 ```
+
+MoMo chỉ đánh dấu đơn đã thanh toán sau khi payment-service kiểm tra HMAC của IPN và so
+sánh số tiền với order-service. VNPay vẫn dùng IPN có kiểm chữ ký tương tự. Không đưa các
+khóa merchant vào frontend hoặc commit chúng vào Git.
 
 ## Chạy trên Kubernetes
 
