@@ -247,6 +247,11 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
   border-color: #a97658;
   box-shadow: 0 0 0 3px rgba(169, 118, 88, .13);
 }
+
+/* Trạng thái nhập liệu chỉ dùng viền màu: không tạo quầng sáng dày quanh ô. */
+.staff-app input:focus, .staff-app select:focus, .staff-app textarea:focus {
+  box-shadow: none;
+}
 .staff-app .btn { min-height: 36px; border-radius: 10px; padding: 8px 12px; font-weight: 750; transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; }
 .staff-app .btn.dark { background: linear-gradient(135deg, #624535, #3c291f); box-shadow: 0 6px 14px rgba(68, 43, 29, .18); }
 .staff-app .btn.dark:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 9px 18px rgba(68, 43, 29, .24); }
