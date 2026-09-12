@@ -1,5 +1,7 @@
 package vn.namthang.catalog.kafka;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,8 @@ import java.util.Map;
  */
 @Component
 public class CatalogEventsProducer {
+  private static final Logger log = LoggerFactory.getLogger(CatalogEventsProducer.class);
+
   private final KafkaTemplate<String, Object> kafka;
   private final String topic;
 
@@ -26,6 +30,16 @@ public class CatalogEventsProducer {
   }
 
   public void changed(String entity, Object id) {
-    kafka.send(topic, String.valueOf(id), Map.of("entity", entity, "id", String.valueOf(id)));
+    // Gửi "cố gắng hết sức, không chặn" — xem OrderEventsProducer.send() (order-service) cho
+    // lý do đầy đủ: Kafka không tới được KHÔNG được làm hỏng/treo request CRUD đang chờ khách.
+    try {
+      kafka.send(topic, String.valueOf(id), Map.of("entity", entity, "id", String.valueOf(id)))
+          .exceptionally(ex -> {
+            log.warn("Không gửi được sự kiện Kafka tới {}: {}", topic, ex.getMessage());
+            return null;
+          });
+    } catch (Exception ex) {
+      log.warn("Không gửi được sự kiện Kafka tới {}: {}", topic, ex.getMessage());
+    }
   }
 }

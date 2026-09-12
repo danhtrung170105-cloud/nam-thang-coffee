@@ -31,6 +31,12 @@ public class KafkaProducerConfig {
     props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
     props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
     props.put(JsonSerializer.ADD_TYPE_INFO_HEADERS, false);
+    // Render (production) hiện CHƯA có Kafka broker nào chạy — bootstrap-servers sẽ
+    // trỏ vào localhost:9092 không tồn tại. Mặc định KafkaProducer chờ tới max.block.ms
+    // (60s) để lấy metadata trước khi báo lỗi, đủ lâu để chặn hẳn luồng HTTP đang tạo/
+    // cập nhật đơn (submit sẽ timeout ở phía khách trước khi biết kết quả). Rút xuống 5s
+    // để publish thất bại NHANH thay vì treo — xem thêm cơ chế bắt lỗi ở *EventsProducer.
+    props.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 5000);
     return new DefaultKafkaProducerFactory<>(props);
   }
 
