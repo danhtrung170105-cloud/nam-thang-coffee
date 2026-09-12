@@ -26,7 +26,8 @@ app:
 services:
   loyalty-base-url: ${LOYALTY_SERVICE_URL:http://localhost:8085}
 
-server.port: 8081
+# Render cấp cổng qua biến PORT; local Docker không có biến này nên vẫn dùng 8081.
+server.port: ${PORT:8081}
 
 management:
   endpoints:
