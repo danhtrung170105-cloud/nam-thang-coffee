@@ -38,6 +38,7 @@
 .auth-form-wrap-refined .auth-form h1 { margin-bottom: 10px; color: #30221b; font: 700 clamp(39px, 4vw, 52px)/1.02 Georgia, serif; letter-spacing: -.06em; }
 .auth-form-wrap-refined .auth-form p.sub { max-width: 410px; margin-bottom: 34px; color: #7b685d; font-size: 15px; line-height: 1.65; }
 .auth-form-wrap-refined .field { margin-bottom: 18px; }
+.auth-form-wrap-refined .form-error { min-height: 42px; display:flex; align-items:center; box-sizing:border-box; }
 .auth-form-wrap-refined .field label { margin-bottom: 8px; color: #4d382e; font-size: 11px; letter-spacing: .02em; }
 .auth-input { display: flex; align-items: center; gap: 10px; border: 1px solid #e4d9d1; border-radius: 11px; padding: 0 13px; background: #fff; transition: border-color .18s ease, box-shadow .18s ease; }
 .auth-input:focus-within { border-color: #a55f43; box-shadow: 0 0 0 3px rgba(174, 98, 68, .12); }

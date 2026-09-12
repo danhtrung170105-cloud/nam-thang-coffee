@@ -7,6 +7,7 @@ import ProductModal from '../../components/ProductModal';
 import Loading from '../../components/Loading';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../lib/useLanguage';
+import { DEMO_CATEGORIES, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
 import './menu-modern.css';
 
 const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
@@ -47,8 +48,8 @@ export default function Menu() {
 
   useEffect(() => {
     let active = true;
-    retry(() => api.get('/categories')).then((items) => active && setCategories(items)).catch(() => active && setCategories([]));
-    retry(() => api.get('/toppings')).then((items) => active && setToppings(items)).catch(() => active && setToppings([]));
+    retry(() => api.get('/categories')).then((items) => active && setCategories(items)).catch(() => active && setCategories(DEMO_CATEGORIES));
+    retry(() => api.get('/toppings')).then((items) => active && setToppings(items)).catch(() => active && setToppings(DEMO_TOPPINGS));
     return () => { active = false; };
   }, [catalogVersion]);
 
@@ -57,7 +58,7 @@ export default function Menu() {
     setProducts(null);
     retry(() => api.get('/products', { categoryId: activeCategory || undefined, q: searchQuery || undefined, available: true }))
       .then((items) => active && setProducts(items))
-      .catch(() => active && setProducts([]));
+      .catch(() => active && setProducts(demoProducts({ categoryId: activeCategory, q: searchQuery })));
     return () => { active = false; };
   }, [activeCategory, searchQuery, catalogVersion]);
 

@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { formatVnd } from '../../lib/format';
 import { productImage, fallbackProductImage } from '../../lib/productImage';
 import { productDescription } from '../../lib/productCopy';
+import { DEMO_PRODUCTS, DEMO_TOPPINGS, findDemoProduct } from '../../lib/demoCatalog';
 import Loading from '../../components/Loading';
 import ProductModal from '../../components/ProductModal';
 import { useCart } from '../../context/CartContext';
@@ -28,14 +29,14 @@ export default function ProductDetail() {
   const { addItem } = useCart();
   const { push } = useToast();
 
-  useEffect(() => { api.get('/toppings').then(setToppings).catch(() => setToppings([])); }, []);
+  useEffect(() => { api.get('/toppings').then(setToppings).catch(() => setToppings(DEMO_TOPPINGS)); }, []);
   useEffect(() => {
     let active = true;
     const preset = location.state?.product;
     setProduct(preset || null);
     setSize(null); setSelectedToppings([]); setSugar('50%'); setIce('Bình thường'); setNote(''); setQuantity(1);
     if (preset) return () => { active = false; };
-    api.get(`/products/${id}`).then((item) => active && setProduct(item)).catch(() => api.get('/products', { available: true }).then((list) => active && setProduct(list.find((item) => String(item.id) === String(id)) || false)).catch(() => active && setProduct(false)));
+    api.get(`/products/${id}`).then((item) => active && setProduct(item)).catch(() => active && setProduct(findDemoProduct(id) || false));
     return () => { active = false; };
   }, [id]);
   useEffect(() => {
@@ -45,7 +46,7 @@ export default function ProductDetail() {
       const differentCategory = others.filter((item) => item.category?.id !== product.category?.id);
       const sameCategory = others.filter((item) => item.category?.id === product.category?.id);
       setRelated([...differentCategory, ...sameCategory].slice(0, 4));
-    }).catch(() => setRelated([]));
+    }).catch(() => setRelated(DEMO_PRODUCTS.filter((item) => item.id !== product.id).slice(0, 4)));
   }, [product]);
 
   const availableToppings = toppings.filter((item) => item.available);

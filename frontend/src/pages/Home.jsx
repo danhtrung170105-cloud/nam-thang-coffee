@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { useRealtime } from '../lib/ws';
 import { productImage } from '../lib/productImage';
 import { productDescription } from '../lib/productCopy';
+import { DEMO_PRODUCTS } from '../lib/demoCatalog';
 import { newsItems } from '../lib/news';
 import CommunityMemories from '../components/CommunityMemories';
 import IntroBeans from '../components/IntroBeans';
@@ -27,7 +28,7 @@ export default function Home() {
     api
       .get('/products', { available: true })
       .then((list) => setPopular(list.slice(0, 4)))
-      .catch(() => setPopular([]));
+      .catch(() => setPopular(DEMO_PRODUCTS.slice(0, 4)));
   }, [catalogVersion]);
 
   useEffect(() => {

@@ -4,6 +4,7 @@ import { ClipboardList, Gift, LayoutDashboard, LogOut, Search, Settings, Shoppin
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../lib/api';
+import { DEMO_PRODUCTS } from '../lib/demoCatalog';
 import BrandLogo from './BrandLogo';
 import './customer-header-clean.css';
 
@@ -67,7 +68,7 @@ export default function CustomerHeader() {
     return () => window.clearInterval(timer);
   }, [language]);
   const changeLanguage = (nextLanguage) => { setLanguage(nextLanguage); setLanguageOpen(false); localStorage.setItem('nam-thang-language', nextLanguage); window.dispatchEvent(new CustomEvent('namthang-language-change', { detail: nextLanguage })); };
-  useEffect(() => { api.get('/products', { available: true }).then(setProducts).catch(() => setProducts([])); }, []);
+  useEffect(() => { api.get('/products', { available: true }).then(setProducts).catch(() => setProducts(DEMO_PRODUCTS)); }, []);
   useEffect(() => {
     const term = searchKey(searchText.trim());
     if (!searchOpen || !term) { setSuggestions([]); return; }
@@ -115,8 +116,8 @@ export default function CustomerHeader() {
               </button>
             )}
             <div className="account-menu">
-              <button className="icon-btn account-menu-trigger" onClick={() => setAccountOpen((open) => !open)} title={user.fullName} aria-label="Mở menu tài khoản" aria-expanded={accountOpen}>
-                <User size={17} />
+              <button className="account-menu-trigger" onClick={() => setAccountOpen((open) => !open)} title={user.fullName} aria-label="Mở menu tài khoản" aria-expanded={accountOpen}>
+                <User size={17} /><span><b>{user.fullName || user.username}</b><small>{user.username ? `@${user.username}` : 'Tài khoản'}</small></span>
               </button>
               {accountOpen && <div className="account-dropdown">
                 <div className="account-dropdown-user"><span>{user.fullName?.trim().split(/\s+/).slice(-2).map((name) => name[0]).join('').toUpperCase()}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div>
