@@ -1,3 +1,4 @@
+import { Banknote, Check, CreditCard, Tag, WalletCards } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
@@ -201,13 +202,15 @@ export default function Checkout() {
       </div>
 
       <aside>
-        <div className="cart">
+        <div className="cart checkout-summary">
           <div className="cart-title">
-            <h3>Tổng thanh toán</h3>
+            <div><span>ĐƠN HÀNG CỦA BẠN</span><h3>Tổng thanh toán</h3></div>
+            <div className="checkout-summary-count">{items.reduce((sum, item) => sum + item.quantity, 0)} món</div>
           </div>
           <div className="promo-box">
+            <Tag size={16} />
             <input placeholder="Mã khuyến mãi" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} />
-            <button type="button" className="btn" onClick={applyPromo}>
+            <button type="button" onClick={applyPromo}>
               Áp dụng
             </button>
           </div>
@@ -217,36 +220,38 @@ export default function Checkout() {
               {promoPreview.description} — giảm {formatVnd(promoPreview.discount)}
             </p>
           )}
-          <div className="total">
+          <div className="total checkout-summary-row">
             <span>Tạm tính</span>
             <b>{formatVnd(subtotal)}</b>
           </div>
           {promoPreview && (
-            <div className="total">
+            <div className="total checkout-summary-row checkout-discount">
               <span>Giảm giá</span>
               <b>-{formatVnd(promoPreview.discount)}</b>
             </div>
           )}
-          <div className="total">
+          <div className="total checkout-summary-row checkout-grand-total">
             <span>Thành tiền</span>
             <b>{formatVnd(total)}</b>
           </div>
           <div className="payment-methods">
-            <span>Phương thức thanh toán</span>
+            <div className="payment-methods-heading"><span>Phương thức thanh toán</span><small>Chọn một hình thức</small></div>
             <div>
-              <button className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}>Tiền mặt</button>
-              <button className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}>VNPay</button>
-              <button className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}>MoMo</button>
+              <button type="button" className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
+              <button type="button" className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
+              <button type="button" className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
             </div>
-            {paymentMethod === 'CASH' && (
-              <small>
+            <div className="payment-note">
+              {paymentMethod === 'CASH' && (
+                <small>
                 {orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}
                 {orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}
                 {orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}
-              </small>
-            )}
-            {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
-            {paymentMethod === 'MOMO' && <small>Ví MoMo sắp được kết nối — hiện chưa dùng được, bạn chọn Tiền mặt hoặc VNPay giúp mình.</small>}
+                </small>
+              )}
+              {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
+              {paymentMethod === 'MOMO' && <small>Ví MoMo sắp được kết nối — hiện chưa dùng được, bạn chọn Tiền mặt hoặc VNPay giúp mình.</small>}
+            </div>
           </div>
           {error && <div className="form-error">{error}</div>}
           <button className="primary" disabled={submitting || items.length === 0} onClick={submit}>
