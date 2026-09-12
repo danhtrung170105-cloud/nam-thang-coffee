@@ -2,8 +2,15 @@ package vn.namthang.order.domain;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.time.LocalDateTime;
 
-/** Giữ nguyên y hệt bản gốc (vn.namthang.domain.TableReservation). */
+/**
+ * MỞ RỘNG (đặt bàn theo khung giờ): thêm startTime/endTime/durationHours để kiểm tra xung
+ * đột theo khung giờ thay vì chỉ dựa vào table.status như bản gốc — nhờ vậy 1 bàn có thể có
+ * nhiều lượt đặt trong tương lai miễn không trùng giờ. status theo dõi vòng đời đầy đủ (xem
+ * BookingStatus) thay cho cờ "cancelled" boolean đơn thuần trước đây (vẫn giữ "cancelled" để
+ * tương thích ngược, luôn đồng bộ với status == CANCELLED).
+ */
 @Entity
 @Table(name = "table_reservations")
 public class TableReservation {
@@ -19,4 +26,12 @@ public class TableReservation {
   public Instant createdAt = Instant.now();
   public Instant updatedAt = Instant.now();
   public boolean cancelled = false;
+
+  @Enumerated(EnumType.STRING)
+  public BookingStatus status = BookingStatus.CONFIRMED;
+  public int durationHours = 1;
+  public LocalDateTime startTime;
+  public LocalDateTime endTime;
+  public Instant checkedInAt;
+  public boolean reminderSent = false;
 }
