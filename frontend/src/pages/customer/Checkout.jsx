@@ -1,5 +1,5 @@
 import { Banknote, Check, CreditCard, Tag, WalletCards } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
@@ -33,6 +33,15 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
+  const [orderServiceStatus, setOrderServiceStatus] = useState('warming');
+
+  useEffect(() => {
+    let active = true;
+    api.warmOrderService()
+      .then(() => active && setOrderServiceStatus('ready'))
+      .catch(() => active && setOrderServiceStatus('unavailable'));
+    return () => { active = false; };
+  }, []);
 
   const lookupTable = async (code) => {
     setTableError('');
@@ -75,6 +84,11 @@ export default function Checkout() {
 
   const submit = async () => {
     setError('');
+
+    if (orderServiceStatus === 'warming') {
+      setError('Đang kết nối máy chủ đặt món. Vui lòng chờ trong giây lát.');
+      return;
+    }
 
     if (orderType === 'DINE_IN' && !tableInfo) {
       setTableError('Vui lòng nhập đúng mã bàn trước khi đặt món');
@@ -284,8 +298,10 @@ export default function Checkout() {
             </div>
           </div>
           {error && <div className="form-error">{error}</div>}
-          <button className="primary" disabled={submitting || items.length === 0} onClick={submit}>
-            {submitting ? 'Đang gửi đơn...' : 'Xác nhận đặt món'}
+          {orderServiceStatus === 'warming' && <p className="muted" style={{ margin: '10px 0 0' }}>Đang chuẩn bị hệ thống đặt món…</p>}
+          {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
+          <button className="primary" disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
+            {submitting ? 'Đang gửi đơn...' : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : 'Xác nhận đặt món'}
           </button>
         </div>
       </aside>

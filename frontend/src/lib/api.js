@@ -60,6 +60,7 @@ class ApiError extends Error {
 // token) thành đúng 1 lần gọi /auth/refresh, tránh việc mỗi request tự refresh riêng khiến
 // refresh token bị "dùng" (và xoay vòng) nhiều lần liên tiếp.
 let refreshPromise = null;
+let orderWarmPromise = null;
 
 function baseUrlFor(path) {
   if (/^\/(auth|users|customer-memories)(?:\/|$)/.test(path)) return IDENTITY_BASE_URL;
@@ -168,6 +169,17 @@ export const api = {
   post: (path, body) => request(path, { method: 'POST', body }),
   patch: (path, body, params) => request(path, { method: 'PATCH', body, params }),
   del: (path) => request(path, { method: 'DELETE' }),
+  // Render có thể đưa service miễn phí vào trạng thái ngủ. Đánh thức Order bằng endpoint
+  // công khai ngay từ lúc khách vào web, để lần bấm "Xác nhận đặt món" không phải chờ cold start.
+  warmOrderService: () => {
+    if (!orderWarmPromise) {
+      orderWarmPromise = request('/tables/available', { auth: false }).catch((error) => {
+        orderWarmPromise = null;
+        throw error;
+      });
+    }
+    return orderWarmPromise;
+  },
 };
 
 export { ApiError, BASE_URL };

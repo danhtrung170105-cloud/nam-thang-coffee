@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { api } from './lib/api';
 import CustomerLayout from './layouts/CustomerLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -38,6 +39,12 @@ import StaffManagement from './pages/manager/StaffManagement';
 
 export default function App() {
   const { pathname } = useLocation();
+  useEffect(() => {
+    // Chạy nền, không làm chậm màn hình đầu tiên; mục tiêu là service Order đã sẵn sàng
+    // khi khách hoàn tất chọn món và tới checkout.
+    api.warmOrderService().catch(() => {});
+  }, []);
+
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [pathname]);
