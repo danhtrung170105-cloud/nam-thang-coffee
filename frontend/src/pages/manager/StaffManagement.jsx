@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, AtSign, LockKeyhole, Mail, Plus, Trash2, UserRound, Users, X } from 'lucide-react';
+import { AlertTriangle, AtSign, Eye, History, LockKeyhole, Mail, Plus, ShieldCheck, Trash2, UserRound, Users, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
-import { ROLE_LABEL } from '../../lib/format';
+import { formatDateTime, ROLE_LABEL } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 import './staff-management.css';
 
@@ -14,14 +14,17 @@ const emptyForm = { fullName: '', username: '', email: '', password: '', role: '
 
 export default function StaffManagement() {
   const [staff, setStaff] = useState(null);
+  const [audit, setAudit] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [memberToDelete, setMemberToDelete] = useState(null);
+  const [selectedMember, setSelectedMember] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const { push } = useToast();
   const { user } = useAuth();
 
   const load = () => {
     api.get('/users/staff').then(setStaff).catch(() => setStaff([]));
+    api.get('/users/staff/audit').then(setAudit).catch(() => setAudit([]));
   };
 
   useEffect(load, []);
@@ -41,6 +44,17 @@ export default function StaffManagement() {
   const toggleActive = async (u) => {
     await api.patch(`/users/${u.id}/active`, null, { active: !u.active });
     load();
+  };
+
+  const changeRole = async (u, role) => {
+    if (role === u.role) return;
+    try {
+      await api.patch(`/users/${u.id}/role`, null, { role });
+      push(`Đã đổi vai trò của ${u.fullName}`, 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể đổi vai trò', 'error');
+    }
   };
 
   const deleteMember = async () => {
@@ -91,21 +105,30 @@ export default function StaffManagement() {
 
       <div className="work-heading staff-list-heading"><div><Users size={19} /><span>Danh sách nhân sự</span></div><small>{staff.length} thành viên đang được quản lý</small></div>
       <section className="staff-list-card">
+        <div className="staff-list-columns" aria-hidden="true">
+          <span>NHÂN SỰ</span><span>TÊN ĐĂNG NHẬP</span><span>VAI TRÒ</span><span>TRẠNG THÁI</span><span>QUẢN LÝ</span>
+        </div>
         {staff.map((u) => (
           <div className="staff-member" key={u.id}>
             <div className="staff-avatar">{u.fullName?.trim().split(/\s+/).slice(-2).map((name) => name[0]).join('').toUpperCase()}</div>
             <div className="staff-member-main">
               <b>{u.fullName}</b>
-              <span>@{u.username || 'chưa-cập-nhật'}</span>
               <small><Mail size={13} /> {u.email}</small>
             </div>
+            <span className="staff-username">@{u.username || 'chưa-cập-nhật'}</span>
             <span className="staff-role">{ROLE_LABEL[u.role]}</span>
             {String(u.id) === String(user?.id)
-              ? <span className="staff-status is-current">Tài khoản hiện tại</span>
-              : <div className="staff-member-actions"><button className={`staff-status ${u.active ? 'is-active' : 'is-inactive'}`} onClick={() => toggleActive(u)}>{u.active ? 'Đang hoạt động' : 'Đã khoá'}</button><button className="staff-delete-button" onClick={() => setMemberToDelete(u)} aria-label={`Xoá ${u.fullName}`} title="Xoá tài khoản"><Trash2 size={16} /></button></div>}
+              ? <><span className="staff-status is-current">Tài khoản hiện tại</span><button className="staff-detail-button" onClick={() => setSelectedMember(u)}><Eye size={15} /> Chi tiết</button></>
+              : <><button className={`staff-status ${u.active ? 'is-active' : 'is-inactive'}`} onClick={() => toggleActive(u)}>{u.active ? 'Đang hoạt động' : 'Đã khoá'}</button><div className="staff-member-actions"><button className="staff-detail-button" onClick={() => setSelectedMember(u)}><Eye size={15} /> Chi tiết</button><button className="staff-delete-button" onClick={() => setMemberToDelete(u)} aria-label={`Xoá ${u.fullName}`} title="Xoá tài khoản"><Trash2 size={16} /></button></div></>}
           </div>
         ))}
       </section>
+      {selectedMember && <section className="staff-detail-card">
+        <div className="staff-detail-heading"><div><span className="staff-create-icon"><ShieldCheck size={18} /></span><div><h2>Hồ sơ quản trị: {selectedMember.fullName}</h2><p>@{selectedMember.username || 'chưa-cập-nhật'} · tạo lúc {selectedMember.createdAt ? formatDateTime(selectedMember.createdAt) : 'chưa có dữ liệu cũ'}</p></div></div><button className="staff-detail-close" onClick={() => setSelectedMember(null)} aria-label="Đóng chi tiết"><X size={17} /></button></div>
+        <div className="staff-detail-controls"><label>Vai trò<select value={selectedMember.role} disabled={String(selectedMember.id) === String(user?.id)} onChange={(e) => changeRole(selectedMember, e.target.value)}>{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}</select></label><div><span>Trạng thái truy cập</span><b className={selectedMember.active ? 'status-copy active' : 'status-copy inactive'}>{selectedMember.active ? 'Đang hoạt động' : 'Đã khoá'}</b></div></div>
+        <div className="staff-audit-heading"><History size={17} /><div><h3>Lịch sử quản trị</h3><p>Nhật ký tạo mới, đổi quyền, khóa/mở và xoá tài khoản.</p></div></div>
+        <div className="staff-audit-list">{audit.filter((log) => String(log.targetUserId) === String(selectedMember.id)).length === 0 ? <p className="empty">Chưa có thao tác nào được ghi nhận cho tài khoản này. Nhật ký bắt đầu ghi từ thời điểm hệ thống được cập nhật.</p> : audit.filter((log) => String(log.targetUserId) === String(selectedMember.id)).map((log) => <div className="staff-audit-row" key={log.id}><div><b>{log.detail}</b><small>Thực hiện bởi {log.actorName || 'Hệ thống'}</small></div><time>{formatDateTime(log.createdAt)}</time></div>)}</div>
+      </section>}
       {memberToDelete && <div className="staff-delete-overlay" role="presentation" onMouseDown={() => !deleting && setMemberToDelete(null)}>
         <section className="staff-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-member-title" onMouseDown={(event) => event.stopPropagation()}>
           <button className="staff-delete-close" onClick={() => setMemberToDelete(null)} disabled={deleting} aria-label="Đóng"><X size={17} /></button>

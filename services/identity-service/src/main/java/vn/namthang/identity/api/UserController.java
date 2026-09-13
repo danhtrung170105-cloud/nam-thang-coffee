@@ -5,6 +5,8 @@ import vn.namthang.identity.api.dto.UserDtos.StaffCreateRequest;
 import vn.namthang.identity.api.dto.UserDtos.UserView;
 import vn.namthang.identity.domain.Role;
 import vn.namthang.identity.domain.User;
+import vn.namthang.identity.domain.StaffAuditLog;
+import vn.namthang.identity.repo.StaffAuditLogRepository;
 import vn.namthang.identity.exception.ApiException;
 import vn.namthang.identity.repo.UserRepository;
 import vn.namthang.identity.service.LoyaltyClient;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import vn.namthang.identity.api.dto.UserDtos.StaffAuditView;
 
 /** Tương đương bản gốc (vn.namthang.api.UserController) — path/quyền giữ nguyên. */
 @RestController
@@ -28,11 +31,13 @@ public class UserController {
   private final UserRepository users;
   private final PasswordEncoder encoder;
   private final LoyaltyClient loyalty;
+  private final StaffAuditLogRepository auditLogs;
 
-  public UserController(UserRepository users, PasswordEncoder encoder, LoyaltyClient loyalty) {
+  public UserController(UserRepository users, PasswordEncoder encoder, LoyaltyClient loyalty, StaffAuditLogRepository auditLogs) {
     this.users = users;
     this.encoder = encoder;
     this.loyalty = loyalty;
+    this.auditLogs = auditLogs;
   }
 
   @GetMapping("/staff")
@@ -40,6 +45,13 @@ public class UserController {
     return users.findAll().stream()
         .filter(u -> u.role != Role.CUSTOMER)
         .map(u -> view(u, 0))
+        .toList();
+  }
+
+  @GetMapping("/staff/audit")
+  public List<StaffAuditView> staffAudit() {
+    return auditLogs.findTop100ByOrderByCreatedAtDesc().stream()
+        .map(log -> new StaffAuditView(log.id, log.targetUserId, log.targetName, log.actorName, log.action, log.detail, log.createdAt))
         .toList();
   }
 
@@ -52,7 +64,8 @@ public class UserController {
 
   @PostMapping("/staff")
   @ResponseStatus(HttpStatus.CREATED)
-  public UserView createStaff(@Valid @RequestBody StaffCreateRequest body) {
+  public UserView createStaff(@Valid @RequestBody StaffCreateRequest body,
+      @org.springframework.security.core.annotation.AuthenticationPrincipal CurrentUser principal) {
     String email = body.email().toLowerCase();
     String username = body.username().trim().toLowerCase();
     if (users.existsByEmail(email)) throw ApiException.conflict("Email đã được sử dụng");
@@ -62,7 +75,9 @@ public class UserController {
     }
     User user = new User(email, encoder.encode(body.password()), body.fullName(), body.role());
     user.username = username;
-    return view(users.save(user), 0);
+    User saved = users.save(user);
+    log(principal, saved, "CREATE", "Tạo tài khoản với vai trò " + saved.role);
+    return view(saved, 0);
   }
 
   @PatchMapping("/{id}/active")
@@ -73,14 +88,20 @@ public class UserController {
     }
     User user = users.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy tài khoản"));
     user.active = active;
-    return view(users.save(user), loyalty.balanceOf(user.id));
+    User saved = users.save(user);
+    log(principal, saved, active ? "ACTIVATE" : "DEACTIVATE", active ? "Mở lại tài khoản" : "Khoá tài khoản");
+    return view(saved, loyalty.balanceOf(user.id));
   }
 
   @PatchMapping("/{id}/role")
-  public UserView setRole(@PathVariable Long id, @RequestParam Role role) {
+  public UserView setRole(@PathVariable Long id, @RequestParam Role role,
+      @org.springframework.security.core.annotation.AuthenticationPrincipal CurrentUser principal) {
     User user = users.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy tài khoản"));
+    Role previous = user.role;
     user.role = role;
-    return view(users.save(user), loyalty.balanceOf(user.id));
+    User saved = users.save(user);
+    log(principal, saved, "ROLE_CHANGE", "Đổi vai trò từ " + previous + " sang " + role);
+    return view(saved, loyalty.balanceOf(user.id));
   }
 
   @DeleteMapping("/{id}")
@@ -94,10 +115,17 @@ public class UserController {
     if (user.role == Role.CUSTOMER) {
       throw ApiException.conflict("Chỉ có thể xoá tài khoản nhân sự tại đây");
     }
+    log(principal, user, "DELETE", "Xoá tài khoản khỏi hệ thống");
     users.delete(user);
   }
 
   private UserView view(User u, int points) {
-    return new UserView(u.id, u.email, u.username, u.fullName, u.phone, u.role, u.active, points);
+    return new UserView(u.id, u.email, u.username, u.fullName, u.phone, u.role, u.active, points, u.createdAt);
+  }
+
+  private void log(CurrentUser principal, User target, String action, String detail) {
+    String actorName = principal == null ? "Hệ thống" : principal.email();
+    Long actorId = principal == null ? null : principal.id();
+    auditLogs.save(new StaffAuditLog(actorId, actorName, target, action, detail));
   }
 }

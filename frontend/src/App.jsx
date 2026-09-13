@@ -101,7 +101,7 @@ export default function App() {
       <Route
         path="/pha-che"
         element={
-          <ProtectedRoute roles={['BARISTA']}>
+          <ProtectedRoute roles={['BARISTA', 'OWNER']}>
             <BaristaQueue />
           </ProtectedRoute>
         }
@@ -109,7 +109,7 @@ export default function App() {
       <Route
         path="/thu-ngan"
         element={
-          <ProtectedRoute roles={['STAFF', 'CASHIER']}>
+          <ProtectedRoute roles={['STAFF', 'CASHIER', 'OWNER']}>
             <CashierPayments />
           </ProtectedRoute>
         }
@@ -117,7 +117,7 @@ export default function App() {
       <Route
         path="/thu-ngan/ban"
         element={
-          <ProtectedRoute roles={['STAFF', 'CASHIER']}>
+          <ProtectedRoute roles={['STAFF', 'CASHIER', 'OWNER']}>
             <WaiterTables />
           </ProtectedRoute>
         }
