@@ -5,6 +5,8 @@ const CartContext = createContext(null);
 const STORAGE_KEY = 'namthang.cart';
 const TABLE_KEY = 'namthang.table';
 const FULFILLMENT_KEY = 'namthang.fulfillment';
+const GUEST_CART_SCHEMA_KEY = 'namthang.guest-cart-schema';
+const GUEST_CART_SCHEMA = '2';
 const LEGACY_DEMO_PRODUCT_IDS = new Set([1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009]);
 const LEGACY_SIZE_MIGRATIONS = { 1001: null, 1002: 'S', 1003: 'S', 1004: 'S', 1005: 'S', 1006: null, 1007: null, 1008: null, 1009: null };
 
@@ -57,8 +59,21 @@ export function CartProvider({ children }) {
   useEffect(() => {
     if (loading) return;
     setHydratedKey(null);
-    const legacyGuestCart = userId ? [] : loadInitial(STORAGE_KEY, []);
-    const savedCart = loadInitial(cartKey, legacyGuestCart);
+    let savedCart;
+    if (!userId) {
+      // Khóa `namthang.cart` là giỏ dùng chung của bản cũ. Không chuyển nó sang
+      // guest cart vì khách mở web sau sẽ thấy món của người dùng trước. Một lần
+      // nâng cấp này cũng dọn guest cart đã được tạo sai từ khóa cũ.
+      if (localStorage.getItem(GUEST_CART_SCHEMA_KEY) !== GUEST_CART_SCHEMA) {
+        localStorage.removeItem(cartKey);
+        localStorage.removeItem(tableKey);
+        localStorage.removeItem(fulfillmentKey);
+        localStorage.setItem(GUEST_CART_SCHEMA_KEY, GUEST_CART_SCHEMA);
+      }
+      savedCart = loadInitial(cartKey, []);
+    } else {
+      savedCart = loadInitial(cartKey, []);
+    }
     setItems(validCartItems(savedCart));
     setTableCode(loadInitial(tableKey, null));
     setFulfillmentState(loadInitial(fulfillmentKey, { orderType: 'DINE_IN', customerName: '', customerPhone: '', deliveryAddress: '' }));
