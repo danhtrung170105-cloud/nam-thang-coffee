@@ -74,7 +74,10 @@ export default function BaristaQueue() {
       push(status === 'PREPARING' ? 'Bắt đầu pha chế' : 'Món đã sẵn sàng', 'success');
       load();
     } catch (err) {
-      push(err.message || 'Không thể cập nhật', 'error');
+      const inventoryConnectionError = status === 'PREPARING' && err.status === 401 && /yêu cầu.*đăng nhập/i.test(err.message || '');
+      push(inventoryConnectionError
+        ? 'Không thể kết nối dịch vụ kho nguyên liệu. Kiểm tra cấu hình Inventory Service.'
+        : (err.message || 'Không thể cập nhật'), 'error');
     }
   };
 

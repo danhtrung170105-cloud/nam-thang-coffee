@@ -2,7 +2,9 @@ package vn.namthang.order.service;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import vn.namthang.order.domain.OrderItem;
 
 import java.util.List;
@@ -40,9 +42,17 @@ public class InventoryClient {
     List<OrderItemQty> qtys = items.stream()
         .map(i -> new OrderItemQty(i.productId, i.productName, i.quantity))
         .toList();
-    client.post().uri("/internal/inventory/ensure-and-deduct")
-        .body(new EnsureAndDeductRequest(qtys))
-        .retrieve().toBodilessEntity();
+    try {
+      client.post().uri("/internal/inventory/ensure-and-deduct")
+          .body(new EnsureAndDeductRequest(qtys))
+          .retrieve().toBodilessEntity();
+    } catch (HttpStatusCodeException ex) {
+      // 400 từ kho là thiếu nguyên liệu và phải được chuyển nguyên văn cho pha chế.
+      if (ex.getStatusCode().value() != 401 && ex.getStatusCode().value() != 403) throw ex;
+      throw new IllegalStateException("Không thể kết nối dịch vụ kho nguyên liệu. Kiểm tra cấu hình INVENTORY_SERVICE_URL và JWT_SECRET của Inventory Service.");
+    } catch (RestClientException ex) {
+      throw new IllegalStateException("Dịch vụ kho nguyên liệu chưa phản hồi. Vui lòng thử lại sau ít phút.");
+    }
   }
 
   public long lowStockCount() {
