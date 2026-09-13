@@ -341,6 +341,7 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
 .order-card h3 small { font: 400 11px var(--sans); color: #95867c; }
 .order-line { border-top: 1px solid #f0e8df; padding-top: 9px; margin: 9px 0; font-size: 12px; display: flex; justify-content: space-between; }
 .order-line span.meta { color: #95867c; font-size: 11px; }
+.barista-order-info { display:grid; gap:4px; margin:8px 0 10px; padding:9px 10px; border-radius:9px; background:#faf5ef; color:#806b5e; font-size:10.5px; line-height:1.35; }.barista-order-info b{color:#583d2e}.barista-order-total{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:9px;border-top:1px solid #eee3da;color:#7b6659;font-size:11px}.barista-order-total b{color:#4e3629;font-size:14px}.order-card footer button{display:inline-flex;align-items:center;gap:6px}
 .order-card footer { border-top: 1px solid var(--line); padding-top: 11px; margin-top: 15px; gap: 8px; flex-wrap: wrap; }
 .order-card footer button { background: var(--brown); color: #fff; padding: 9px 13px; border-radius: 7px; font-size: 12px; font-weight: 600; }
 .order-card footer button.ghost { background: #f1e8df; color: var(--brown); }
