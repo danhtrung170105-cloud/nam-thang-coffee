@@ -7,7 +7,7 @@ import { useLanguage } from '../lib/useLanguage';
 
 const ROLE_HOME = {
   CUSTOMER: '/',
-  STAFF: '/nhan-vien',
+  STAFF: '/thu-ngan/ban',
   BARISTA: '/pha-che',
   CASHIER: '/thu-ngan',
   MANAGER: '/quan-ly',

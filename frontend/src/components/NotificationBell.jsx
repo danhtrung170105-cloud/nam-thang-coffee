@@ -80,7 +80,7 @@ export default function NotificationBell() {
             </div>
           ))}
           {dueReservations.map((r) => (
-            <Link to="/nhan-vien" key={`r-${r.code}`} className="notif-item" onClick={() => setOpen(false)}>
+            <Link to="/thu-ngan/ban" key={`r-${r.code}`} className="notif-item" onClick={() => setOpen(false)}>
               <Timer size={14} />
               <span>
                 {r.tableName} sắp hết giờ sử dụng (đến {(r.endTime || '').slice(11, 16)}) · khách {r.name}

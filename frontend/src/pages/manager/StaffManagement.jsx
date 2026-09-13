@@ -9,8 +9,8 @@ import { ROLE_LABEL } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 import './staff-management.css';
 
-const ROLES = ['STAFF', 'BARISTA', 'CASHIER', 'MANAGER'];
-const emptyForm = { fullName: '', username: '', email: '', password: '', role: 'STAFF' };
+const ROLES = ['BARISTA', 'CASHIER', 'MANAGER'];
+const emptyForm = { fullName: '', username: '', email: '', password: '', role: 'CASHIER' };
 
 export default function StaffManagement() {
   const [staff, setStaff] = useState(null);
@@ -66,7 +66,7 @@ export default function StaffManagement() {
         <div>
           <span className="staff-page-kicker">QUẢN LÝ ĐỘI NGŨ</span>
           <h1>Nhân sự</h1>
-          <p>Tạo và quản lý tài khoản phục vụ, pha chế, thu ngân, quản lý.</p>
+          <p>Tạo và quản lý tài khoản pha chế, thu ngân kiêm phục vụ, quản lý.</p>
         </div>
         <div className="staff-count"><b>{staff.length}</b><span>tài khoản nhân sự</span></div>
       </div>

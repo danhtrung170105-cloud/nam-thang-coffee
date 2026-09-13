@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Package, Receipt, Search, Wallet } from 'lucide-react';
+import { LayoutGrid, Package, Receipt, Search, Wallet } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -9,6 +9,7 @@ import { formatDateTime, formatVnd, ORDER_TYPE_LABEL } from '../../lib/format';
 
 const NAV = [
   { to: '/thu-ngan', label: 'Thanh toán', icon: Receipt, end: true },
+  { to: '/thu-ngan/ban', label: 'Phục vụ & bàn', icon: LayoutGrid, end: true },
   { to: '/kho', label: 'Nhập kho', icon: Package, end: true },
 ];
 const METHODS = [

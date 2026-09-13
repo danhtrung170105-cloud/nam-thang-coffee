@@ -93,8 +93,8 @@ export default function App() {
       <Route
         path="/nhan-vien"
         element={
-          <ProtectedRoute roles={['STAFF']}>
-            <WaiterTables />
+          <ProtectedRoute roles={['STAFF', 'CASHIER']}>
+            <Navigate to="/thu-ngan/ban" replace />
           </ProtectedRoute>
         }
       />
@@ -109,8 +109,16 @@ export default function App() {
       <Route
         path="/thu-ngan"
         element={
-          <ProtectedRoute roles={['CASHIER']}>
+          <ProtectedRoute roles={['STAFF', 'CASHIER']}>
             <CashierPayments />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/thu-ngan/ban"
+        element={
+          <ProtectedRoute roles={['STAFF', 'CASHIER']}>
+            <WaiterTables />
           </ProtectedRoute>
         }
       />

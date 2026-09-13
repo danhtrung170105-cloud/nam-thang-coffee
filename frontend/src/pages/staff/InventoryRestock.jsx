@@ -10,7 +10,7 @@ import { useAuth } from '../../context/AuthContext';
 // Trang đích sau khi đăng nhập/điều hướng của từng vai trò — dùng để hiện link "quay lại" phù hợp,
 // vì trang nhập kho này dùng chung cho mọi vai trò (STAFF/BARISTA/CASHIER/MANAGER/OWNER).
 const ROLE_HOME = {
-  STAFF: { to: '/nhan-vien', label: 'Sơ đồ bàn' },
+  STAFF: { to: '/thu-ngan/ban', label: 'Phục vụ & bàn' },
   BARISTA: { to: '/pha-che', label: 'Hàng chờ pha chế' },
   CASHIER: { to: '/thu-ngan', label: 'Thanh toán' },
   MANAGER: { to: '/quan-ly', label: 'Tổng quan quán' },
@@ -26,12 +26,21 @@ const ROLE_HOME = {
 export default function InventoryRestock() {
   const { user } = useAuth();
   const [ingredients, setIngredients] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState({});
   const [query, setQuery] = useState('');
   const { push } = useToast();
 
   const load = () => {
-    api.get('/inventory/ingredients').then(setIngredients).catch(() => setIngredients([]));
+    api.get('/inventory/ingredients')
+      .then((data) => {
+        setIngredients(data);
+        setLoadError('');
+      })
+      .catch((error) => {
+        setIngredients([]);
+        setLoadError(error.message || 'Không thể tải dữ liệu kho.');
+      });
   };
 
   useEffect(load, []);
@@ -101,7 +110,11 @@ export default function InventoryRestock() {
         </div>
       )}
 
-      {ingredients.length === 0 ? (
+      {loadError ? (
+        <div className="form-error" style={{ marginTop: 18 }}>
+          Không thể kết nối kho: {loadError} Kiểm tra dịch vụ kho và cấu hình VITE_INVENTORY_API_URL.
+        </div>
+      ) : ingredients.length === 0 ? (
         <p className="empty">Chưa có nguyên liệu nào trong hệ thống. Liên hệ quản lý để thêm mới.</p>
       ) : filtered.length === 0 ? (
         <p className="empty">Không tìm thấy nguyên liệu phù hợp.</p>

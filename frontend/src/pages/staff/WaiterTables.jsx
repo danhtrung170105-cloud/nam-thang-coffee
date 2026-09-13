@@ -10,7 +10,8 @@ import { useToast } from '../../context/ToastContext';
 import { formatVnd, TABLE_STATUS_LABEL, ORDER_TYPE_LABEL } from '../../lib/format';
 
 const NAV = [
-  { to: '/nhan-vien', label: 'Sơ đồ bàn', icon: LayoutGrid, end: true },
+  { to: '/thu-ngan', label: 'Thanh toán', icon: LayoutGrid, end: true },
+  { to: '/thu-ngan/ban', label: 'Phục vụ & bàn', icon: LayoutGrid, end: true },
   { to: '/kho', label: 'Nhập kho', icon: Package, end: true },
 ];
 
@@ -132,8 +133,8 @@ export default function WaiterTables() {
     <StaffShell navItems={NAV}>
       <div className="work-top">
         <div>
-          <h1>Sơ đồ bàn</h1>
-          <p>Theo dõi tình trạng bàn, đặt bàn và hỗ trợ khách gọi món.</p>
+          <h1>Phục vụ & bàn</h1>
+          <p>Thu ngân theo dõi tình trạng bàn, phục vụ món và hỗ trợ khách gọi món.</p>
         </div>
       </div>
 

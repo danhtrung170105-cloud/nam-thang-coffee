@@ -51,7 +51,7 @@ public class OrderService {
     TRANSITIONS.put(OrderStatus.PREPARING, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.READY, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.READY, Map.<OrderStatus, Set<Role>>of(
-        OrderStatus.SERVED, EnumSet.of(Role.STAFF, Role.MANAGER, Role.OWNER)));
+        OrderStatus.SERVED, EnumSet.of(Role.STAFF, Role.CASHIER, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.SERVED, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.COMPLETED, EnumSet.of(Role.CASHIER, Role.MANAGER, Role.OWNER, Role.STAFF)));
   }

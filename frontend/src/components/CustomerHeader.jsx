@@ -10,7 +10,7 @@ import './customer-header-clean.css';
 
 const searchKey = (value = '') => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 const STAFF_HOME = {
-  STAFF: '/nhan-vien',
+  STAFF: '/thu-ngan/ban',
   BARISTA: '/pha-che',
   CASHIER: '/thu-ngan',
   MANAGER: '/quan-ly',
