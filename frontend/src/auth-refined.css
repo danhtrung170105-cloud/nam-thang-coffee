@@ -53,13 +53,24 @@
 .auth-social-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }.auth-social { display: inline-flex; min-height: 47px; align-items: center; justify-content: center; gap: 8px; border: 1px solid #e4d9d1; border-radius: 10px; background: #fff; color: #563f33; font-size: 12px; font-weight: 800; transition: border-color .18s ease, background .18s ease, transform .18s ease; }.auth-social:hover { border-color: #cda991; background: #fffaf6; transform: translateY(-1px); }.social-mark { display: grid; width: 19px; height: 19px; place-items: center; border-radius: 50%; font-weight: 900; }.auth-social.google .social-mark { color: #fff; background: conic-gradient(from -40deg, #4285f4 0 25%, #34a853 25% 48%, #fbbc05 48% 73%, #ea4335 73%); }.auth-social.facebook .social-mark { color: #fff; background: #1877f2; font-family: Arial, sans-serif; font-size: 17px; line-height: 1; }
 
 @media (max-width: 850px) {
-  .auth-shell-refined { grid-template-columns: 1fr; gap: 0; padding: 0; }
-  .auth-side-refined { display: flex !important; min-height: 292px; padding: 28px 28px 32px; border-radius: 0 0 24px 24px; }
-  .auth-side-refined .auth-side-logo { align-self: flex-start; }
-  .auth-side-refined h2 { margin: 9px 0; font-size: 34px; }
-  .auth-side-refined .auth-side-copy p, .auth-side-note { display: none; }
-  .auth-form-wrap-refined { min-height: auto; padding: 38px 26px 34px; border-radius: 0; box-shadow: none; }
-  .auth-form-wrap-refined .auth-form-logo { display: flex; justify-content: center; margin-bottom: 27px; color: #5b3e30; }
-  .auth-form-wrap-refined > .auth-back { top:16px; left:18px; }
-  .auth-form-wrap-refined .auth-form { position: relative; padding-top: 25px; }
+  /* Mobile ưu tiên hành động đăng nhập: banner ảnh lớn vừa lặp logo vừa đẩy form xuống,
+     nên chỉ giữ lại nhận diện gọn trong form thay vì cố thu nhỏ bố cục desktop. */
+  .auth-shell-refined { display:block; min-height:100dvh; padding:0; background:#fffdfa; }
+  .auth-side-refined { display:none !important; }
+  .auth-form-wrap-refined { min-height:100dvh; padding:88px 22px 34px; border-radius:0; background:#fffdfa; box-shadow:none; }
+  .auth-form-wrap-refined .auth-form { position:relative; max-width:420px; padding-top:12px; }
+  .auth-form-wrap-refined .auth-form-logo { display:flex; justify-content:center; margin-bottom:24px; color:#5b3e30; }
+  .auth-form-wrap-refined .auth-form h1 { font-size:42px; text-align:center; }
+  .auth-form-wrap-refined .auth-form p.sub { margin-bottom:29px; text-align:center; font-size:14px; }
+  .auth-form-wrap-refined > .auth-back { top:18px; left:16px; padding:10px 12px; font-size:12px; }
+  .auth-form-wrap-refined .auth-register-form { padding-top:8px; }
+  .auth-form-wrap-refined .auth-register-form h1,
+  .auth-form-wrap-refined .auth-register-form p.sub { text-align:left; }
+  .auth-form-wrap-refined .auth-register-form .auth-form-logo { margin-bottom:18px; }
+}
+
+@media (max-width: 390px) {
+  .auth-form-wrap-refined { padding-right:18px; padding-left:18px; }
+  .auth-form-wrap-refined .auth-form h1 { font-size:37px; }
+  .auth-form-wrap-refined .field input { height:50px; }
 }
