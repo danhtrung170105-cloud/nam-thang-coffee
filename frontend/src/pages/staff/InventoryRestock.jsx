@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Package, PackagePlus, Search } from 'lucide-react';
+import { AlertTriangle, Package, PackagePlus, Search, X } from 'lucide-react';
+import { Navigate } from 'react-router-dom';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -18,8 +19,9 @@ export default function InventoryRestock() {
   const { user } = useAuth();
   const [ingredients, setIngredients] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const [draft, setDraft] = useState({});
   const [query, setQuery] = useState('');
+  const [restockTarget, setRestockTarget] = useState(null);
+  const [restockForm, setRestockForm] = useState({ amount: '', note: '' });
   const { push } = useToast();
 
   const load = () => {
@@ -53,25 +55,30 @@ export default function InventoryRestock() {
     return sorted.filter((i) => i.name.toLowerCase().includes(term));
   }, [ingredients, query]);
 
-  const setAmount = (id, value) => setDraft((d) => ({ ...d, [id]: { ...d[id], amount: value } }));
-  const setNote = (id, value) => setDraft((d) => ({ ...d, [id]: { ...d[id], note: value } }));
+  const openRestock = (ingredient) => {
+    setRestockTarget(ingredient);
+    setRestockForm({ amount: '', note: '' });
+  };
 
-  const submit = async (ingredient) => {
-    const entry = draft[ingredient.id] || {};
-    const amount = Number(entry.amount);
+  const submit = async () => {
+    if (!restockTarget) return;
+    const amount = Number(restockForm.amount);
     if (!amount || amount <= 0) {
       push('Nhập số lượng lớn hơn 0', 'error');
       return;
     }
     try {
-      await api.patch(`/inventory/ingredients/${ingredient.id}/stock`, { amount, note: entry.note || null });
-      push(`Đã nhập thêm ${amount} ${ingredient.unit} ${ingredient.name}`, 'success');
-      setDraft((d) => ({ ...d, [ingredient.id]: { amount: '', note: '' } }));
+      await api.patch(`/inventory/ingredients/${restockTarget.id}/stock`, { amount, note: restockForm.note.trim() || null });
+      push(`Đã nhập thêm ${amount} ${restockTarget.unit} ${restockTarget.name}`, 'success');
+      setRestockTarget(null);
       load();
     } catch (err) {
       push(err.message || 'Không thể nhập kho', 'error');
     }
   };
+
+  // Quản lý/chủ quán dùng đúng trang quản trị kho đầy đủ; nhân viên chỉ thấy luồng nhập kho.
+  if (user?.role === 'MANAGER' || user?.role === 'OWNER') return <Navigate to="/quan-ly/kho" replace />;
 
   if (ingredients === null) {
     return (
@@ -90,13 +97,6 @@ export default function InventoryRestock() {
         </div>
       </div>
 
-      {ingredients.length > 0 && (
-        <div className="list-search" style={{ marginTop: 18 }}>
-          <Search size={15} />
-          <input placeholder="Tìm nguyên liệu..." value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
-      )}
-
       {loadError ? (
         <div className="form-error" style={{ marginTop: 18 }}>
           Không thể kết nối kho: {loadError} Kiểm tra dịch vụ kho và cấu hình VITE_INVENTORY_API_URL.
@@ -106,42 +106,30 @@ export default function InventoryRestock() {
       ) : filtered.length === 0 ? (
         <p className="empty">Không tìm thấy nguyên liệu phù hợp.</p>
       ) : (
-        <div className="admin-grid" style={{ marginTop: 16 }}>
-          {filtered.map((i) => {
-            const entry = draft[i.id] || {};
-            const low = Number(i.stock) <= Number(i.reorderLevel);
-            return (
-              <div className={`panel${low ? ' panel-low-stock' : ''}`} key={i.id}>
-                <h2 style={{ fontSize: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {i.name}
-                  {low && <AlertTriangle size={14} color="var(--warn)" />}
-                </h2>
-                <p className="muted" style={{ fontSize: 12 }}>
-                  Tồn hiện tại: {i.stock} {i.unit}
-                </p>
-                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                  <input
-                    type="number"
-                    placeholder={`Số lượng nhập (${i.unit})`}
-                    value={entry.amount || ''}
-                    onChange={(e) => setAmount(i.id, e.target.value)}
-                    style={{ width: 150 }}
-                  />
-                  <input
-                    placeholder="Ghi chú (tuỳ chọn, VD: nhà cung cấp)"
-                    value={entry.note || ''}
-                    onChange={(e) => setNote(i.id, e.target.value)}
-                    style={{ flex: 1, minWidth: 160 }}
-                  />
-                  <button className="btn dark" onClick={() => submit(i)}>
-                    <PackagePlus size={14} /> Nhập kho
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+        <div className="panel inventory-restock-panel" style={{ marginTop: 20 }}>
+          <div className="inventory-panel-title">
+            <div><h2><Package size={18} /> Tồn kho nguyên liệu</h2><p>Danh sách chỉ để theo dõi. Chọn “Nhập kho” để ghi nhận nguyên liệu mới về.</p></div>
+          </div>
+          <div className="list-search" style={{ marginBottom: 14 }}>
+            <Search size={15} />
+            <input placeholder="Tìm nguyên liệu..." value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <div className="inventory-table" role="table">
+            <div className="inventory-table-head" role="row"><span>Nguyên liệu</span><span>Tồn kho</span><span>Ngưỡng</span><span>Trạng thái</span><span>Thao tác</span></div>
+            {filtered.map((i) => {
+              const low = Number(i.stock) <= Number(i.reorderLevel);
+              return <div className="inventory-table-row" role="row" key={i.id}>
+                <span className="inventory-name"><b>{i.name}</b><small>Đơn vị tính: {i.unit}</small></span>
+                <b>{i.stock} <small>{i.unit}</small></b>
+                <span>{i.reorderLevel} <small>{i.unit}</small></span>
+                <span className={low ? 'inventory-status low' : 'inventory-status'}>{low ? <><AlertTriangle size={13} /> Sắp hết</> : 'Ổn định'}</span>
+                <span className="inventory-actions"><button className="btn soft" onClick={() => openRestock(i)}><PackagePlus size={14} /> Nhập kho</button></span>
+              </div>;
+            })}
+          </div>
         </div>
       )}
+      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="staff-restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} /></label><button className="btn dark" onClick={submit}><PackagePlus size={14} /> Xác nhận nhập kho</button></div></section></div>}
     </StaffShell>
   );
 }
