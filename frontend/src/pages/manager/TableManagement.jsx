@@ -70,10 +70,10 @@ export default function TableManagement() {
         <h2>
           <Plus size={18} /> Thêm bàn mới
         </h2>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input placeholder="Mã bàn (VD: T09)" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} style={{ width: 140 }} />
-          <input placeholder="Tên hiển thị" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} style={{ width: 180 }} />
-          <input type="number" min="1" placeholder="Sức chứa (VD: 4)" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} style={{ width: 145 }} />
+        <div className="table-create-form">
+          <label>Mã bàn<input placeholder="Ví dụ: T09" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} /></label>
+          <label>Tên hiển thị<input placeholder="Ví dụ: Bàn gần cửa sổ" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+          <label>Sức chứa (người)<input type="number" min="1" placeholder="Ví dụ: 4" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} /></label>
           <button className="btn dark" onClick={addTable}>
             Thêm bàn
           </button>
