@@ -5,6 +5,7 @@ import java.util.List;
 
 public class InventoryDtos {
   public record RecipeRequest(Long productId, Long ingredientId, BigDecimal qtyPerUnit) {}
+  public record RecipeQuantityRequest(BigDecimal qtyPerUnit) {}
 
   public record RestockRequest(BigDecimal amount, String note) {}
 

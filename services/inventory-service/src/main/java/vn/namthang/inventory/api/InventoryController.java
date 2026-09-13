@@ -1,6 +1,7 @@
 package vn.namthang.inventory.api;
 
 import vn.namthang.inventory.api.dto.InventoryDtos.RecipeRequest;
+import vn.namthang.inventory.api.dto.InventoryDtos.RecipeQuantityRequest;
 import vn.namthang.inventory.api.dto.InventoryDtos.RestockRequest;
 import vn.namthang.inventory.domain.Ingredient;
 import vn.namthang.inventory.domain.RecipeItem;
@@ -129,6 +130,20 @@ public class InventoryController {
     Ingredient ingredient = ingredients.findById(body.ingredientId()).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
     RecipeItem saved = recipeItems.save(new RecipeItem(body.productId(), ingredient, body.qtyPerUnit()));
     events.changed("RECIPE", saved.id);
+    return saved;
+  }
+
+  /** Cập nhật định lượng mặc định của một nguyên liệu trong công thức món. */
+  @PatchMapping("/recipes/{id}")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
+  public RecipeItem updateRecipeQuantity(@PathVariable Long id, @RequestBody RecipeQuantityRequest body) {
+    if (body.qtyPerUnit() == null || body.qtyPerUnit().compareTo(BigDecimal.ZERO) <= 0) {
+      throw new IllegalArgumentException("Định lượng phải lớn hơn 0");
+    }
+    RecipeItem recipe = recipeItems.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy công thức"));
+    recipe.qtyPerUnit = body.qtyPerUnit();
+    RecipeItem saved = recipeItems.save(recipe);
+    events.changed("RECIPE", id);
     return saved;
   }
 

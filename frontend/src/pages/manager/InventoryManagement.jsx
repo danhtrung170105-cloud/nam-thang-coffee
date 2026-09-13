@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, History, Package, PackagePlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, History, Package, PackagePlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -12,6 +12,7 @@ export default function InventoryManagement() {
   const [ingredients, setIngredients] = useState(null);
   const [products, setProducts] = useState([]);
   const [recipes, setRecipes] = useState({});
+  const [recipeQuantities, setRecipeQuantities] = useState({});
   const [movements, setMovements] = useState([]);
   const [loadError, setLoadError] = useState('');
   const [formError, setFormError] = useState('');
@@ -149,6 +150,26 @@ export default function InventoryManagement() {
     loadRecipe(recipeForm.productId);
   };
 
+  const saveRecipeQuantity = async (recipe) => {
+    const qtyPerUnit = Number(recipeQuantities[recipe.id] ?? recipe.qtyPerUnit);
+    if (!qtyPerUnit || qtyPerUnit <= 0) {
+      push('Định lượng phải lớn hơn 0.', 'error');
+      return;
+    }
+    try {
+      await api.patch(`/inventory/recipes/${recipe.id}`, { qtyPerUnit });
+      setRecipeQuantities((draft) => {
+        const next = { ...draft };
+        delete next[recipe.id];
+        return next;
+      });
+      push(`Đã cập nhật định lượng ${recipe.ingredient.name}.`, 'success');
+      loadRecipe(recipeForm.productId);
+    } catch (error) {
+      push(error.message || 'Không thể cập nhật định lượng công thức.', 'error');
+    }
+  };
+
   if (ingredients === null) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
 
   const filteredIngredients = (() => {
@@ -214,8 +235,21 @@ export default function InventoryManagement() {
               {(recipes[recipeForm.productId] || []).map((r) => (
                 <div className="row" key={r.id}>
                   <div className="grow">
-                    {r.ingredient.name} <small>{r.qtyPerUnit} {r.ingredient.unit} / ly</small>
+                    <b>{r.ingredient.name}</b> <small>Định lượng mặc định / ly</small>
                   </div>
+                  <input
+                    aria-label={`Định lượng ${r.ingredient.name}`}
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={recipeQuantities[r.id] ?? r.qtyPerUnit}
+                    onChange={(e) => setRecipeQuantities((draft) => ({ ...draft, [r.id]: e.target.value }))}
+                    style={{ width: 92 }}
+                  />
+                  <small style={{ minWidth: 28 }}>{r.ingredient.unit}/ly</small>
+                  <button className="round" title="Lưu định lượng" onClick={() => saveRecipeQuantity(r)}>
+                    <Check size={13} />
+                  </button>
                   <button className="round" onClick={() => deleteRecipe(r.id)}>
                     <Trash2 size={13} />
                   </button>
