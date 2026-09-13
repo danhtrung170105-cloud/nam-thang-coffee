@@ -21,6 +21,7 @@ export default function InventoryManagement() {
   const [restockForm, setRestockForm] = useState({ amount: '', note: '' });
   const [editTarget, setEditTarget] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', unit: '', stock: '', reorderLevel: '' });
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({ name: '', unit: '', stock: '', reorderLevel: '' });
   const [recipeForm, setRecipeForm] = useState({ productId: '', ingredientId: '', qtyPerUnit: '' });
   const { push } = useToast();
@@ -120,9 +121,12 @@ export default function InventoryManagement() {
     }
   };
 
-  const deleteIngredient = async (id) => {
+  const deleteIngredient = async () => {
+    if (!deleteTarget) return;
     try {
-      await api.del(`/inventory/ingredients/${id}`);
+      await api.del(`/inventory/ingredients/${deleteTarget.id}`);
+      push(`Đã xoá ${deleteTarget.name} khỏi kho.`, 'success');
+      setDeleteTarget(null);
       load();
     } catch (err) {
       push('Không thể xoá — có công thức đang dùng nguyên liệu này', 'error');
@@ -165,7 +169,7 @@ export default function InventoryManagement() {
         <div className="panel">
           <div className="inventory-panel-title">
             <div><h2><Package size={18} /> Nguyên liệu</h2><p>Danh sách chỉ để theo dõi tồn kho. Chọn thao tác ở từng dòng để nhập hoặc chỉnh sửa.</p></div>
-            <button className="btn dark" onClick={() => { setShowCreate((open) => !open); setRestockTarget(null); setEditTarget(null); }}><Plus size={14} /> Thêm nguyên liệu</button>
+            <button className="btn dark" onClick={() => { setShowCreate(true); setRestockTarget(null); setEditTarget(null); }}><Plus size={14} /> Thêm nguyên liệu</button>
           </div>
           {loadError && <div className="form-error">Không thể tải kho: {loadError} Kiểm tra VITE_INVENTORY_API_URL và Inventory Service.</div>}
           {ingredients.length > 3 && (
@@ -184,34 +188,9 @@ export default function InventoryManagement() {
                 <b>{i.stock} <small>{i.unit}</small></b>
                 <span>{i.reorderLevel} <small>{i.unit}</small></span>
                 <span className={low ? 'inventory-status low' : 'inventory-status'}>{low ? <><AlertTriangle size={13} /> Sắp hết</> : 'Ổn định'}</span>
-                <span className="inventory-actions"><button className="btn soft" onClick={() => openRestock(i)}><PackagePlus size={14} /> Nhập</button><button className="round" title="Chỉnh sửa nguyên liệu" onClick={() => openEdit(i)}><Pencil size={14} /></button><button className="round danger" title="Xoá nguyên liệu" onClick={() => deleteIngredient(i.id)}><Trash2 size={14} /></button></span>
+                <span className="inventory-actions"><button className="btn soft" onClick={() => openRestock(i)}><PackagePlus size={14} /> Nhập</button><button className="round" title="Chỉnh sửa nguyên liệu" onClick={() => openEdit(i)}><Pencil size={14} /></button><button className="round danger" title="Xoá nguyên liệu" onClick={() => setDeleteTarget(i)}><Trash2 size={14} /></button></span>
               </div>;
             })}
-          </div>}
-          {showCreate && <div className="inventory-entry-form">
-            <div className="inventory-form-heading"><b>Thêm nguyên liệu mới</b><button className="round" title="Đóng" onClick={() => setShowCreate(false)}><X size={14} /></button></div>
-            <label>Tên nguyên liệu<input placeholder="Ví dụ: Cà phê hạt" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
-            <label>Đơn vị<input placeholder="kg, L, g..." value={form.unit} onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))} /></label>
-            <label>Tồn đầu<input type="number" min="0" placeholder="Ví dụ: 5" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))} /></label>
-            <label>Ngưỡng cảnh báo<input type="number" min="0" placeholder="Ví dụ: 1" value={form.reorderLevel} onChange={(e) => setForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label>
-            <button className="btn dark" onClick={addIngredient}>
-              <Plus size={13} /> Thêm
-            </button>
-          </div>
-          }
-          {restockTarget && <div className="inventory-action-form">
-            <div className="inventory-form-heading"><div><b>Nhập kho: {restockTarget.name}</b><small>Tồn hiện tại: {restockTarget.stock} {restockTarget.unit}</small></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={14} /></button></div>
-            <label>Số lượng nhập thêm ({restockTarget.unit})<input type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((f) => ({ ...f, amount: e.target.value }))} /></label>
-            <label>Ghi chú nhập kho <input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((f) => ({ ...f, note: e.target.value }))} /></label>
-            <button className="btn dark" onClick={submitRestock}><PackagePlus size={14} /> Xác nhận nhập kho</button>
-          </div>}
-          {editTarget && <div className="inventory-action-form edit">
-            <div className="inventory-form-heading"><div><b>Chỉnh sửa: {editTarget.name}</b><small>Thay đổi tồn thực tế chỉ dùng khi kiểm kê; nhập hàng dùng nút “Nhập”.</small></div><button className="round" title="Đóng" onClick={() => setEditTarget(null)}><X size={14} /></button></div>
-            <label>Tên nguyên liệu<input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} /></label>
-            <label>Đơn vị tính<input value={editForm.unit} onChange={(e) => setEditForm((f) => ({ ...f, unit: e.target.value }))} /></label>
-            <label>Tồn thực tế<input type="number" min="0" value={editForm.stock} onChange={(e) => setEditForm((f) => ({ ...f, stock: e.target.value }))} /></label>
-            <label>Ngưỡng cảnh báo<input type="number" min="0" value={editForm.reorderLevel} onChange={(e) => setEditForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label>
-            <button className="btn dark" onClick={submitEdit}><Pencil size={14} /> Lưu thay đổi</button>
           </div>}
           {formError && <div className="form-error" style={{ marginTop: 10 }}>{formError}</div>}
         </div>
@@ -291,6 +270,11 @@ export default function InventoryManagement() {
           )}
         </div>
       </div>
+
+      {showCreate && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog" role="dialog" aria-modal="true" aria-labelledby="create-ingredient-title"><div className="inventory-dialog-header"><div><span>THIẾT LẬP KHO</span><h2 id="create-ingredient-title">Thêm nguyên liệu mới</h2><p>Khai báo nguyên liệu và mức tồn ban đầu.</p></div><button className="round" title="Đóng" onClick={() => setShowCreate(false)}><X size={16} /></button></div><div className="inventory-entry-form"><label>Tên nguyên liệu<input placeholder="Ví dụ: Cà phê hạt" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label><label>Đơn vị<input placeholder="kg, L, g..." value={form.unit} onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))} /></label><label>Tồn đầu<input type="number" min="0" placeholder="Ví dụ: 5" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))} /></label><label>Ngưỡng cảnh báo<input type="number" min="0" placeholder="Ví dụ: 1" value={form.reorderLevel} onChange={(e) => setForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label><button className="btn dark" onClick={addIngredient}><Plus size={13} /> Thêm nguyên liệu</button></div></section></div>}
+      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((f) => ({ ...f, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((f) => ({ ...f, note: e.target.value }))} /></label><button className="btn dark" onClick={submitRestock}><PackagePlus size={14} /> Xác nhận nhập kho</button></div></section></div>}
+      {editTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-ingredient-title"><div className="inventory-dialog-header"><div><span>CHỈNH SỬA NGUYÊN LIỆU</span><h2 id="edit-ingredient-title">{editTarget.name}</h2><p>Chỉ thay đổi tồn thực tế khi kiểm kê; nhập hàng dùng nút “Nhập”.</p></div><button className="round" title="Đóng" onClick={() => setEditTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form inventory-edit-grid"><label>Tên nguyên liệu<input value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} /></label><label>Đơn vị tính<input value={editForm.unit} onChange={(e) => setEditForm((f) => ({ ...f, unit: e.target.value }))} /></label><label>Tồn thực tế<input type="number" min="0" value={editForm.stock} onChange={(e) => setEditForm((f) => ({ ...f, stock: e.target.value }))} /></label><label>Ngưỡng cảnh báo<input type="number" min="0" value={editForm.reorderLevel} onChange={(e) => setEditForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label><button className="btn dark" onClick={submitEdit}><Pencil size={14} /> Lưu thay đổi</button></div></section></div>}
+      {deleteTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-confirm" role="alertdialog" aria-modal="true" aria-labelledby="delete-ingredient-title"><div className="inventory-dialog-header"><div><span>XOÁ NGUYÊN LIỆU</span><h2 id="delete-ingredient-title">Xác nhận xoá</h2><p>Bạn có chắc muốn xoá <b>{deleteTarget.name}</b> khỏi kho? Không thể hoàn tác thao tác này.</p></div><button className="round" title="Đóng" onClick={() => setDeleteTarget(null)}><X size={16} /></button></div><div className="inventory-confirm-actions"><button className="btn soft" onClick={() => setDeleteTarget(null)}>Huỷ</button><button className="btn danger" onClick={deleteIngredient}><Trash2 size={14} /> Xoá nguyên liệu</button></div></section></div>}
     </StaffShell>
   );
 }
