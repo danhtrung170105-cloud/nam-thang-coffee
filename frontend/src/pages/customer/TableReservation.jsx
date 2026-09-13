@@ -406,6 +406,37 @@ export default function TableReservation() {
               Số điện thoại
               <input required value={form.phone} onChange={change('phone')} />
             </label>
+            {activeReservation && (
+              <>
+                <div className="reservation-row reservation-edit-schedule">
+                  <label>
+                    Ngày
+                    <input type="date" min={today} value={form.date} onChange={change('date')} />
+                  </label>
+                  <label>
+                    Giờ bắt đầu
+                    <select value={form.time} onChange={change('time')}>
+                      {TIME_OPTIONS.map((time) => <option key={time}>{time}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <div className="reservation-row reservation-edit-schedule">
+                  <label>
+                    Thời lượng
+                    <select value={form.durationHours} onChange={change('durationHours')}>
+                      {DURATIONS.map((hours) => <option key={hours} value={hours}>{hours} giờ</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Số khách
+                    <select value={form.guests} onChange={change('guests')}>
+                      {GUEST_OPTIONS.map((guests) => <option key={guests} value={guests}>{guests} khách</option>)}
+                    </select>
+                  </label>
+                </div>
+                <p className="reservation-time-preview">Thời gian sử dụng mới: <b>{form.time} – {previewEnd}</b></p>
+              </>
+            )}
             <label>
               Nhắn quán
               <textarea rows="3" value={form.note} onChange={change('note')} />
