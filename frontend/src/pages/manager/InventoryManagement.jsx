@@ -13,13 +13,21 @@ export default function InventoryManagement() {
   const [products, setProducts] = useState([]);
   const [recipes, setRecipes] = useState({});
   const [movements, setMovements] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const [formError, setFormError] = useState('');
   const [query, setQuery] = useState('');
   const [form, setForm] = useState({ name: '', unit: '', stock: 0, reorderLevel: 0 });
   const [recipeForm, setRecipeForm] = useState({ productId: '', ingredientId: '', qtyPerUnit: '' });
   const { push } = useToast();
 
   const load = () => {
-    api.get('/inventory/ingredients').then(setIngredients).catch(() => setIngredients([]));
+    api.get('/inventory/ingredients').then((data) => {
+      setIngredients(data);
+      setLoadError('');
+    }).catch((error) => {
+      setIngredients([]);
+      setLoadError(error.message || 'Không thể kết nối tới dịch vụ kho.');
+    });
     api.get('/products').then(setProducts).catch(() => setProducts([]));
     // Đối chiếu nhân viên đã nhập kho gì — vì giờ STAFF/BARISTA/CASHIER cũng được nhập, không chỉ MANAGER/OWNER.
     api.get('/inventory/stock-movements').then(setMovements).catch(() => setMovements([]));
@@ -41,10 +49,21 @@ export default function InventoryManagement() {
   }, [recipeForm.productId]);
 
   const addIngredient = async () => {
-    if (!form.name.trim()) return;
-    await api.post('/inventory/ingredients', { name: form.name, unit: form.unit, stock: Number(form.stock), reorderLevel: Number(form.reorderLevel) });
-    setForm({ name: '', unit: '', stock: 0, reorderLevel: 0 });
-    load();
+    if (!form.name.trim()) {
+      setFormError('Nhập tên nguyên liệu trước khi thêm.');
+      return;
+    }
+    try {
+      setFormError('');
+      await api.post('/inventory/ingredients', { name: form.name.trim(), unit: form.unit.trim() || 'đơn vị', stock: Number(form.stock), reorderLevel: Number(form.reorderLevel) });
+      setForm({ name: '', unit: '', stock: 0, reorderLevel: 0 });
+      push('Đã thêm nguyên liệu vào kho.', 'success');
+      load();
+    } catch (error) {
+      const message = error.message || 'Không thể thêm nguyên liệu.';
+      setFormError(message);
+      push(message, 'error');
+    }
   };
 
   const updateStock = async (ingredient, stock) => {
@@ -98,13 +117,14 @@ export default function InventoryManagement() {
           <h2>
             <Package size={18} /> Nguyên liệu
           </h2>
+          {loadError && <div className="form-error">Không thể tải kho: {loadError} Kiểm tra VITE_INVENTORY_API_URL và Inventory Service.</div>}
           {ingredients.length > 3 && (
             <div className="list-search" style={{ marginBottom: 10 }}>
               <Search size={15} />
               <input placeholder="Tìm nguyên liệu..." value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
           )}
-          {filteredIngredients.length === 0 && <p className="empty">Không tìm thấy nguyên liệu phù hợp.</p>}
+          {filteredIngredients.length === 0 && <p className="empty">{loadError ? 'Dịch vụ kho chưa phản hồi nên chưa thể hiển thị nguyên liệu.' : 'Chưa có nguyên liệu nào. Thêm nguyên liệu đầu tiên ở biểu mẫu bên dưới.'}</p>}
           {filteredIngredients.map((i) => (
             <div className="row" key={i.id}>
               <div className="grow">
@@ -129,15 +149,16 @@ export default function InventoryManagement() {
               </button>
             </div>
           ))}
-          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-            <input placeholder="Tên nguyên liệu" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} style={{ width: 140 }} />
-            <input placeholder="Đơn vị (kg, L...)" value={form.unit} onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))} style={{ width: 100 }} />
-            <input type="number" placeholder="Tồn kho" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))} style={{ width: 90 }} />
-            <input type="number" placeholder="Ngưỡng cảnh báo" value={form.reorderLevel} onChange={(e) => setForm((f) => ({ ...f, reorderLevel: e.target.value }))} style={{ width: 110 }} />
+          <div className="inventory-entry-form">
+            <label>Tên nguyên liệu<input placeholder="Ví dụ: Cà phê hạt" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+            <label>Đơn vị<input placeholder="kg, L, g..." value={form.unit} onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))} /></label>
+            <label>Tồn đầu<input type="number" min="0" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))} /></label>
+            <label>Ngưỡng cảnh báo<input type="number" min="0" value={form.reorderLevel} onChange={(e) => setForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label>
             <button className="btn dark" onClick={addIngredient}>
               <Plus size={13} /> Thêm
             </button>
           </div>
+          {formError && <div className="form-error" style={{ marginTop: 10 }}>{formError}</div>}
         </div>
 
         <div className="panel">

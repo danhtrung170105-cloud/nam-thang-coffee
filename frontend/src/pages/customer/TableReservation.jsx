@@ -310,13 +310,14 @@ export default function TableReservation() {
             <p>Chỉ những bàn còn trống suốt khung giờ bạn chọn mới có thể đặt.</p>
           </div>
 
+          <div className="reservation-schedule">
           <div className="reservation-row">
             <label>
-              Ngày
+              <span>Ngày đặt</span>
               <input type="date" min={today} value={form.date} onChange={change('date')} />
             </label>
             <label>
-              Giờ bắt đầu
+              <span>Giờ bắt đầu</span>
               <select value={form.time} onChange={change('time')}>
                 {TIME_OPTIONS.map((t) => (
                   <option key={t}>{t}</option>
@@ -326,7 +327,7 @@ export default function TableReservation() {
           </div>
           <div className="reservation-row">
             <label>
-              Thời lượng
+              <span>Thời lượng</span>
               <select value={form.durationHours} onChange={change('durationHours')}>
                 {DURATIONS.map((h) => (
                   <option key={h} value={h}>
@@ -336,7 +337,7 @@ export default function TableReservation() {
               </select>
             </label>
             <label>
-              Số khách
+              <span>Số khách</span>
               <select value={form.guests} onChange={change('guests')}>
                 {GUEST_OPTIONS.map((n) => (
                   <option key={n} value={n}>
@@ -345,6 +346,7 @@ export default function TableReservation() {
                 ))}
               </select>
             </label>
+          </div>
           </div>
           <p className="reservation-time-preview">
             Thời gian sử dụng: <b>{form.time} – {previewEnd}</b>
