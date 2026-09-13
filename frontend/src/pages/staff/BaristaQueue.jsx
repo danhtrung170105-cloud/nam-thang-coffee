@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Package, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTime, ORDER_TYPE_LABEL } from '../../lib/format';
+import { useAuth } from '../../context/AuthContext';
+import { staffNavForRole } from './nav';
 
-const NAV = [
-  { to: '/pha-che', label: 'Hàng chờ pha chế', icon: ClipboardList, end: true },
-  { to: '/kho', label: 'Nhập kho', icon: Package, end: true },
-];
 
 const COLUMNS = [
   { status: 'CONFIRMED', title: 'Chờ pha chế', action: 'PREPARING', actionLabel: 'Bắt đầu pha chế' },
@@ -19,6 +17,8 @@ const COLUMNS = [
 ];
 
 export default function BaristaQueue() {
+  const { user } = useAuth();
+  const navItems = staffNavForRole(user?.role);
   const [orders, setOrders] = useState(null);
   const [query, setQuery] = useState('');
   const { push } = useToast();
@@ -53,10 +53,10 @@ export default function BaristaQueue() {
     }
   };
 
-  if (orders === null) return <StaffShell navItems={NAV}><Loading /></StaffShell>;
+  if (orders === null) return <StaffShell navItems={navItems}><Loading /></StaffShell>;
 
   return (
-    <StaffShell navItems={NAV}>
+    <StaffShell navItems={navItems}>
       <div className="work-top">
         <div>
           <h1>Hàng chờ pha chế</h1>

@@ -1,21 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Home, Package, PackagePlus, Search } from 'lucide-react';
+import { AlertTriangle, Package, PackagePlus, Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
-
-// Trang đích sau khi đăng nhập/điều hướng của từng vai trò — dùng để hiện link "quay lại" phù hợp,
-// vì trang nhập kho này dùng chung cho mọi vai trò (STAFF/BARISTA/CASHIER/MANAGER/OWNER).
-const ROLE_HOME = {
-  STAFF: { to: '/thu-ngan/ban', label: 'Phục vụ & bàn' },
-  BARISTA: { to: '/pha-che', label: 'Hàng chờ pha chế' },
-  CASHIER: { to: '/thu-ngan', label: 'Thanh toán' },
-  MANAGER: { to: '/quan-ly', label: 'Tổng quan quán' },
-  OWNER: { to: '/quan-ly', label: 'Tổng quan quán' },
-};
+import { staffNavForRole } from './nav';
 
 /**
  * Cho phép nhân viên (không chỉ quản lý) ghi nhận nguyên liệu mới về kho ngay khi nhận hàng —
@@ -47,11 +38,7 @@ export default function InventoryRestock() {
   // MỚI: tự làm mới khi Quản lý sửa tồn kho/nguyên liệu — xem InventoryEventsProducer.
   useRealtime('/topic/inventory', load);
 
-  const home = ROLE_HOME[user?.role];
-  const navItems = [
-    ...(home ? [{ to: home.to, label: home.label, icon: Home, end: true }] : []),
-    { to: '/kho', label: 'Nhập kho', icon: Package, end: true },
-  ];
+  const navItems = staffNavForRole(user?.role);
 
   const filtered = useMemo(() => {
     const list = ingredients || [];

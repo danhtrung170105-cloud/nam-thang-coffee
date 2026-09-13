@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LayoutGrid, Package, Receipt, Search, Wallet } from 'lucide-react';
+import { Search, Wallet } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTime, formatVnd, ORDER_TYPE_LABEL } from '../../lib/format';
+import { useAuth } from '../../context/AuthContext';
+import { staffNavForRole } from './nav';
 
-const NAV = [
-  { to: '/thu-ngan', label: 'Thanh toán', icon: Receipt, end: true },
-  { to: '/thu-ngan/ban', label: 'Phục vụ & bàn', icon: LayoutGrid, end: true },
-  { to: '/kho', label: 'Nhập kho', icon: Package, end: true },
-];
 const METHODS = [
   { value: 'CASH', label: 'Tiền mặt' },
   { value: 'QR', label: 'QR / Chuyển khoản' },
@@ -19,6 +16,8 @@ const METHODS = [
 ];
 
 export default function CashierPayments() {
+  const { user } = useAuth();
+  const navItems = staffNavForRole(user?.role);
   const [orders, setOrders] = useState(null);
   const [methodByOrder, setMethodByOrder] = useState({});
   const [query, setQuery] = useState('');
@@ -59,10 +58,10 @@ export default function CashierPayments() {
     }
   };
 
-  if (orders === null) return <StaffShell navItems={NAV}><Loading /></StaffShell>;
+  if (orders === null) return <StaffShell navItems={navItems}><Loading /></StaffShell>;
 
   return (
-    <StaffShell navItems={NAV}>
+    <StaffShell navItems={navItems}>
       <div className="work-top">
         <div>
           <h1>Thanh toán</h1>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, LayoutGrid, Package, Plus, Search } from 'lucide-react';
+import { AlertTriangle, Plus, Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import StatusPill from '../../components/StatusPill';
 import Loading from '../../components/Loading';
@@ -8,12 +8,9 @@ import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
 import { formatVnd, TABLE_STATUS_LABEL, ORDER_TYPE_LABEL } from '../../lib/format';
+import { useAuth } from '../../context/AuthContext';
+import { staffNavForRole } from './nav';
 
-const NAV = [
-  { to: '/thu-ngan', label: 'Thanh toán', icon: LayoutGrid, end: true },
-  { to: '/thu-ngan/ban', label: 'Phục vụ & bàn', icon: LayoutGrid, end: true },
-  { to: '/kho', label: 'Nhập kho', icon: Package, end: true },
-];
 
 const ACTIVE = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
 // MỚI (đặt bàn theo khung giờ): những trạng thái đặt bàn còn cần nhân viên theo dõi/thao tác
@@ -29,6 +26,8 @@ function formatHHmm(isoLike) {
 }
 
 export default function WaiterTables() {
+  const { user } = useAuth();
+  const navItems = staffNavForRole(user?.role);
   const [tables, setTables] = useState(null);
   const [orders, setOrders] = useState([]);
   const [reservations, setReservations] = useState([]);
@@ -130,7 +129,7 @@ export default function WaiterTables() {
   };
 
   return (
-    <StaffShell navItems={NAV}>
+    <StaffShell navItems={navItems}>
       <div className="work-top">
         <div>
           <h1>Phục vụ & bàn</h1>
