@@ -171,7 +171,9 @@ public class OrderService {
       order.deliveryAddress = orderType == OrderType.DELIVERY ? req.deliveryAddress() : null;
     }
 
-    if (principal != null && "CUSTOMER".equals(principal.role())) {
+    // Một tài khoản nhân sự cũng có thể dùng giao diện khách để tự đặt món. Gắn đơn
+    // với bất kỳ người dùng đã đăng nhập nào để lịch sử đơn không biến mất theo vai trò.
+    if (principal != null) {
       order.customerId = principal.id();
     }
 

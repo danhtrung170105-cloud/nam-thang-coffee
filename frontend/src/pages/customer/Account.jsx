@@ -31,10 +31,6 @@ export default function Account() {
     }
   };
 
-  if (user?.role !== 'CUSTOMER') {
-    return <div className="admin-grid"><div className="panel"><h2><UserIcon size={18} /> Thông tin tài khoản</h2><div className="row"><div className="grow"><b>{user?.fullName}</b><small>{user?.email}</small><small>Tên đăng nhập: {user?.username || 'Chưa cập nhật'}</small></div></div><button className="btn danger" style={{ marginTop: 14 }} onClick={logout}><LogOut size={14} /> Đăng xuất</button></div></div>;
-  }
-
   if (!loyalty) return <Loading />;
 
   return (

@@ -220,7 +220,7 @@ export default function CommunityMemories() {
     }
   };
   const like = async (memory) => {
-    if (user?.role !== "CUSTOMER") {
+    if (!user) {
       push("Hãy đăng nhập để gửi yêu thích", "error");
       return;
     }
@@ -274,7 +274,7 @@ export default function CommunityMemories() {
           <span>{language === "en" ? "MEMORIES FROM OUR GUESTS" : "KỶ NIỆM TỪ KHÁCH HÀNG"}</span>
           <h2>{language === "en" ? "Moments worth retelling" : "Những năm tháng được kể lại"}</h2>
         </div>
-        {user?.role === "CUSTOMER" ? (
+        {user ? (
           <button onClick={openForm}>
             <Plus size={16} /> {language === "en" ? "Write a memory" : "Viết kỷ niệm"}
           </button>
@@ -397,7 +397,7 @@ export default function CommunityMemories() {
             {visible.map((memory) => {
               const localizedMemory = localizeMemory(memory, language);
               const isOwner =
-                user?.role === "CUSTOMER" &&
+                user &&
                 String(user.id) === String(memory.authorId);
               const edited =
                 memory.updatedAt &&

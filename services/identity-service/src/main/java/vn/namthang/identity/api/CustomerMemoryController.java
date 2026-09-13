@@ -33,25 +33,25 @@ public class CustomerMemoryController {
   public MemoryResponse one(@PathVariable Long id) { return dto(memories.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy kỷ niệm"))); }
 
   @PostMapping
-  @PreAuthorize("hasRole('CUSTOMER')")
+  @PreAuthorize("isAuthenticated()")
   public MemoryResponse create(@AuthenticationPrincipal CurrentUser principal, @RequestBody MemoryRequest body) {
     CustomerMemory memory = new CustomerMemory(); memory.author = current(principal); apply(memory, body); return dto(memories.save(memory));
   }
 
   @PatchMapping("/{id}")
-  @PreAuthorize("hasRole('CUSTOMER')")
+  @PreAuthorize("isAuthenticated()")
   public MemoryResponse update(@PathVariable Long id, @AuthenticationPrincipal CurrentUser principal, @RequestBody MemoryRequest body) {
     CustomerMemory memory = memories.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy kỷ niệm")); ensureOwner(memory, principal); apply(memory, body); memory.updatedAt = Instant.now(); return dto(memories.save(memory));
   }
 
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasRole('CUSTOMER')")
+  @PreAuthorize("isAuthenticated()")
   public void delete(@PathVariable Long id, @AuthenticationPrincipal CurrentUser principal) {
     CustomerMemory memory = memories.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy kỷ niệm")); ensureOwner(memory, principal); memories.delete(memory);
   }
 
   @PostMapping("/{id}/like")
-  @PreAuthorize("hasRole('CUSTOMER')")
+  @PreAuthorize("isAuthenticated()")
   public MemoryResponse like(@PathVariable Long id) {
     CustomerMemory memory = memories.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy kỷ niệm"));
     memory.likes += 1;

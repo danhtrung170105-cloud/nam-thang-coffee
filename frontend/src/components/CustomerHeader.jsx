@@ -43,9 +43,9 @@ export default function CustomerHeader() {
     });
   };
   useEffect(() => {
-    // Điểm thành viên là quyền lợi khách hàng; nhân sự khi xem giao diện người dùng
-    // không được hiển thị hoặc gọi dữ liệu tích điểm.
-    if (!user || user.role !== 'CUSTOMER') { setLoyaltyPoints(null); return; }
+    // Giao diện khách dùng cùng quyền lợi theo tài khoản, kể cả khi chủ quán/nhân sự
+    // mở nó để tự đặt món bằng chính tài khoản của mình.
+    if (!user) { setLoyaltyPoints(null); return; }
     api.get('/loyalty/me').then((balance) => setLoyaltyPoints(balance.points)).catch(() => setLoyaltyPoints(null));
   }, [user]);
   useEffect(() => {
@@ -120,7 +120,7 @@ export default function CustomerHeader() {
         </button>
         {user ? (
           <>
-            {user.role === 'CUSTOMER' && loyaltyPoints !== null && (
+            {loyaltyPoints !== null && (
               <button className="loyalty-pill" onClick={() => navigate('/tai-khoan')} title="Điểm tích luỹ của bạn">
                 <Gift size={13} /><b>{loyaltyPoints.toLocaleString('vi-VN')}</b><small>{language === 'en' ? 'pts' : 'điểm'}</small>
               </button>

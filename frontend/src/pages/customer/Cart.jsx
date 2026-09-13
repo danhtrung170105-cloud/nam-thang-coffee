@@ -18,7 +18,9 @@ export default function Cart() {
   const { items, updateQuantity, removeItem, subtotal } = useCart();
   const { user } = useAuth(); const navigate = useNavigate();
   const [orders, setOrders] = useState([]); const [tab, setTab] = useState('ALL');
-  useEffect(() => { if (user?.role === 'CUSTOMER') api.get('/orders/mine').then(setOrders).catch(() => setOrders([])); }, [user]);
+  // Khi nhân sự mở giao diện khách, họ cũng phải xem được các đơn do chính tài khoản
+  // đó tạo; chỉ khách vãng lai mới không có lịch sử theo tài khoản.
+  useEffect(() => { if (user) api.get('/orders/mine').then(setOrders).catch(() => setOrders([])); else setOrders([]); }, [user]);
   const visibleOrders = useMemo(() => tab === 'ALL' ? orders : orders.filter((order) => order.status === tab), [orders, tab]);
 
   return <div className="cart-shop-page">
@@ -29,6 +31,6 @@ export default function Cart() {
       </div>
       <aside><div className="cart"><div className="cart-title"><h3>Tóm tắt đơn</h3></div><div className="total"><span>Tạm tính</span><b>{formatVnd(subtotal)}</b></div><button className="primary" disabled={!items.length} onClick={() => navigate('/thanh-toan')}>Tiến hành đặt món</button><button className="secondary" onClick={() => navigate('/menu')}>Chọn thêm món</button></div></aside>
     </div>
-    {user?.role === 'CUSTOMER' && <section className="cart-order-history"><div className="cart-order-heading"><div><span>THEO DÕI ĐƠN MUA</span><h2>Đơn hàng của bạn</h2></div><p>Mọi trạng thái đơn được lưu tại đây, tách biệt với giỏ món bạn đang chọn.</p></div><div className="cart-order-tabs">{orderTabs.map((item) => <button key={item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>{item.label}</button>)}</div>{visibleOrders.length ? <div className="order-grid">{visibleOrders.map((order) => <Link to={`/don-hang/${order.code}`} key={order.id} className="order-card"><div className="order-top"><b>#{order.code}</b><StatusPill status={order.status} /></div><h3>{formatVnd(order.total)}</h3><p>{order.table?.name || ORDER_TYPE_LABEL[order.orderType] || 'Đặt mang đi'} · {formatDateTime(order.createdAt)}</p><span>Xem chi tiết đơn →</span></Link>)}</div> : <div className="cart-order-empty">Chưa có đơn hàng thuộc trạng thái này.</div>}</section>}
+    {user && <section className="cart-order-history"><div className="cart-order-heading"><div><span>THEO DÕI ĐƠN MUA</span><h2>Đơn hàng của bạn</h2></div><p>Mọi trạng thái đơn được lưu tại đây, tách biệt với giỏ món bạn đang chọn.</p></div><div className="cart-order-tabs">{orderTabs.map((item) => <button key={item.key} className={tab === item.key ? 'active' : ''} onClick={() => setTab(item.key)}>{item.label}</button>)}</div>{visibleOrders.length ? <div className="order-grid">{visibleOrders.map((order) => <Link to={`/don-hang/${order.code}`} key={order.id} className="order-card"><div className="order-top"><b>#{order.code}</b><StatusPill status={order.status} /></div><h3>{formatVnd(order.total)}</h3><p>{order.table?.name || ORDER_TYPE_LABEL[order.orderType] || 'Đặt mang đi'} · {formatDateTime(order.createdAt)}</p><span>Xem chi tiết đơn →</span></Link>)}</div> : <div className="cart-order-empty">Chưa có đơn hàng thuộc trạng thái này.</div>}</section>}
   </div>;
 }
