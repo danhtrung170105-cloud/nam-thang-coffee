@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api, getRefreshToken, getToken, setRefreshToken, setToken } from '../lib/api';
+import { api, AUTH_EXPIRED_EVENT, getRefreshToken, getToken, setRefreshToken, setToken } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -27,6 +27,17 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+
+  useEffect(() => {
+    const expireSession = () => {
+      setToken(null);
+      setRefreshToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, expireSession);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, expireSession);
+  }, []);
 
   const applySession = (session) => {
     setToken(session.accessToken);

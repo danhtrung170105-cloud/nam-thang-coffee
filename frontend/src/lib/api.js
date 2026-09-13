@@ -14,6 +14,7 @@ const TOKEN_KEY = 'namthang.token';
 // refresh token dài hạn để tự làm mới mà không bắt khách đăng nhập lại liên tục — xem
 // ARCHITECTURE.md mục 4.1. Lưu cùng cơ chế localStorage như token cũ.
 const REFRESH_TOKEN_KEY = 'namthang.refreshToken';
+export const AUTH_EXPIRED_EVENT = 'namthang:auth-expired';
 
 export function getToken() {
   try {
@@ -158,6 +159,11 @@ async function request(path, { method = 'GET', body, auth = true, params, _retri
       if (refreshed) {
         return request(path, { method, body, auth, params, _retried: true });
       }
+      // Phiên cũ (trước khi có refresh token), refresh token hết hạn hoặc token bị
+      // thu hồi không nên để giao diện nhân viên tưởng rằng vẫn đang đăng nhập.
+      // AuthContext sẽ nhận event và đưa người dùng về màn hình đăng nhập.
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+      throw new ApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401);
     }
     const message = (data && data.message) || `Lỗi ${res.status}`;
     throw new ApiError(message, res.status);
