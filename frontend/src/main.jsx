@@ -8,6 +8,7 @@ import { ToastProvider } from './context/ToastContext';
 import './styles.css';
 import './editorial-polish.css';
 import './auth-refined.css';
+import './mobile-responsive.css';
 import './legacy-nav.js';
 import './language-toggle.js';
 import './i18n-customer.js';

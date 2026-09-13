@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Gift, LayoutDashboard, LogOut, Search, Settings, ShoppingBag, User, X } from 'lucide-react';
+import { Gift, LayoutDashboard, LogOut, Menu, Search, Settings, ShoppingBag, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../lib/api';
@@ -31,6 +31,7 @@ export default function CustomerHeader() {
   const [language, setLanguage] = useState(() => localStorage.getItem('nam-thang-language') || 'vi');
   const [languageOpen, setLanguageOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [loyaltyPoints, setLoyaltyPoints] = useState(null);
   const closeSearch = () => {
     setSearchOpen(false);
@@ -108,6 +109,15 @@ export default function CustomerHeader() {
         <div className="language-picker"><button type="button" className="lang-btn" onClick={() => setLanguageOpen((open) => !open)}>{language === 'en' ? 'EN' : 'VI'}⌄</button>{languageOpen && <div className="language-options"><button type="button" onClick={() => changeLanguage('vi')}>VI&nbsp; {language === 'en' ? 'Vietnamese' : 'Tiếng Việt'}</button><button type="button" onClick={() => changeLanguage('en')}>EN&nbsp; English</button></div>}</div>
       </nav>
       <div className="head-actions">
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-label={mobileNavOpen ? (language === 'en' ? 'Close navigation' : 'Đóng menu điều hướng') : (language === 'en' ? 'Open navigation' : 'Mở menu điều hướng')}
+          aria-expanded={mobileNavOpen}
+          onClick={() => { setMobileNavOpen((open) => !open); setAccountOpen(false); }}
+        >
+          {mobileNavOpen ? <X size={20} /> : <Menu size={21} />}
+        </button>
         {user ? (
           <>
             {user.role === 'CUSTOMER' && loyaltyPoints !== null && (
@@ -137,6 +147,25 @@ export default function CustomerHeader() {
           {count}
         </button>
       </div>
+      {mobileNavOpen && (
+        <>
+          <button className="mobile-menu-backdrop" type="button" aria-label={language === 'en' ? 'Close navigation' : 'Đóng menu điều hướng'} onClick={() => setMobileNavOpen(false)} />
+          <div className="mobile-customer-nav" aria-label={language === 'en' ? 'Mobile navigation' : 'Điều hướng trên điện thoại'}>
+            <NavLink to="/" end onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Home' : 'Trang chủ'}</NavLink>
+            <NavLink to="/menu" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Menu' : 'Thực đơn'}</NavLink>
+            <NavLink to="/dat-ban" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Book a table' : 'Đặt bàn'}</NavLink>
+            <NavLink to="/cau-chuyen-nam-thang" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'About us' : 'Về chúng tôi'}</NavLink>
+            <NavLink to="/khong-gian-quan" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Our space' : 'Không gian quán'}</NavLink>
+            <NavLink to="/khuyen-mai" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Offers' : 'Khuyến mãi'}</NavLink>
+            <NavLink to="/chinh-sach-doi-tra" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Warranty policy' : 'Chính sách bảo hành'}</NavLink>
+            <div className="mobile-language-actions">
+              <span>{language === 'en' ? 'Language' : 'Ngôn ngữ'}</span>
+              <button type="button" className={language === 'vi' ? 'active' : ''} onClick={() => changeLanguage('vi')}>Tiếng Việt</button>
+              <button type="button" className={language === 'en' ? 'active' : ''} onClick={() => changeLanguage('en')}>English</button>
+            </div>
+          </div>
+        </>
+      )}
     </header>
   );
 }
