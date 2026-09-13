@@ -92,8 +92,9 @@ export default function MenuManagement() {
 
   const toggleAvailable = async (p) => {
     try {
-      await api.patch(`/products/${p.id}/availability`, null, { available: !p.available });
-      load();
+      const updated = await api.patch(`/products/${p.id}/availability`, null, { available: !p.available });
+      setProducts((items) => (items || []).map((item) => item.id === p.id ? updated : item));
+      push(p.available ? `${p.name} đã được đánh dấu hết hàng.` : `${p.name} đã được mở bán lại.`, 'success');
     } catch (err) {
       push(err.message || 'Không thể cập nhật', 'error');
     }
