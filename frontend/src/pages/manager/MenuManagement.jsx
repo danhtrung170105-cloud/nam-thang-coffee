@@ -8,14 +8,14 @@ import { useToast } from '../../context/ToastContext';
 import { formatVnd } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
-const emptyForm = { name: '', description: '', imageUrl: '', categoryId: '', basePrice: 0, available: true, sizes: [] };
+const emptyForm = { name: '', description: '', imageUrl: '', categoryId: '', basePrice: '', available: true, sizes: [] };
 
 export default function MenuManagement() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState(null);
   const [toppings, setToppings] = useState([]);
   const [newCategory, setNewCategory] = useState('');
-  const [newTopping, setNewTopping] = useState({ name: '', price: 0 });
+  const [newTopping, setNewTopping] = useState({ name: '', price: '' });
   const [editing, setEditing] = useState(null);
   const [editingCategory, setEditingCategory] = useState(null);
   const [editingTopping, setEditingTopping] = useState(null);
@@ -52,6 +52,10 @@ export default function MenuManagement() {
   };
 
   const saveProduct = async () => {
+    if (!form.name.trim() || form.basePrice === '') {
+      push('Nhập tên món và giá bán trước khi lưu.', 'error');
+      return;
+    }
     const payload = {
       name: form.name,
       description: form.description,
@@ -126,9 +130,12 @@ export default function MenuManagement() {
   };
 
   const addTopping = async () => {
-    if (!newTopping.name.trim()) return;
+    if (!newTopping.name.trim() || newTopping.price === '') {
+      push('Nhập tên và giá topping trước khi thêm.', 'error');
+      return;
+    }
     await api.post('/toppings', { name: newTopping.name.trim(), price: Number(newTopping.price), available: true });
-    setNewTopping({ name: '', price: 0 });
+    setNewTopping({ name: '', price: '' });
     load();
   };
 
@@ -280,7 +287,7 @@ export default function MenuManagement() {
             ))}
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
               <input placeholder="Tên topping" value={newTopping.name} onChange={(e) => setNewTopping((f) => ({ ...f, name: e.target.value }))} />
-              <input type="number" placeholder="Giá" style={{ width: 90 }} value={newTopping.price} onChange={(e) => setNewTopping((f) => ({ ...f, price: e.target.value }))} />
+              <input type="number" min="0" placeholder="Giá (đ)" style={{ width: 105 }} value={newTopping.price} onChange={(e) => setNewTopping((f) => ({ ...f, price: e.target.value }))} />
               <button className="btn dark" onClick={addTopping}>
                 Thêm
               </button>
@@ -314,7 +321,7 @@ export default function MenuManagement() {
             </div>
             <div className="field">
               <label>Giá cơ bản (đ)</label>
-              <input type="number" value={form.basePrice} onChange={(e) => setForm((f) => ({ ...f, basePrice: e.target.value }))} />
+              <input type="number" min="0" value={form.basePrice} placeholder="Ví dụ: 29000" onChange={(e) => setForm((f) => ({ ...f, basePrice: e.target.value }))} />
             </div>
             <div className="field">
               <label>Mô tả</label>

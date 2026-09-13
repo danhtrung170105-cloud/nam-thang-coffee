@@ -11,7 +11,7 @@ import { MANAGER_NAV } from './nav';
 
 export default function TableManagement() {
   const [tables, setTables] = useState(null);
-  const [form, setForm] = useState({ code: '', name: '', capacity: 4 });
+  const [form, setForm] = useState({ code: '', name: '', capacity: '' });
   const [qrByCode, setQrByCode] = useState({});
   const { push } = useToast();
 
@@ -41,7 +41,7 @@ export default function TableManagement() {
     if (!form.code.trim()) return;
     try {
       await api.post('/tables', { code: form.code.trim().toUpperCase(), name: form.name || `Bàn ${form.code}`, capacity: Number(form.capacity) || 4 });
-      setForm({ code: '', name: '', capacity: 4 });
+      setForm({ code: '', name: '', capacity: '' });
       load();
     } catch (err) {
       push(err.message || 'Không thể thêm bàn', 'error');
@@ -73,7 +73,7 @@ export default function TableManagement() {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input placeholder="Mã bàn (VD: T09)" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} style={{ width: 140 }} />
           <input placeholder="Tên hiển thị" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} style={{ width: 180 }} />
-          <input type="number" placeholder="Sức chứa" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} style={{ width: 100 }} />
+          <input type="number" min="1" placeholder="Sức chứa (VD: 4)" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} style={{ width: 145 }} />
           <button className="btn dark" onClick={addTable}>
             Thêm bàn
           </button>

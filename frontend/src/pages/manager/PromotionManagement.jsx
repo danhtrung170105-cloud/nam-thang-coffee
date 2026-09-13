@@ -8,7 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import { formatVnd } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
-const emptyForm = { code: '', description: '', type: 'PERCENT', value: 10, minOrderTotal: 0, active: true };
+const emptyForm = { code: '', description: '', type: 'PERCENT', value: '', minOrderTotal: '', active: true };
 
 export default function PromotionManagement() {
   const [promotions, setPromotions] = useState(null);
@@ -24,7 +24,10 @@ export default function PromotionManagement() {
   useRealtime('/topic/catalog', load);
 
   const create = async () => {
-    if (!form.code.trim()) return;
+    if (!form.code.trim() || form.value === '') {
+      push('Nhập mã khuyến mãi và giá trị giảm trước khi tạo.', 'error');
+      return;
+    }
     try {
       await api.post('/promotions', {
         code: form.code.trim().toUpperCase(),
@@ -73,8 +76,8 @@ export default function PromotionManagement() {
             <option value="PERCENT">Giảm theo %</option>
             <option value="AMOUNT">Giảm số tiền cố định</option>
           </select>
-          <input type="number" placeholder="Giá trị" value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))} />
-          <input type="number" placeholder="Đơn tối thiểu" value={form.minOrderTotal} onChange={(e) => setForm((f) => ({ ...f, minOrderTotal: e.target.value }))} />
+          <input type="number" min="0" placeholder={form.type === 'PERCENT' ? 'Ví dụ: 10 (%)' : 'Ví dụ: 20000 (đ)'} value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))} />
+          <input type="number" min="0" placeholder="Đơn tối thiểu (đ, để trống = không yêu cầu)" value={form.minOrderTotal} onChange={(e) => setForm((f) => ({ ...f, minOrderTotal: e.target.value }))} />
         </div>
         <input
           placeholder="Mô tả hiển thị cho khách"

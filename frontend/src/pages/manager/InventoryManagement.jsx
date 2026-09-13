@@ -16,7 +16,7 @@ export default function InventoryManagement() {
   const [loadError, setLoadError] = useState('');
   const [formError, setFormError] = useState('');
   const [query, setQuery] = useState('');
-  const [form, setForm] = useState({ name: '', unit: '', stock: 0, reorderLevel: 0 });
+  const [form, setForm] = useState({ name: '', unit: '', stock: '', reorderLevel: '' });
   const [recipeForm, setRecipeForm] = useState({ productId: '', ingredientId: '', qtyPerUnit: '' });
   const { push } = useToast();
 
@@ -56,7 +56,7 @@ export default function InventoryManagement() {
     try {
       setFormError('');
       await api.post('/inventory/ingredients', { name: form.name.trim(), unit: form.unit.trim() || 'đơn vị', stock: Number(form.stock), reorderLevel: Number(form.reorderLevel) });
-      setForm({ name: '', unit: '', stock: 0, reorderLevel: 0 });
+      setForm({ name: '', unit: '', stock: '', reorderLevel: '' });
       push('Đã thêm nguyên liệu vào kho.', 'success');
       load();
     } catch (error) {
@@ -152,8 +152,8 @@ export default function InventoryManagement() {
           <div className="inventory-entry-form">
             <label>Tên nguyên liệu<input placeholder="Ví dụ: Cà phê hạt" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
             <label>Đơn vị<input placeholder="kg, L, g..." value={form.unit} onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))} /></label>
-            <label>Tồn đầu<input type="number" min="0" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))} /></label>
-            <label>Ngưỡng cảnh báo<input type="number" min="0" value={form.reorderLevel} onChange={(e) => setForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label>
+            <label>Tồn đầu<input type="number" min="0" placeholder="Ví dụ: 5" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))} /></label>
+            <label>Ngưỡng cảnh báo<input type="number" min="0" placeholder="Ví dụ: 1" value={form.reorderLevel} onChange={(e) => setForm((f) => ({ ...f, reorderLevel: e.target.value }))} /></label>
             <button className="btn dark" onClick={addIngredient}>
               <Plus size={13} /> Thêm
             </button>
