@@ -3,7 +3,10 @@ package vn.namthang.payment.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import javax.crypto.Mac;
@@ -13,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** ZaloPay create + callback verification; payment state remains owned by order-service. */
@@ -28,7 +30,7 @@ public class ZaloPayService {
   private final ObjectMapper json;
 
   public ZaloPayService(
-      @Value("${zalopay.endpoint:https://sb-openapi.zalopay.vn/api}") String endpoint,
+      @Value("${zalopay.endpoint:https://sb-openapi.zalopay.vn}") String endpoint,
       @Value("${zalopay.app-id:}") String appId,
       @Value("${zalopay.key1:}") String key1,
       @Value("${zalopay.key2:}") String key2,
@@ -64,23 +66,29 @@ public class ZaloPayService {
     String amountText = String.valueOf(amount.longValueExact());
     String signingData = appId + "|" + appTransId + "|" + appUser + "|" + amountText + "|" + appTime + "|" + embedData + "|" + item;
 
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("app_id", Integer.parseInt(appId));
-    body.put("app_user", appUser);
-    body.put("app_trans_id", appTransId);
-    body.put("app_time", appTime);
-    body.put("amount", amount.longValueExact());
-    body.put("description", "Nam Thang Coffee - don " + orderCode);
-    body.put("callback_url", callbackUrl);
-    body.put("item", item);
-    body.put("embed_data", embedData);
-    body.put("bank_code", "");
-    body.put("mac", hmacSha256(signingData, key1));
+    // ZaloPay's create API accepts form data. Sending JSON to the old `/api/v2/create`
+    // address returns a body without return_code, which used to surface as "null".
+    MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+    body.add("app_id", appId);
+    body.add("app_user", appUser);
+    body.add("app_trans_id", appTransId);
+    body.add("app_time", String.valueOf(appTime));
+    body.add("amount", amountText);
+    body.add("description", "Nam Thang Coffee - don " + orderCode);
+    body.add("callback_url", callbackUrl);
+    body.add("item", item);
+    body.add("embed_data", embedData);
+    body.add("bank_code", "");
+    body.add("mac", hmacSha256(signingData, key1));
 
     @SuppressWarnings("unchecked")
-    Map<String, Object> response = RestClient.create(endpoint).post().uri("/v2/create")
+    Map<String, Object> response = RestClient.create().post().uri(createUrl())
+        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
         .body(body).retrieve().body(Map.class);
-    if (response == null || code(response.get("return_code")) != 1) {
+    if (response == null || response.get("return_code") == null) {
+      throw new IllegalArgumentException(text(response, "return_message", text(response, "message", "ZaloPay phản hồi không hợp lệ")));
+    }
+    if (code(response.get("return_code")) != 1) {
       throw new IllegalArgumentException(text(response, "return_message", "ZaloPay không tạo được giao dịch"));
     }
     return new CreatedPayment(orderCode, appTransId, text(response, "order_url", ""), text(response, "qr_code", ""),
@@ -106,6 +114,14 @@ public class ZaloPayService {
   }
 
   public record Callback(String orderCode, BigDecimal amount) {}
+
+  private String createUrl() {
+    String normalized = endpoint == null ? "" : endpoint.trim().replaceAll("/+$", "");
+    // Keep existing Render configuration compatible: an older guide used the `/api`
+    // base URL, while the create route itself is `/v2/create` at the host root.
+    if (normalized.endsWith("/api")) normalized = normalized.substring(0, normalized.length() - 4);
+    return normalized.endsWith("/v2/create") ? normalized : normalized + "/v2/create";
+  }
 
   private static String orderCodeFrom(String appTransId) {
     int first = appTransId.indexOf('_');

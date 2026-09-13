@@ -46,7 +46,7 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [pendingVnPayOrder, setPendingVnPayOrder] = useState(null);
+  const [pendingGatewayPayment, setPendingGatewayPayment] = useState(null);
   const [orderServiceStatus, setOrderServiceStatus] = useState('warming');
   const [qrPayment, setQrPayment] = useState(null);
 
@@ -124,22 +124,37 @@ export default function Checkout() {
   const openVnPay = async (order) => {
     const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
     if (!paymentUrl) throw new Error('VNPay chưa trả về đường dẫn thanh toán');
-    setPendingVnPayOrder(null);
+    setPendingGatewayPayment(null);
     clear();
     window.location.assign(paymentUrl);
+  };
+
+  const openZaloPay = async (order) => {
+    const payment = await api.post(`/payments/zalopay/create/${order.id}`);
+    if (!payment.qrCodeData && !payment.payUrl) {
+      throw new Error('ZaloPay chưa trả về mã QR cho giao dịch này');
+    }
+    setPendingGatewayPayment(null);
+    clear();
+    setQrPayment({ ...payment, provider: 'ZaloPay' });
   };
 
   const submit = async () => {
     setError('');
 
-    // Sau khi order-service đã tạo đơn nhưng payment-service vừa cold start/lỗi tạm thời,
-    // không tạo thêm đơn thứ hai. Nút xác nhận lúc này chỉ thử tạo lại link VNPay cho đơn cũ.
-    if (pendingVnPayOrder) {
+    // Do not create duplicate orders after a payment gateway fails to initialize.
+    // The confirmation button retries exactly the existing unpaid order instead.
+    if (pendingGatewayPayment) {
       setSubmitting(true);
       try {
-        await openVnPay(pendingVnPayOrder);
+        if (pendingGatewayPayment.provider === 'ZALOPAY') {
+          await openZaloPay(pendingGatewayPayment.order);
+        } else {
+          await openVnPay(pendingGatewayPayment.order);
+        }
       } catch (payErr) {
-        setError(`Chưa kết nối được VNPay cho đơn #${pendingVnPayOrder.code}: ${payErr.message || 'vui lòng thử lại sau ít phút.'}`);
+        const label = pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay';
+        setError(`Chưa kết nối được ${label} cho đơn #${pendingGatewayPayment.order.code}: ${payErr.message || 'vui lòng thử lại sau ít phút.'}`);
       } finally {
         setSubmitting(false);
       }
@@ -184,7 +199,7 @@ export default function Checkout() {
         } catch (payErr) {
           // Đơn đã tạo nhưng CHƯA thanh toán. Giữ giỏ hàng và cho phép thử lại đúng đơn đó;
           // tuyệt đối không đổi sang tiền mặt khi khách đã chọn VNPay.
-          setPendingVnPayOrder(order);
+          setPendingGatewayPayment({ order, provider: 'VNPAY' });
           setError(`Đơn #${order.code} đang chờ thanh toán VNPay. ${payErr.message || 'Chưa khởi tạo được cổng thanh toán.'} Bạn có thể bấm nút bên dưới để thử lại.`);
           return;
         }
@@ -211,17 +226,13 @@ export default function Checkout() {
 
       if (paymentMethod === 'ZALOPAY') {
         try {
-          const payment = await api.post(`/payments/zalopay/create/${order.id}`);
-          if (!payment.qrCodeData && !payment.payUrl) {
-            throw new Error('ZaloPay chưa trả về mã QR cho giao dịch này');
-          }
-          clear();
-          setQrPayment({ ...payment, provider: 'ZaloPay' });
+          await openZaloPay(order);
           return;
         } catch (payErr) {
-          clear();
-          push(`Đơn đã được tạo nhưng chưa khởi tạo được ZaloPay: ${payErr.message || 'vui lòng thanh toán tại quầy'}`, 'error');
-          navigate(`/don-hang/${order.code}`);
+          // Keep the cart and the chosen payment method. It is misleading to redirect
+          // to a cash-style receipt when the customer selected ZaloPay.
+          setPendingGatewayPayment({ order, provider: 'ZALOPAY' });
+          setError(`Đơn #${order.code} đang chờ thanh toán ZaloPay. ${payErr.message || 'Chưa khởi tạo được mã QR.'} Bạn có thể bấm nút bên dưới để thử lại.`);
           return;
         }
       }
@@ -390,7 +401,7 @@ export default function Checkout() {
           {orderServiceStatus === 'warming' && <p className="muted" style={{ margin: '10px 0 0' }}>Đang chuẩn bị hệ thống đặt món…</p>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
           <button className="primary" disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
-            {submitting ? 'Đang gửi đơn...' : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingVnPayOrder ? 'Thử lại thanh toán VNPay' : 'Xác nhận đặt món'}
+            {submitting ? 'Đang gửi đơn...' : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
           </button>
         </div>
       </aside>

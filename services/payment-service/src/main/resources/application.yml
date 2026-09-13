@@ -16,7 +16,7 @@ momo:
   redirect-url: ${MOMO_REDIRECT_URL:}
 
 zalopay:
-  endpoint: ${ZALOPAY_ENDPOINT:https://sb-openapi.zalopay.vn/api}
+  endpoint: ${ZALOPAY_ENDPOINT:https://sb-openapi.zalopay.vn}
   app-id: ${ZALOPAY_APP_ID:}
   key1: ${ZALOPAY_KEY1:}
   key2: ${ZALOPAY_KEY2:}
