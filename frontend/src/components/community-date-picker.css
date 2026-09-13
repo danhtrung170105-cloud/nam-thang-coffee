@@ -2,10 +2,30 @@
   position: relative;
 }
 
+.memory-date-hint {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  right: 34px;
+  overflow: hidden;
+  color: #9a8173;
+  font-size: 12px;
+  line-height: 1;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .memory-tools .memory-date > input {
   flex: 1 1 auto;
   width: auto;
 }
+
+.memory-date-hint + input {
+  color: transparent;
+  caret-color: #5b4032;
+}
+.memory-date:focus-within .memory-date-hint { color: #765545; }
 
 .memory-tools .memory-date-picker {
   display: grid;

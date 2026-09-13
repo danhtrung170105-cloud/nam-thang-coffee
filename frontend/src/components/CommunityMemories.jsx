@@ -349,6 +349,7 @@ export default function CommunityMemories() {
           )}
         </label>
         <label className="memory-date">
+          {!date && <span className="memory-date-hint">{language === "en" ? "Choose a date to filter" : "Chọn ngày để lọc"}</span>}
           <input
             type={language === "en" ? "text" : "date"}
             value={language === "en" ? date : typedDate(date)}
