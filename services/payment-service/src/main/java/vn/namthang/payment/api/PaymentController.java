@@ -149,9 +149,28 @@ public class PaymentController {
   public Map<String, Object> verifyReturn(@RequestParam Map<String, String> allParams) {
     Map<String, Object> result = new LinkedHashMap<>();
     boolean valid = vnPay.verifySignature(allParams);
+    String orderCode = allParams.get("vnp_TxnRef");
+    boolean success = valid && "00".equals(allParams.get("vnp_ResponseCode"));
+    boolean paid = false;
+    // Sandbox accounts do not always have an IPN URL registered in the merchant portal.
+    // A signed browser return is a safe recovery path for testing: re-check the total
+    // with order-service before marking it paid. Production IPN remains idempotent and
+    // will simply find an already-paid order if it arrives afterwards.
+    if (success && orderCode != null && allParams.get("vnp_Amount") != null) {
+      try {
+        BigDecimal amount = new BigDecimal(allParams.get("vnp_Amount")).divide(BigDecimal.valueOf(100));
+        OrderInfo order = orders.getOrderByCode(orderCode);
+        if (order.total().compareTo(amount) == 0) {
+          orders.markPaidGateway(order.code(), "VNPAY", amount);
+          paid = true;
+        }
+      } catch (RuntimeException ignored) {
+        // Do not claim payment if order lookup, amount validation, or gateway update failed.
+      }
+    }
     result.put("valid", valid);
-    result.put("success", valid && "00".equals(allParams.get("vnp_ResponseCode")));
-    result.put("orderCode", allParams.get("vnp_TxnRef"));
+    result.put("success", success && paid);
+    result.put("orderCode", orderCode);
     return result;
   }
 }
