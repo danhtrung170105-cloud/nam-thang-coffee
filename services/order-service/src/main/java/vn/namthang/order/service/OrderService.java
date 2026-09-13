@@ -134,6 +134,13 @@ public class OrderService {
     order.orderType = orderType;
     order.note = req.note();
     order.status = OrderStatus.CONFIRMED;
+    try {
+      order.paymentMethod = req.paymentMethod() == null || req.paymentMethod().isBlank()
+          ? PaymentMethod.CASH
+          : PaymentMethod.valueOf(req.paymentMethod().trim().toUpperCase());
+    } catch (IllegalArgumentException ex) {
+      throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ");
+    }
 
     DiningTable table = null;
     if (orderType == OrderType.DINE_IN) {

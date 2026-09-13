@@ -46,6 +46,7 @@ export default function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
+  const [pendingVnPayOrder, setPendingVnPayOrder] = useState(null);
   const [orderServiceStatus, setOrderServiceStatus] = useState('warming');
   const [qrPayment, setQrPayment] = useState(null);
 
@@ -120,8 +121,30 @@ export default function Checkout() {
     setPromoPreview({ ...promotion, discount });
   };
 
+  const openVnPay = async (order) => {
+    const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
+    if (!paymentUrl) throw new Error('VNPay chưa trả về đường dẫn thanh toán');
+    setPendingVnPayOrder(null);
+    clear();
+    window.location.assign(paymentUrl);
+  };
+
   const submit = async () => {
     setError('');
+
+    // Sau khi order-service đã tạo đơn nhưng payment-service vừa cold start/lỗi tạm thời,
+    // không tạo thêm đơn thứ hai. Nút xác nhận lúc này chỉ thử tạo lại link VNPay cho đơn cũ.
+    if (pendingVnPayOrder) {
+      setSubmitting(true);
+      try {
+        await openVnPay(pendingVnPayOrder);
+      } catch (payErr) {
+        setError(`Chưa kết nối được VNPay cho đơn #${pendingVnPayOrder.code}: ${payErr.message || 'vui lòng thử lại sau ít phút.'}`);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (orderServiceStatus === 'warming') {
       setError('Đang kết nối máy chủ đặt món. Vui lòng chờ trong giây lát.');
@@ -156,18 +179,13 @@ export default function Checkout() {
 
       if (paymentMethod === 'VNPAY') {
         try {
-          const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
-          clear();
-          window.location.href = paymentUrl;
+          await openVnPay(order);
           return;
         } catch (payErr) {
-          // Đơn đã được tạo thành công ở order-service — chỉ riêng bước lấy link VNPay bị lỗi
-          // (thường do quán chưa cấu hình VNPAY_TMN_CODE/VNPAY_HASH_SECRET, xem .env.example).
-          // Không nên báo như thể việc đặt món thất bại: đơn vẫn tồn tại, chỉ là chưa thanh
-          // toán online được, nên báo rõ cho khách và để họ thanh toán tiền mặt tại quầy/khi nhận hàng.
-          clear();
-          push('Đặt món thành công! Cổng VNPay hiện chưa khả dụng, vui lòng thanh toán tiền mặt khi nhận món.', 'error');
-          navigate(`/don-hang/${order.code}`);
+          // Đơn đã tạo nhưng CHƯA thanh toán. Giữ giỏ hàng và cho phép thử lại đúng đơn đó;
+          // tuyệt đối không đổi sang tiền mặt khi khách đã chọn VNPay.
+          setPendingVnPayOrder(order);
+          setError(`Đơn #${order.code} đang chờ thanh toán VNPay. ${payErr.message || 'Chưa khởi tạo được cổng thanh toán.'} Bạn có thể bấm nút bên dưới để thử lại.`);
           return;
         }
       }
@@ -372,7 +390,7 @@ export default function Checkout() {
           {orderServiceStatus === 'warming' && <p className="muted" style={{ margin: '10px 0 0' }}>Đang chuẩn bị hệ thống đặt món…</p>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
           <button className="primary" disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
-            {submitting ? 'Đang gửi đơn...' : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : 'Xác nhận đặt món'}
+            {submitting ? 'Đang gửi đơn...' : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingVnPayOrder ? 'Thử lại thanh toán VNPay' : 'Xác nhận đặt món'}
           </button>
         </div>
       </aside>
