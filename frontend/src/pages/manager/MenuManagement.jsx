@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Coffee, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Coffee, Eye, EyeOff, Pencil, Plus, Trash2, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -17,6 +17,8 @@ export default function MenuManagement() {
   const [newCategory, setNewCategory] = useState('');
   const [newTopping, setNewTopping] = useState({ name: '', price: 0 });
   const [editing, setEditing] = useState(null);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [editingTopping, setEditingTopping] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const { push } = useToast();
 
@@ -108,6 +110,21 @@ export default function MenuManagement() {
     }
   };
 
+  const saveCategory = async () => {
+    if (!editingCategory?.name.trim()) return;
+    try {
+      await api.patch(`/categories/${editingCategory.id}`, {
+        name: editingCategory.name.trim(),
+        sortOrder: Number(editingCategory.sortOrder) || 0,
+      });
+      setEditingCategory(null);
+      push('Đã cập nhật danh mục', 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể cập nhật danh mục', 'error');
+    }
+  };
+
   const addTopping = async () => {
     if (!newTopping.name.trim()) return;
     await api.post('/toppings', { name: newTopping.name.trim(), price: Number(newTopping.price), available: true });
@@ -116,8 +133,38 @@ export default function MenuManagement() {
   };
 
   const deleteTopping = async (id) => {
-    await api.del(`/toppings/${id}`);
-    load();
+    try {
+      await api.del(`/toppings/${id}`);
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể xoá topping', 'error');
+    }
+  };
+
+  const saveTopping = async () => {
+    if (!editingTopping?.name.trim()) return;
+    try {
+      await api.patch(`/toppings/${editingTopping.id}`, {
+        name: editingTopping.name.trim(),
+        price: Number(editingTopping.price) || 0,
+        available: editingTopping.available,
+      });
+      setEditingTopping(null);
+      push('Đã cập nhật topping', 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể cập nhật topping', 'error');
+    }
+  };
+
+  const toggleTopping = async (topping) => {
+    try {
+      await api.patch(`/toppings/${topping.id}`, { ...topping, available: !topping.available });
+      push(topping.available ? `${topping.name} đã được đánh dấu hết hàng` : `${topping.name} đã bán lại`, 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể cập nhật tình trạng topping', 'error');
+    }
   };
 
   const updateSizeRow = (idx, key, value) => {
@@ -166,8 +213,8 @@ export default function MenuManagement() {
                       <td>{p.category?.name}</td>
                       <td>{formatVnd(p.basePrice)}</td>
                       <td>
-                        <button className={`btn ${p.available ? '' : 'danger'}`} onClick={() => toggleAvailable(p)}>
-                          {p.available ? 'Đang bán' : 'Hết hàng'}
+                        <button className={`btn ${p.available ? '' : 'danger'}`} onClick={() => toggleAvailable(p)} title={p.available ? 'Ẩn món này khỏi thực đơn khách' : 'Đưa món trở lại thực đơn khách'}>
+                          {p.available ? <><EyeOff size={13} /> Đánh dấu hết hàng</> : <><Eye size={13} /> Bán lại</>}
                         </button>
                       </td>
                       <td style={{ display: 'flex', gap: 6 }}>
@@ -191,8 +238,16 @@ export default function MenuManagement() {
             <h2>Danh mục</h2>
             {categories.map((c) => (
               <div className="row" key={c.id}>
-                <div className="grow">{c.name}</div>
-                <button className="round" onClick={() => deleteCategory(c.id)}>
+                <div className="grow">
+                  {editingCategory?.id === c.id ? (
+                    <div className="catalog-inline-edit">
+                      <input aria-label="Tên danh mục" value={editingCategory.name} onChange={(e) => setEditingCategory((item) => ({ ...item, name: e.target.value }))} />
+                      <input aria-label="Thứ tự danh mục" type="number" value={editingCategory.sortOrder} onChange={(e) => setEditingCategory((item) => ({ ...item, sortOrder: e.target.value }))} />
+                    </div>
+                  ) : c.name}
+                </div>
+                {editingCategory?.id === c.id ? <><button className="round" title="Lưu danh mục" onClick={saveCategory}><Check size={14} /></button><button className="round" title="Huỷ" onClick={() => setEditingCategory(null)}><X size={14} /></button></> : <button className="round" title="Sửa danh mục" onClick={() => setEditingCategory({ id: c.id, name: c.name, sortOrder: c.sortOrder })}><Pencil size={13} /></button>}
+                <button className="round" title="Xoá danh mục" onClick={() => deleteCategory(c.id)}>
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -210,8 +265,14 @@ export default function MenuManagement() {
             {toppings.map((t) => (
               <div className="row" key={t.id}>
                 <div className="grow">
-                  {t.name} <small>{formatVnd(t.price)}</small>
+                  {editingTopping?.id === t.id ? (
+                    <div className="catalog-inline-edit">
+                      <input aria-label="Tên topping" value={editingTopping.name} onChange={(e) => setEditingTopping((item) => ({ ...item, name: e.target.value }))} />
+                      <input aria-label="Giá topping" type="number" value={editingTopping.price} onChange={(e) => setEditingTopping((item) => ({ ...item, price: e.target.value }))} />
+                    </div>
+                  ) : <>{t.name} <small>{formatVnd(t.price)}</small></>}
                 </div>
+                {editingTopping?.id === t.id ? <><button className="round" title="Lưu topping" onClick={saveTopping}><Check size={14} /></button><button className="round" title="Huỷ" onClick={() => setEditingTopping(null)}><X size={14} /></button></> : <><button className={`catalog-availability ${t.available ? '' : 'sold-out'}`} onClick={() => toggleTopping(t)} title={t.available ? 'Đánh dấu topping hết hàng' : 'Bán lại topping'}>{t.available ? 'Đang bán' : 'Hết hàng'}</button><button className="round" title="Sửa topping" onClick={() => setEditingTopping({ id: t.id, name: t.name, price: t.price, available: t.available })}><Pencil size={13} /></button></>}
                 <button className="round" onClick={() => deleteTopping(t.id)}>
                   <Trash2 size={13} />
                 </button>
