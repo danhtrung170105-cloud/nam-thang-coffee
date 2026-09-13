@@ -1,7 +1,10 @@
 package vn.namthang.order.config;
 
 import vn.namthang.order.domain.DiningTable;
+import vn.namthang.order.domain.BookingStatus;
+import vn.namthang.order.domain.TableStatus;
 import vn.namthang.order.repo.DiningTableRepository;
+import vn.namthang.order.repo.TableReservationRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +20,7 @@ import java.util.UUID;
 public class SeedData {
 
   @Bean
-  CommandLineRunner seedTables(DiningTableRepository tables) {
+  CommandLineRunner seedTables(DiningTableRepository tables, TableReservationRepository reservations) {
     return args -> {
       if (tables.count() == 0) {
         int[] capacities = {2, 4, 4, 6, 4, 2};
@@ -31,6 +34,13 @@ public class SeedData {
           tables.save(table);
         }
       }
+      // Đồng bộ các lượt đặt có từ phiên bản cũ: bàn đã được đặt cũng phải hiển thị bị khoá.
+      reservations.findAll().stream()
+          .filter(r -> r.status == BookingStatus.CONFIRMED || r.status == BookingStatus.CHECKED_IN || r.status == BookingStatus.USING)
+          .forEach(r -> {
+            r.table.status = r.status == BookingStatus.CONFIRMED ? TableStatus.RESERVED : TableStatus.OCCUPIED;
+            tables.save(r.table);
+          });
     };
   }
 }

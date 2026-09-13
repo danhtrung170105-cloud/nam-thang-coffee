@@ -94,13 +94,15 @@ public class TableReservationController {
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
-    DiningTable table = validTableFor(body.tableId(), body.guests());
+    DiningTable table = validTableFor(body.tableId(), body.guests(), false);
     ensureNoConflict(table.id, start, end, null);
     TableReservation r = new TableReservation();
     r.code = newCode();
     r.table = table;
     apply(r, body, start, end, duration);
     r.status = BookingStatus.CONFIRMED;
+    table.status = TableStatus.RESERVED;
+    tables.save(table);
     reservations.save(r);
     events.tableChanged(table);
     return dto(r);
@@ -118,11 +120,19 @@ public class TableReservationController {
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
-    DiningTable table = validTableFor(body.tableId(), body.guests());
+    DiningTable previousTable = r.table;
+    DiningTable table = validTableFor(body.tableId(), body.guests(), previousTable.id.equals(body.tableId()));
     ensureNoConflict(table.id, start, end, r.id);
     r.table = table;
     apply(r, body, start, end, duration);
     r.updatedAt = Instant.now();
+    if (!previousTable.id.equals(table.id)) {
+      previousTable.status = TableStatus.AVAILABLE;
+      tables.save(previousTable);
+      events.tableChanged(previousTable);
+    }
+    table.status = TableStatus.RESERVED;
+    tables.save(table);
     reservations.save(r);
     events.tableChanged(table);
     return dto(r);
@@ -139,6 +149,8 @@ public class TableReservationController {
     r.cancelled = true;
     r.updatedAt = Instant.now();
     reservations.save(r);
+    r.table.status = TableStatus.AVAILABLE;
+    tables.save(r.table);
     events.tableChanged(r.table);
     return dto(r);
   }
@@ -185,6 +197,8 @@ public class TableReservationController {
     r.status = BookingStatus.NO_SHOW;
     r.updatedAt = Instant.now();
     reservations.save(r);
+    r.table.status = TableStatus.AVAILABLE;
+    tables.save(r.table);
     events.tableChanged(r.table);
     return dto(r);
   }
@@ -238,7 +252,7 @@ public class TableReservationController {
     if (r.status != BookingStatus.USING) {
       throw ApiException.conflict("Chỉ có thể chuyển bàn khi đang sử dụng bàn");
     }
-    DiningTable newTable = validTableFor(tableId, r.guests);
+    DiningTable newTable = validTableFor(tableId, r.guests, false);
     if (newTable.id.equals(r.table.id)) {
       throw ApiException.conflict("Bàn mới phải khác bàn đang sử dụng");
     }
@@ -274,10 +288,12 @@ public class TableReservationController {
     return r;
   }
 
-  private DiningTable validTableFor(Long tableId, int guests) {
+  private DiningTable validTableFor(Long tableId, int guests, boolean isCurrentReservationTable) {
     DiningTable table = tables.findById(tableId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy bàn"));
-    if (table.status == TableStatus.UNAVAILABLE) throw ApiException.conflict("Bàn này hiện không thể sử dụng");
+    if (table.status != TableStatus.AVAILABLE && !isCurrentReservationTable) {
+      throw ApiException.conflict("Bàn này đã được đặt hoặc đang có khách sử dụng");
+    }
     if (table.capacity < guests) throw ApiException.conflict("Bàn không đủ chỗ cho số khách này");
     return table;
   }
@@ -301,7 +317,7 @@ public class TableReservationController {
         .collect(Collectors.toSet());
     return tables.findAll().stream()
         .filter(t -> excludeTableId == null || !t.id.equals(excludeTableId))
-        .filter(t -> t.status != TableStatus.UNAVAILABLE)
+        .filter(t -> t.status == TableStatus.AVAILABLE)
         .filter(t -> t.capacity >= guests)
         .filter(t -> !busy.contains(t.id))
         .sorted(Comparator.comparingInt((DiningTable t) -> t.capacity).thenComparing(t -> t.code))
