@@ -216,6 +216,7 @@ export default function TableReservation() {
   };
 
   const cancel = async () => {
+    if (!window.confirm('Bạn có chắc muốn huỷ đặt bàn này không?')) return;
     try {
       const result = await api.del(`/reservations/${activeReservation.code}`);
       setReservation(result);

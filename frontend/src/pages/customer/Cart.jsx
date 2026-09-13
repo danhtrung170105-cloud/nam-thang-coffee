@@ -22,12 +22,19 @@ export default function Cart() {
   // đó tạo; chỉ khách vãng lai mới không có lịch sử theo tài khoản.
   useEffect(() => { if (user) api.get('/orders/mine').then(setOrders).catch(() => setOrders([])); else setOrders([]); }, [user]);
   const visibleOrders = useMemo(() => tab === 'ALL' ? orders : orders.filter((order) => order.status === tab), [orders, tab]);
+  const confirmRemoveItem = (key) => {
+    if (window.confirm('Bỏ món này khỏi giỏ hàng?')) removeItem(key);
+  };
+  const decreaseQuantity = (item) => {
+    if (item.quantity === 1) return confirmRemoveItem(item.key);
+    updateQuantity(item.key, item.quantity - 1);
+  };
 
   return <div className="cart-shop-page">
     <div className="menu-layout">
       <div>
         <div className="section-head"><h2>Giỏ hàng của bạn</h2></div>
-        {items.length ? <div className="panel">{items.map((i) => <div className="row" key={i.key}><div className="grow"><b>{i.name}</b><small>{i.size ? `Size ${i.size}` : ''} {i.toppings?.length ? `· ${i.toppings.join(', ')}` : ''}</small>{(i.sugar || i.ice || i.note) && <small>{[i.sugar, i.ice, i.note].filter(Boolean).join(' · ')}</small>}<small>{formatVnd(i.unitPrice)} / món</small></div><div className="counter"><button onClick={() => updateQuantity(i.key, i.quantity - 1)}><Minus size={13} /></button>{i.quantity}<button onClick={() => updateQuantity(i.key, i.quantity + 1)}><Plus size={13} /></button></div><b style={{ minWidth: 90, textAlign: 'right' }}>{formatVnd(i.unitPrice * i.quantity)}</b><button className="round" onClick={() => removeItem(i.key)}><Trash2 size={15} /></button></div>)}</div> : <div className="cart-empty"><h3>Giỏ hàng đang trống</h3><p>Ghé thực đơn để chọn vài món ngon nhé.</p><button onClick={() => navigate('/menu')}>Xem thực đơn</button></div>}
+        {items.length ? <div className="panel">{items.map((i) => <div className="row" key={i.key}><div className="grow"><b>{i.name}</b><small>{i.size ? `Size ${i.size}` : ''} {i.toppings?.length ? `· ${i.toppings.join(', ')}` : ''}</small>{(i.sugar || i.ice || i.note) && <small>{[i.sugar, i.ice, i.note].filter(Boolean).join(' · ')}</small>}<small>{formatVnd(i.unitPrice)} / món</small></div><div className="counter"><button onClick={() => decreaseQuantity(i)}><Minus size={13} /></button>{i.quantity}<button onClick={() => updateQuantity(i.key, i.quantity + 1)}><Plus size={13} /></button></div><b style={{ minWidth: 90, textAlign: 'right' }}>{formatVnd(i.unitPrice * i.quantity)}</b><button className="round" onClick={() => confirmRemoveItem(i.key)}><Trash2 size={15} /></button></div>)}</div> : <div className="cart-empty"><h3>Giỏ hàng đang trống</h3><p>Ghé thực đơn để chọn vài món ngon nhé.</p><button onClick={() => navigate('/menu')}>Xem thực đơn</button></div>}
       </div>
       <aside><div className="cart"><div className="cart-title"><h3>Tóm tắt đơn</h3></div><div className="total"><span>Tạm tính</span><b>{formatVnd(subtotal)}</b></div><button className="primary" disabled={!items.length} onClick={() => navigate('/thanh-toan')}>Tiến hành đặt món</button><button className="secondary" onClick={() => navigate('/menu')}>Chọn thêm món</button></div></aside>
     </div>

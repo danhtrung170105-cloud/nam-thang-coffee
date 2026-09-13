@@ -144,6 +144,7 @@ export default function InventoryManagement() {
   };
 
   const deleteRecipe = async (id) => {
+    if (!window.confirm('Xoá nguyên liệu này khỏi công thức của món?')) return;
     await api.del(`/inventory/recipes/${id}`);
     loadRecipe(recipeForm.productId);
   };

@@ -51,6 +51,7 @@ export default function PromotionManagement() {
   };
 
   const remove = async (id) => {
+    if (!window.confirm('Xoá mã khuyến mãi này? Thao tác này không thể hoàn tác.')) return;
     await api.del(`/promotions/${id}`);
     load();
   };

@@ -81,6 +81,7 @@ export default function MenuManagement() {
   };
 
   const deleteProduct = async (id) => {
+    if (!window.confirm('Xoá món này khỏi thực đơn? Thao tác này không thể hoàn tác.')) return;
     try {
       await api.del(`/products/${id}`);
       load();
@@ -106,6 +107,7 @@ export default function MenuManagement() {
   };
 
   const deleteCategory = async (id) => {
+    if (!window.confirm('Xoá danh mục này? Hãy chắc rằng danh mục không còn món nào.')) return;
     try {
       await api.del(`/categories/${id}`);
       load();
@@ -140,6 +142,7 @@ export default function MenuManagement() {
   };
 
   const deleteTopping = async (id) => {
+    if (!window.confirm('Xoá topping này? Thao tác này không thể hoàn tác.')) return;
     try {
       await api.del(`/toppings/${id}`);
       load();
@@ -178,7 +181,10 @@ export default function MenuManagement() {
     setForm((f) => ({ ...f, sizes: f.sizes.map((s, i) => (i === idx ? { ...s, [key]: value } : s)) }));
   };
   const addSizeRow = () => setForm((f) => ({ ...f, sizes: [...f.sizes, { label: '', priceDelta: 0, isDefault: f.sizes.length === 0 }] }));
-  const removeSizeRow = (idx) => setForm((f) => ({ ...f, sizes: f.sizes.filter((_, i) => i !== idx) }));
+  const removeSizeRow = (idx) => {
+    if (!window.confirm('Xoá size này khỏi món đang chỉnh sửa?')) return;
+    setForm((f) => ({ ...f, sizes: f.sizes.filter((_, i) => i !== idx) }));
+  };
 
   return (
     <StaffShell navItems={MANAGER_NAV}>

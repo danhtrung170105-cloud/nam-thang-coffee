@@ -49,6 +49,7 @@ export default function TableManagement() {
   };
 
   const deleteTable = async (id) => {
+    if (!window.confirm('Xoá bàn này? Mã QR của bàn cũng sẽ không còn sử dụng được.')) return;
     try {
       await api.del(`/tables/${id}`);
       load();
