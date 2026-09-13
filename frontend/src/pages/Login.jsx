@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +20,7 @@ export default function Login() {
   const location = useLocation();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const english = useLanguage() === 'en';
@@ -71,7 +72,13 @@ export default function Login() {
           </div>
           <div className="field">
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
-            <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={english ? 'Enter password' : 'Nhập mật khẩu'} required /></div>
+            <div className="auth-input">
+              <LockKeyhole size={18} />
+              <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={english ? 'Enter password' : 'Nhập mật khẩu'} required />
+              <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? (english ? 'Hide password' : 'Ẩn mật khẩu') : (english ? 'Show password' : 'Hiện mật khẩu')}>
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
           <button className="primary" disabled={loading}>
             {loading ? (english ? 'Signing in...' : 'Đang đăng nhập...') : <>{english ? 'Sign in' : 'Đăng nhập'} <ArrowRight size={17} /></>}

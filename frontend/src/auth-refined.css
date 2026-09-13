@@ -45,6 +45,9 @@
 .auth-input svg { flex: 0 0 auto; color: #9c7d6d; }
 .auth-form-wrap-refined .field input { min-width: 0; height: 53px; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; color: #39281f; }
 .auth-form-wrap-refined .field input::placeholder { color: #b2a298; }
+.auth-password-toggle { display: grid; width: 32px; height: 32px; place-items: center; flex: 0 0 auto; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #8c7568; box-shadow: none; }
+.auth-password-toggle:hover { background: #f4e7de; color: #563a2c; }
+.auth-password-toggle:focus-visible { outline: 2px solid #a55f43; outline-offset: 1px; }
 .auth-form-wrap-refined .primary { display: inline-flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: 9px; border-radius: 11px; background: #563c2e; box-shadow: 0 9px 18px rgba(75, 45, 29, .18); font-weight: 850; transition: transform .18s ease, background .18s ease; }
 .auth-form-wrap-refined .primary:hover:not(:disabled) { background: #6a4938; transform: translateY(-1px); }
 .auth-form-wrap-refined .form-hint { margin-top: 19px; color: #8a786c; font-size: 12px; }
