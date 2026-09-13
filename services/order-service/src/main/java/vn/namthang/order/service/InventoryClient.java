@@ -22,7 +22,18 @@ public class InventoryClient {
   public record LowStockCount(long count) {}
 
   public InventoryClient(RestClient.Builder builder, @Value("${services.inventory-base-url}") String baseUrl) {
-    this.client = builder.baseUrl(baseUrl).build();
+    this.client = builder.baseUrl(internalServiceBaseUrl(baseUrl)).build();
+  }
+
+  /**
+   * Public API của kho dùng tiền tố /api, nhưng endpoint service-to-service nằm ở
+   * /internal. Nếu vô tình dán URL public kèm /api vào Render, lời gọi nội bộ sẽ
+   * thành /api/internal và bị lớp bảo mật trả 401. Chấp nhận cả hai cách nhập URL
+   * để thao tác pha chế không bị phụ thuộc vào chi tiết đó của cấu hình.
+   */
+  private static String internalServiceBaseUrl(String baseUrl) {
+    String normalized = baseUrl == null ? "" : baseUrl.trim();
+    return normalized.replaceFirst("/api/?$", "");
   }
 
   public void ensureAndDeduct(List<OrderItem> items) {
