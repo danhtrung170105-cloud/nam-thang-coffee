@@ -320,7 +320,9 @@ public class OrderService {
       // publish sự kiện (events.orderChanged() bên dưới), loyalty-service tự lắng nghe và
       // tích điểm bất đồng bộ. Xem ARCHITECTURE.md mục 2 & 3.2.
       if (order.table != null) {
-        order.table.status = TableStatus.AVAILABLE;
+        // Thu tiền xong chưa có nghĩa bàn sẵn sàng cho khách mới. Giữ bàn ở trạng
+        // thái CLEANING để nhân viên chủ động xác nhận đã dọn/đặt lại bàn tại sơ đồ.
+        order.table.status = TableStatus.CLEANING;
         tables.save(order.table);
         events.tableChanged(order.table);
       }

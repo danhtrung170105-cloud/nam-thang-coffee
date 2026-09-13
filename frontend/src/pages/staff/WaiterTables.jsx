@@ -92,6 +92,7 @@ export default function WaiterTables() {
   const freeTable = async (table) => {
     try {
       await api.patch(`/tables/${table.id}/status`, null, { value: 'AVAILABLE' });
+      push(`${table.name} đã sẵn sàng nhận khách mới`, 'success');
       load();
     } catch (err) {
       push(err.message || 'Không thể cập nhật bàn', 'error');
@@ -210,7 +211,12 @@ export default function WaiterTables() {
                     )}
                     {order.status === 'SERVED' && (
                       <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-                        Đang chờ thu ngân thanh toán.
+                        Đang chờ thu ngân thanh toán. Sau khi hoàn tất, bàn sẽ chuyển sang “Đang dọn dẹp” để đặt lại.
+                      </p>
+                    )}
+                    {order.status !== 'SERVED' && (
+                      <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+                        Đơn đang được xử lý — chưa thể đặt lại bàn.
                       </p>
                     )}
                     <button className="link-btn" style={{ display: 'block', marginTop: 8, fontSize: 12 }} onClick={() => navigate(`/don-hang/${order.code}`)}>
@@ -223,7 +229,7 @@ export default function WaiterTables() {
                   </button>
                 ) : !reservation ? (
                   <button className="btn" style={{ width: '100%' }} onClick={() => freeTable(t)}>
-                    Đặt lại trạng thái trống
+                    {t.status === 'CLEANING' ? 'Đặt lại bàn — sẵn sàng đón khách' : 'Đặt lại trạng thái trống'}
                   </button>
                 ) : null}
               </div>
