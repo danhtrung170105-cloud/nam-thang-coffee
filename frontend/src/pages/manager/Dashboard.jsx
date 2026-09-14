@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, ArrowRight, Armchair, BarChart3, ClipboardList, Clock,
-  CreditCard, Package, Sparkles, TrendingDown, TrendingUp,
+  CreditCard, Sparkles, TrendingDown, TrendingUp,
 } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
@@ -109,12 +109,6 @@ export default function Dashboard() {
       tone: 'payment',
     },
   ].filter(Boolean);
-  const quickActions = [
-    { icon: Package, label: 'Kiểm tra kho', description: 'Tồn kho và cảnh báo', to: '/quan-ly/kho' },
-    { icon: ClipboardList, label: 'Theo dõi pha chế', description: 'Đơn đang chờ và đang làm', to: '/pha-che' },
-    { icon: CreditCard, label: 'Thanh toán', description: 'Thu tiền và đối soát đơn', to: '/thu-ngan' },
-    { icon: Armchair, label: 'Sơ đồ bàn', description: 'Phục vụ, đặt bàn và trạng thái bàn', to: '/thu-ngan/ban' },
-  ];
 
   return (
     <StaffShell navItems={MANAGER_NAV}>
@@ -193,17 +187,6 @@ export default function Dashboard() {
               <Icon size={18} /><span><b>{item.label}</b><small>{item.detail}</small></span><ArrowRight size={17} />
             </button>;
           }) : <p className="dashboard-all-clear">Mọi việc đang ổn định. Chưa có mục nào cần ưu tiên.</p>}
-        </section>
-        <section className="panel dashboard-action-panel">
-          <div className="dashboard-section-heading compact">
-            <div><span>THAO TÁC NHANH</span><h2>Đi đến đúng việc cần làm</h2></div>
-          </div>
-          <div className="dashboard-quick-actions">
-            {quickActions.map((action) => {
-              const Icon = action.icon;
-              return <button key={action.label} onClick={() => navigate(action.to)}><Icon size={18} /><span><b>{action.label}</b><small>{action.description}</small></span><ArrowRight size={15} /></button>;
-            })}
-          </div>
         </section>
       </div>
 
