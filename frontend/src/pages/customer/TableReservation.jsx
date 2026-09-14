@@ -172,7 +172,19 @@ export default function TableReservation() {
     setSelected(table);
   };
 
-  const change = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const change = (key) => (event) => {
+    const value = event.target.value;
+
+    // Không giữ một bàn đã chọn nhưng không còn đủ chỗ sau khi khách đổi số người.
+    // Nếu vẫn giữ trạng thái "Đã chọn" trong trường hợp này, khách rất dễ nghĩ
+    // rằng T02 vẫn đặt được dù nút bàn đã bị vô hiệu hoá ở sơ đồ.
+    if (key === 'guests' && selected && Number(selected.capacity) < Number(value)) {
+      setSelected(null);
+      push(`${selected.name} chỉ có ${selected.capacity} chỗ, không phù hợp với ${value} khách. Vui lòng chọn bàn khác.`, 'info');
+    }
+
+    setForm((current) => ({ ...current, [key]: value }));
+  };
 
   const submit = async (event) => {
     event.preventDefault();
