@@ -125,7 +125,7 @@ export default function StaffManagement() {
             <span className="staff-username">@{u.username || 'chưa-cập-nhật'}</span>
             <span className="staff-role">{ROLE_LABEL[u.role]}</span>
             {String(u.id) === String(user?.id)
-              ? <><span className="staff-status is-current">Tài khoản hiện tại</span><button className="staff-detail-button" onClick={() => setSelectedMember(u)}><Eye size={15} /> Chi tiết</button></>
+              ? <><span className="staff-status is-current">Tài khoản hiện tại</span><span aria-hidden="true" /></>
               : <><button className={`staff-status ${u.active ? 'is-active' : 'is-inactive'}`} onClick={() => toggleActive(u)}>{u.active ? 'Đang hoạt động' : 'Đã khoá'}</button><div className="staff-member-actions"><button className="staff-detail-button" onClick={() => setSelectedMember(u)}><Eye size={15} /> Chi tiết</button><button className="staff-delete-button" onClick={() => setMemberToDelete(u)} aria-label={`Xoá ${u.fullName}`} title="Xoá tài khoản"><Trash2 size={16} /></button></div></>}
           </div>
         ))}
