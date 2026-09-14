@@ -1,9 +1,12 @@
 package vn.namthang.order.repo;
 
 import vn.namthang.order.domain.CafeOrder;
+import vn.namthang.order.domain.OrderStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * LƯU Ý: file repo/OrderRepository.java gốc bị lỗi giới hạn độ sâu thư mục khi đồng bộ
@@ -17,4 +20,8 @@ import java.util.List;
  */
 public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
   List<CafeOrder> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
+
+  Optional<CafeOrder> findByCodeIgnoreCase(String code);
+
+  Optional<CafeOrder> findFirstByTable_IdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
 }
