@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BarChart3, Clock, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertTriangle, ArrowRight, Armchair, BarChart3, ClipboardList, Clock,
+  CreditCard, Package, Sparkles, TrendingDown, TrendingUp,
+} from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import RevenueChart from '../../components/RevenueChart';
@@ -13,11 +17,16 @@ const RANGES = [
   { days: 30, label: '30 ngày' },
 ];
 
+const ACTIVE_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
+const today = () => new Date().toISOString().slice(0, 10);
+
 export default function Dashboard() {
   const [days, setDays] = useState(7);
   const [data, setData] = useState(null);
   const [insight, setInsight] = useState('');
   const [dashboardError, setDashboardError] = useState(false);
+  const [live, setLive] = useState({ tables: [], orders: [], reservations: [] });
+  const navigate = useNavigate();
 
   useEffect(() => {
     setDashboardError(false);
@@ -31,6 +40,24 @@ export default function Dashboard() {
 
   useEffect(() => {
     api.get('/ai/insight').then((r) => setInsight(r.insight)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadLive = async () => {
+      const [tables, orders, reservations] = await Promise.all([
+        api.get('/tables').catch(() => []),
+        api.get('/orders').catch(() => []),
+        api.get('/reservations', { date: today() }).catch(() => []),
+      ]);
+      if (active) setLive({ tables, orders, reservations });
+    };
+    loadLive();
+    const interval = window.setInterval(loadLive, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
   }, []);
 
   if (!data && !dashboardError) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
@@ -52,6 +79,42 @@ export default function Dashboard() {
   const slowProducts = data.slowProducts || [];
   const peakHours = data.peakHours || [];
   const peakMax = Math.max(1, ...peakHours.map((p) => Number(p.count ?? p.orders ?? 0)));
+  const activeOrders = live.orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status));
+  const occupiedTables = live.tables.filter((table) => ['OCCUPIED', 'PAYMENT_PENDING', 'RESERVED'].includes(table.status));
+  const waitingPrep = activeOrders.filter((order) => ['CREATED', 'CONFIRMED'].includes(order.status)).length;
+  const preparing = activeOrders.filter((order) => order.status === 'PREPARING').length;
+  const readyToServe = activeOrders.filter((order) => order.status === 'READY').length;
+  const awaitingPayment = activeOrders.filter((order) => order.status === 'SERVED').length;
+  const upcomingReservations = live.reservations.filter((reservation) => reservation.status === 'CONFIRMED').length;
+  const urgentItems = [
+    data.summary.lowStockItems > 0 && {
+      icon: AlertTriangle,
+      label: 'Nguyên liệu sắp hết',
+      detail: `${data.summary.lowStockItems} mục cần kiểm tra`,
+      to: '/quan-ly/kho',
+      tone: 'warning',
+    },
+    readyToServe > 0 && {
+      icon: ClipboardList,
+      label: 'Đơn chờ phục vụ',
+      detail: `${readyToServe} đơn đã pha xong`,
+      to: '/thu-ngan/ban',
+      tone: 'ready',
+    },
+    awaitingPayment > 0 && {
+      icon: CreditCard,
+      label: 'Đơn chờ thanh toán',
+      detail: `${awaitingPayment} đơn cần thu ngân xử lý`,
+      to: '/thu-ngan',
+      tone: 'payment',
+    },
+  ].filter(Boolean);
+  const quickActions = [
+    { icon: Package, label: 'Kiểm tra kho', description: 'Tồn kho và cảnh báo', to: '/quan-ly/kho' },
+    { icon: ClipboardList, label: 'Theo dõi pha chế', description: 'Đơn đang chờ và đang làm', to: '/pha-che' },
+    { icon: CreditCard, label: 'Thanh toán', description: 'Thu tiền và đối soát đơn', to: '/thu-ngan' },
+    { icon: Armchair, label: 'Sơ đồ bàn', description: 'Phục vụ, đặt bàn và trạng thái bàn', to: '/thu-ngan/ban' },
+  ];
 
   return (
     <StaffShell navItems={MANAGER_NAV}>
@@ -89,6 +152,59 @@ export default function Dashboard() {
           <span>NGUYÊN LIỆU SẮP HẾT</span>
           <h2 style={{ color: data.summary.lowStockItems > 0 ? 'var(--warn)' : undefined }}>{data.summary.lowStockItems}</h2>
         </div>
+      </div>
+
+      <section className="dashboard-operations" aria-label="Tình hình vận hành ca hiện tại">
+        <div className="dashboard-section-heading">
+          <div>
+            <span>VẬN HÀNH CA HIỆN TẠI</span>
+            <h2>Tình hình quán ngay lúc này</h2>
+          </div>
+          <small>Tự làm mới mỗi 30 giây</small>
+        </div>
+        <div className="dashboard-live-grid">
+          <div className="dashboard-live-card">
+            <Armchair size={20} />
+            <div><span>Bàn đang có khách / giữ chỗ</span><b>{occupiedTables.length}<small> / {live.tables.length || 0} bàn</small></b></div>
+          </div>
+          <div className="dashboard-live-card">
+            <ClipboardList size={20} />
+            <div><span>Đơn chờ pha chế</span><b>{waitingPrep}<small> đơn</small></b></div>
+          </div>
+          <div className="dashboard-live-card">
+            <Clock size={20} />
+            <div><span>Đang pha chế</span><b>{preparing}<small> đơn</small></b></div>
+          </div>
+          <div className="dashboard-live-card">
+            <Armchair size={20} />
+            <div><span>Lịch hẹn cần đón hôm nay</span><b>{upcomingReservations}<small> lượt</small></b></div>
+          </div>
+        </div>
+      </section>
+
+      <div className="dashboard-action-grid">
+        <section className="panel dashboard-action-panel">
+          <div className="dashboard-section-heading compact">
+            <div><span>ƯU TIÊN</span><h2>Việc cần xử lý</h2></div>
+          </div>
+          {urgentItems.length ? urgentItems.map((item) => {
+            const Icon = item.icon;
+            return <button className={`dashboard-urgent ${item.tone}`} key={item.label} onClick={() => navigate(item.to)}>
+              <Icon size={18} /><span><b>{item.label}</b><small>{item.detail}</small></span><ArrowRight size={17} />
+            </button>;
+          }) : <p className="dashboard-all-clear">Mọi việc đang ổn định. Chưa có mục nào cần ưu tiên.</p>}
+        </section>
+        <section className="panel dashboard-action-panel">
+          <div className="dashboard-section-heading compact">
+            <div><span>THAO TÁC NHANH</span><h2>Đi đến đúng việc cần làm</h2></div>
+          </div>
+          <div className="dashboard-quick-actions">
+            {quickActions.map((action) => {
+              const Icon = action.icon;
+              return <button key={action.label} onClick={() => navigate(action.to)}><Icon size={18} /><span><b>{action.label}</b><small>{action.description}</small></span><ArrowRight size={15} /></button>;
+            })}
+          </div>
+        </section>
       </div>
 
       {insight && (
