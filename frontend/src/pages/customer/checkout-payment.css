@@ -54,8 +54,13 @@
 .checkout-summary .payment-methods button.selected > svg:first-child { color:#f1c49d; }
 .checkout-summary .payment-note { min-height:39px; padding:9px 11px; border-radius:9px; background:#f6ede7; }
 .checkout-summary .payment-note small { display:block; color:#896d5c; font-size:10.5px; line-height:1.45; }
-.checkout-summary > .primary { min-height:51px; margin-top:15px; border-radius:12px; background:linear-gradient(135deg,#624535,#3f2b21); box-shadow:0 10px 20px rgba(58,35,25,.18); font-size:13px; letter-spacing:.1px; }
+.checkout-processing { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:14px; padding:10px 12px; border:1px solid #ead7c9; border-radius:10px; background:#fff8f1; color:#76533f; font-size:11px; font-weight:750; text-align:center; }
+.checkout-processing svg, .checkout-button-spinner { animation:checkout-spin .8s linear infinite; }
+.checkout-summary > .primary { display:flex; align-items:center; justify-content:center; gap:8px; min-height:51px; margin-top:15px; border-radius:12px; background:linear-gradient(135deg,#624535,#3f2b21); box-shadow:0 10px 20px rgba(58,35,25,.18); font-size:13px; letter-spacing:.1px; }
 .checkout-summary > .primary:hover:not(:disabled) { filter:brightness(1.08); transform:translateY(-1px); }
+.checkout-summary > .primary:disabled { cursor:wait; opacity:.78; }
+.checkout-summary .payment-methods button:disabled { cursor:wait; opacity:.58; transform:none; box-shadow:none; }
+@keyframes checkout-spin { to { transform:rotate(360deg); } }
 
 .momo-qr-backdrop { position:fixed; inset:0; z-index:80; display:grid; place-items:center; padding:18px; background:rgba(42,29,22,.52); backdrop-filter:blur(3px); }
 .momo-qr-dialog { width:min(100%,390px); display:grid; justify-items:center; gap:12px; padding:26px; border:1px solid #ead7c9; border-radius:20px; background:#fffdfa; box-shadow:0 24px 60px rgba(39,22,15,.32); text-align:center; }

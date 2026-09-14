@@ -1,4 +1,4 @@
-import { Banknote, Check, CreditCard, Tag, WalletCards } from 'lucide-react';
+import { Banknote, Check, CreditCard, LoaderCircle, Tag, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -140,6 +140,7 @@ export default function Checkout() {
   };
 
   const submit = async () => {
+    if (submitting) return;
     setError('');
 
     // Do not create duplicate orders after a payment gateway fails to initialize.
@@ -395,10 +396,10 @@ export default function Checkout() {
           <div className="payment-methods">
             <div className="payment-methods-heading"><span>Phương thức thanh toán</span><small>Chọn một hình thức</small></div>
             <div>
-              <button type="button" className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
-              <button type="button" className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
-              <button type="button" className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
-              <button type="button" className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
+              <button type="button" disabled={submitting} className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
+              <button type="button" disabled={submitting} className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
+              <button type="button" disabled={submitting} className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
+              <button type="button" disabled={submitting} className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
             </div>
             <div className="payment-note">
               {paymentMethod === 'CASH' && (
@@ -416,8 +417,10 @@ export default function Checkout() {
           {error && <div className="form-error">{error}</div>}
           {orderServiceStatus === 'warming' && <p className="muted" style={{ margin: '10px 0 0' }}>Đang chuẩn bị hệ thống đặt món…</p>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
-          <button className="primary" disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
-            {submitting ? 'Đang gửi đơn...' : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
+          {submitting && <div className="checkout-processing" role="status"><LoaderCircle size={16} /> {pendingGatewayPayment ? 'Đang kết nối lại cổng thanh toán…' : 'Đang gửi yêu cầu, vui lòng không tắt trang…'}</div>}
+          <button className="primary" aria-busy={submitting} disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
+            {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
+            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
           </button>
         </div>
       </aside>
