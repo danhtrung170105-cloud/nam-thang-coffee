@@ -6,13 +6,13 @@ const STORAGE_KEY = 'namthang.cart';
 const TABLE_KEY = 'namthang.table';
 const FULFILLMENT_KEY = 'namthang.fulfillment';
 const GUEST_CART_SCHEMA_KEY = 'namthang.guest-cart-schema';
-const GUEST_CART_SCHEMA = '2';
+const GUEST_CART_SCHEMA = '3';
 const LEGACY_DEMO_PRODUCT_IDS = new Set([1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009]);
 const LEGACY_SIZE_MIGRATIONS = { 1001: null, 1002: 'S', 1003: 'S', 1004: 'S', 1005: 'S', 1006: null, 1007: null, 1008: null, 1009: null };
 
-function loadInitial(key, fallback) {
+function loadInitial(key, fallback, storage = localStorage) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = storage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
@@ -47,6 +47,10 @@ export function CartProvider({ children }) {
   const cartKey = storageKey(STORAGE_KEY, userId);
   const tableKey = storageKey(TABLE_KEY, userId);
   const fulfillmentKey = storageKey(FULFILLMENT_KEY, userId);
+  // Giỏ của khách chưa đăng nhập chỉ có hiệu lực trong tab hiện tại. Không dùng
+  // localStorage cho khách ẩn danh vì người mở web sau trên cùng máy sẽ thấy món
+  // của người trước đó như một "giỏ hàng mặc định".
+  const checkoutStorage = userId ? localStorage : sessionStorage;
   const [items, setItems] = useState([]);
   const [tableCode, setTableCode] = useState(null);
   const [fulfillment, setFulfillmentState] = useState(() =>
@@ -61,54 +65,53 @@ export function CartProvider({ children }) {
     setHydratedKey(null);
     let savedCart;
     if (!userId) {
-      // Khóa `namthang.cart` là giỏ dùng chung của bản cũ. Không chuyển nó sang
-      // guest cart vì khách mở web sau sẽ thấy món của người dùng trước. Một lần
-      // nâng cấp này cũng dọn guest cart đã được tạo sai từ khóa cũ.
+      // Các bản cũ lưu giỏ khách ẩn danh trong localStorage. Dọn dữ liệu đó một
+      // lần khi nâng cấp; từ đây giỏ khách được lưu theo session của tab.
       if (localStorage.getItem(GUEST_CART_SCHEMA_KEY) !== GUEST_CART_SCHEMA) {
         localStorage.removeItem(cartKey);
         localStorage.removeItem(tableKey);
         localStorage.removeItem(fulfillmentKey);
         localStorage.setItem(GUEST_CART_SCHEMA_KEY, GUEST_CART_SCHEMA);
       }
-      savedCart = loadInitial(cartKey, []);
+      savedCart = loadInitial(cartKey, [], checkoutStorage);
     } else {
-      savedCart = loadInitial(cartKey, []);
+      savedCart = loadInitial(cartKey, [], checkoutStorage);
     }
     setItems(validCartItems(savedCart));
-    setTableCode(loadInitial(tableKey, null));
-    setFulfillmentState(loadInitial(fulfillmentKey, { orderType: 'DINE_IN', customerName: '', customerPhone: '', deliveryAddress: '' }));
+    setTableCode(loadInitial(tableKey, null, checkoutStorage));
+    setFulfillmentState(loadInitial(fulfillmentKey, { orderType: 'DINE_IN', customerName: '', customerPhone: '', deliveryAddress: '' }, checkoutStorage));
     setHydratedKey(cartKey);
-  }, [cartKey, fulfillmentKey, loading, tableKey, userId]);
+  }, [cartKey, checkoutStorage, fulfillmentKey, loading, tableKey, userId]);
 
   useEffect(() => {
     if (hydratedKey !== cartKey) return;
     try {
-      localStorage.setItem(cartKey, JSON.stringify(items));
+      checkoutStorage.setItem(cartKey, JSON.stringify(items));
       // Xóa khóa dùng chung của các bản cũ để nó không thể xuất hiện lại ở lần tải sau.
       localStorage.removeItem(STORAGE_KEY);
     } catch {
       /* ignore quota / private mode */
     }
-  }, [cartKey, hydratedKey, items]);
+  }, [cartKey, checkoutStorage, hydratedKey, items]);
 
   useEffect(() => {
     if (hydratedKey !== cartKey) return;
     try {
-      if (tableCode) localStorage.setItem(tableKey, JSON.stringify(tableCode));
-      else localStorage.removeItem(tableKey);
+      if (tableCode) checkoutStorage.setItem(tableKey, JSON.stringify(tableCode));
+      else checkoutStorage.removeItem(tableKey);
     } catch {
       /* ignore */
     }
-  }, [cartKey, hydratedKey, tableCode, tableKey]);
+  }, [cartKey, checkoutStorage, hydratedKey, tableCode, tableKey]);
 
   useEffect(() => {
     if (hydratedKey !== cartKey) return;
     try {
-      localStorage.setItem(fulfillmentKey, JSON.stringify(fulfillment));
+      checkoutStorage.setItem(fulfillmentKey, JSON.stringify(fulfillment));
     } catch {
       /* ignore */
     }
-  }, [cartKey, fulfillment, fulfillmentKey, hydratedKey]);
+  }, [cartKey, checkoutStorage, fulfillment, fulfillmentKey, hydratedKey]);
 
   const setFulfillment = (patch) => setFulfillmentState((prev) => ({ ...prev, ...patch }));
 
