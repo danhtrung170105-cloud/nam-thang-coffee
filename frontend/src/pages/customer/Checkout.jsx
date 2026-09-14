@@ -180,7 +180,7 @@ export default function Checkout() {
     }
     setSubmitting(true);
     try {
-      const order = await api.post('/orders', {
+      const orderPayload = {
         orderType,
         tableCode: orderType === 'DINE_IN' ? tableInfo.code : undefined,
         customerName: orderType !== 'DINE_IN' ? customerName || undefined : undefined,
@@ -190,7 +190,23 @@ export default function Checkout() {
         promotionCode: promoPreview ? promoCode.trim() : undefined,
         note: note || undefined,
         paymentMethod,
-      });
+      };
+      let order;
+      try {
+        order = await api.post('/orders', orderPayload);
+      } catch (createError) {
+        // Bàn đã có khách không được tạo một bill thứ hai. Món gọi thêm được tự
+        // gộp vào bill đang mở của đúng bàn, nên khách vẫn gọi thêm bình thường.
+        if (orderType !== 'DINE_IN' || createError.status !== 409) throw createError;
+        order = await api.post('/orders/add-items-to-table', {
+          tableCode: tableInfo.code,
+          items: orderPayload.items,
+        });
+        clear();
+        push(`Đã thêm ${items.reduce((sum, item) => sum + item.quantity, 0)} món vào đơn #${order.code} của ${tableInfo.name}.`, 'success');
+        navigate(`/don-hang/${order.code}`);
+        return;
+      }
 
       if (paymentMethod === 'VNPAY') {
         try {

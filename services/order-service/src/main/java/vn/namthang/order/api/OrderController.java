@@ -2,6 +2,7 @@ package vn.namthang.order.api;
 
 import jakarta.validation.Valid;
 import vn.namthang.order.api.dto.OrderDtos.AddItemsRequest;
+import vn.namthang.order.api.dto.OrderDtos.AddItemsToTableRequest;
 import vn.namthang.order.api.dto.OrderDtos.CreateOrderRequest;
 import vn.namthang.order.api.dto.OrderDtos.PayRequest;
 import vn.namthang.order.domain.CafeOrder;
@@ -62,6 +63,12 @@ public class OrderController {
   @PostMapping("/{id}/items")
   public CafeOrder addItems(@PathVariable Long id, @Valid @RequestBody AddItemsRequest body) {
     return orderService.addItems(id, body.items());
+  }
+
+  /** Công khai cho khách quét QR tại bàn: món gọi thêm được gộp vào đơn còn mở của bàn. */
+  @PostMapping("/add-items-to-table")
+  public CafeOrder addItemsToTable(@Valid @RequestBody AddItemsToTableRequest body) {
+    return orderService.addItemsToActiveTable(body.tableCode(), body.items());
   }
 
   @PatchMapping("/{id}/status")

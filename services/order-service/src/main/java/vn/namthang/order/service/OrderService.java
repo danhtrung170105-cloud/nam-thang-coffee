@@ -232,6 +232,29 @@ public class OrderService {
     return order;
   }
 
+  /**
+   * Dành cho khách quét QR tại bàn. Một bàn chỉ có một đơn đang mở nên không bắt khách
+   * phải biết mã hoặc id đơn: hệ thống tự tìm đúng đơn và gộp món gọi thêm vào đó.
+   */
+  @Transactional
+  public CafeOrder addItemsToActiveTable(String tableCode, List<ItemRequest> items) {
+    if (tableCode == null || tableCode.isBlank()) {
+      throw new IllegalArgumentException("Vui lòng nhập mã bàn để gọi thêm món");
+    }
+    DiningTable table = tables.findByCode(tableCode.trim())
+        .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + tableCode));
+    CafeOrder order = orders.findFirstByTable_IdAndStatusIn(table.id, ACTIVE_STATUSES)
+        .orElseThrow(() -> new IllegalStateException("Bàn " + table.code + " chưa có đơn đang phục vụ"));
+    if (order.status == OrderStatus.SERVED) {
+      throw new IllegalStateException("Đơn đã chuyển sang thanh toán, không thể gọi thêm món");
+    }
+    appendItems(order, items);
+    recompute(order);
+    orders.save(order);
+    events.orderChanged(order);
+    return order;
+  }
+
   private void appendItems(CafeOrder order, List<ItemRequest> items) {
     List<CatalogClient.ToppingInfo> allToppings = null;
     for (ItemRequest reqItem : items) {

@@ -23,5 +23,8 @@ public class OrderDtos {
 
   public record AddItemsRequest(@NotEmpty List<ItemRequest> items) {}
 
+  /** Khách tại bàn gọi thêm: tìm đơn đang mở của đúng bàn rồi gộp món vào đơn đó. */
+  public record AddItemsToTableRequest(@NotBlank String tableCode, @NotEmpty List<ItemRequest> items) {}
+
   public record PayRequest(@NotBlank String method) {}
 }
