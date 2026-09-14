@@ -168,11 +168,11 @@ export default function WaiterTables() {
                     <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
                       Đặt bàn {reservation.time} · {reservation.name} · {reservation.guests} khách
                     </p>
-                    <div className="row" style={{ gap: 8, padding: 0 }}>
-                      <button className="btn dark" style={{ flex: 1 }} onClick={() => checkInReservation(reservation)}>
+                    <div className="table-reservation-actions">
+                      <button className="btn dark" onClick={() => checkInReservation(reservation)}>
                         Khách đã đến
                       </button>
-                      <button className="btn" style={{ flex: 1 }} onClick={() => noShowReservation(reservation)}>
+                      <button className="btn" onClick={() => noShowReservation(reservation)}>
                         Không đến
                       </button>
                     </div>

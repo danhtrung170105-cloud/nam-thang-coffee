@@ -42,14 +42,21 @@ export default function StaffManagement() {
   };
 
   const toggleActive = async (u) => {
-    await api.patch(`/users/${u.id}/active`, null, { active: !u.active });
-    load();
+    try {
+      await api.patch(`/users/${u.id}/active`, null, { active: !u.active });
+      setSelectedMember((current) => current && String(current.id) === String(u.id) ? { ...current, active: !u.active } : current);
+      push(`${u.fullName} đã ${u.active ? 'được khóa' : 'được mở lại'} tài khoản.`, 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể thay đổi trạng thái tài khoản.', 'error');
+    }
   };
 
   const changeRole = async (u, role) => {
     if (role === u.role) return;
     try {
       await api.patch(`/users/${u.id}/role`, null, { role });
+      setSelectedMember((current) => current && String(current.id) === String(u.id) ? { ...current, role } : current);
       push(`Đã đổi vai trò của ${u.fullName}`, 'success');
       load();
     } catch (err) {
@@ -123,12 +130,12 @@ export default function StaffManagement() {
           </div>
         ))}
       </section>
-      {selectedMember && <section className="staff-detail-card">
-        <div className="staff-detail-heading"><div><span className="staff-create-icon"><ShieldCheck size={18} /></span><div><h2>Hồ sơ quản trị: {selectedMember.fullName}</h2><p>@{selectedMember.username || 'chưa-cập-nhật'} · tạo lúc {selectedMember.createdAt ? formatDateTime(selectedMember.createdAt) : 'chưa có dữ liệu cũ'}</p></div></div><button className="staff-detail-close" onClick={() => setSelectedMember(null)} aria-label="Đóng chi tiết"><X size={17} /></button></div>
-        <div className="staff-detail-controls"><label>Vai trò<select value={selectedMember.role} disabled={String(selectedMember.id) === String(user?.id)} onChange={(e) => changeRole(selectedMember, e.target.value)}>{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}</select></label><div><span>Trạng thái truy cập</span><b className={selectedMember.active ? 'status-copy active' : 'status-copy inactive'}>{selectedMember.active ? 'Đang hoạt động' : 'Đã khoá'}</b></div></div>
+      {selectedMember && <div className="staff-detail-overlay" role="presentation" onMouseDown={() => setSelectedMember(null)}><section className="staff-detail-card" role="dialog" aria-modal="true" aria-labelledby="staff-detail-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="staff-detail-heading"><div><span className="staff-create-icon"><ShieldCheck size={18} /></span><div><h2 id="staff-detail-title">Hồ sơ quản trị: {selectedMember.fullName}</h2><p>@{selectedMember.username || 'chưa-cập-nhật'} · tạo lúc {selectedMember.createdAt ? formatDateTime(selectedMember.createdAt) : 'chưa có dữ liệu cũ'}</p></div></div><button className="staff-detail-close" onClick={() => setSelectedMember(null)} aria-label="Đóng chi tiết"><X size={17} /></button></div>
+        <div className="staff-detail-controls"><label>Vai trò<select value={selectedMember.role} disabled={String(selectedMember.id) === String(user?.id)} onChange={(e) => changeRole(selectedMember, e.target.value)}>{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}</select></label><div><span>Trạng thái truy cập</span><b className={selectedMember.active ? 'status-copy active' : 'status-copy inactive'}>{selectedMember.active ? 'Đang hoạt động' : 'Đã khoá'}</b></div>{String(selectedMember.id) !== String(user?.id) && <button className="staff-detail-status-action" onClick={() => toggleActive(selectedMember)}>{selectedMember.active ? 'Khoá tài khoản' : 'Mở lại tài khoản'}</button>}</div>
         <div className="staff-audit-heading"><History size={17} /><div><h3>Lịch sử quản trị</h3><p>Nhật ký tạo mới, đổi quyền, khóa/mở và xoá tài khoản.</p></div></div>
         <div className="staff-audit-list">{audit.filter((log) => String(log.targetUserId) === String(selectedMember.id)).length === 0 ? <p className="empty">Chưa có thao tác nào được ghi nhận cho tài khoản này. Nhật ký bắt đầu ghi từ thời điểm hệ thống được cập nhật.</p> : audit.filter((log) => String(log.targetUserId) === String(selectedMember.id)).map((log) => <div className="staff-audit-row" key={log.id}><div><b>{log.detail}</b><small>Thực hiện bởi {log.actorName || 'Hệ thống'}</small></div><time>{formatDateTime(log.createdAt)}</time></div>)}</div>
-      </section>}
+      </section></div>}
       {memberToDelete && <div className="staff-delete-overlay" role="presentation" onMouseDown={() => !deleting && setMemberToDelete(null)}>
         <section className="staff-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-member-title" onMouseDown={(event) => event.stopPropagation()}>
           <button className="staff-delete-close" onClick={() => setMemberToDelete(null)} disabled={deleting} aria-label="Đóng"><X size={17} /></button>
