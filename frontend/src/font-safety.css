@@ -1,0 +1,39 @@
+/*
+ * Font an toàn cho tiếng Việt. Một số máy không có Playfair/Georgia bản đủ dấu
+ * tiếng Việt, khiến dấu bị rời hoặc đặt sai vị trí. Giữ lại màu sắc/kích thước
+ * thiết kế hiện có, chỉ thống nhất font glyph ổn định trên khách, nhân viên và
+ * quản trị. system-ui dùng San Francisco trên iPhone và Segoe UI trên Windows.
+ */
+:root {
+  --font-vietnamese-safe: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --sans: var(--font-vietnamese-safe);
+  --serif: var(--font-vietnamese-safe);
+}
+
+html,
+body,
+button,
+input,
+select,
+textarea,
+option,
+label,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+span,
+small,
+b,
+strong,
+a,
+li,
+td,
+th,
+svg text {
+  font-family: var(--font-vietnamese-safe) !important;
+  font-variant-ligatures: none;
+}
