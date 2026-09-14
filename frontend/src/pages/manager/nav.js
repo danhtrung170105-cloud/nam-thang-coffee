@@ -10,5 +10,4 @@ export const MANAGER_NAV = [
   { to: '/pha-che', label: 'Theo dõi pha chế', icon: ClipboardList, ownerOnly: true },
   { to: '/thu-ngan', label: 'Theo dõi thanh toán', icon: ReceiptText, ownerOnly: true, end: true },
   { to: '/thu-ngan/ban', label: 'Theo dõi phục vụ & bàn', icon: LayoutGrid, ownerOnly: true, end: true },
-  { to: '/kho', label: 'Nhập kho thực tế', icon: Package, ownerOnly: true, end: true },
 ];
