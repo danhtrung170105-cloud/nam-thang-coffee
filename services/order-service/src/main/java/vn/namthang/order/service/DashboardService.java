@@ -8,6 +8,7 @@ import vn.namthang.order.repo.OrderRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -24,7 +25,7 @@ import java.util.stream.Collectors;
 @Service
 public class DashboardService {
   private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-  private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("dd/MM");
+  private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   private final OrderRepository orders;
   private final InventoryClient inventoryClient;
@@ -37,6 +38,15 @@ public class DashboardService {
   }
 
   public DashboardResponse build(int days) {
+    return build(days, null);
+  }
+
+  /**
+   * Tạo báo cáo cho khoảng ngày kết thúc tại endDate. Khi không truyền endDate, dùng hôm nay
+   * để giữ nguyên hành vi cũ; khi truyền ngày lịch sử, biểu đồ có thể xem lại đúng cả năm.
+   */
+  public DashboardResponse build(int days, LocalDate endDate) {
+    days = Math.max(1, Math.min(days, 366));
     List<CafeOrder> all = orders.findAll();
     List<CafeOrder> completed = all.stream().filter(o -> o.status == OrderStatus.COMPLETED).toList();
 
@@ -53,7 +63,7 @@ public class DashboardService {
         revenueToday, revenueTotal, ordersToday, all.size(), activeOrders,
         (int) inventoryClient.lowStockCount(), (int) identityClient.countByRole("CUSTOMER"));
 
-    List<DayRevenue> revenueByDay = buildRevenueByDay(completed, days);
+    List<DayRevenue> revenueByDay = buildRevenueByDay(completed, days, endDate);
     List<ProductRank> ranked = rankProducts(completed);
     List<ProductRank> top = ranked.stream().sorted(Comparator.comparingLong(ProductRank::quantitySold).reversed()).limit(5).toList();
     List<ProductRank> slow = ranked.stream().sorted(Comparator.comparingLong(ProductRank::quantitySold)).limit(5).toList();
@@ -62,24 +72,24 @@ public class DashboardService {
     return new DashboardResponse(summary, revenueByDay, top, slow, peakHours);
   }
 
-  private List<DayRevenue> buildRevenueByDay(List<CafeOrder> completed, int days) {
-    Map<String, BigDecimal> revenueMap = new LinkedHashMap<>();
-    Map<String, Long> countMap = new LinkedHashMap<>();
-    ZonedDateTime cursor = ZonedDateTime.now(ZONE).toLocalDate().atStartOfDay(ZONE).minusDays(days - 1L);
+  private List<DayRevenue> buildRevenueByDay(List<CafeOrder> completed, int days, LocalDate endDate) {
+    Map<LocalDate, BigDecimal> revenueMap = new LinkedHashMap<>();
+    Map<LocalDate, Long> countMap = new LinkedHashMap<>();
+    LocalDate cursor = (endDate == null ? ZonedDateTime.now(ZONE).toLocalDate() : endDate).minusDays(days - 1L);
     for (int i = 0; i < days; i++) {
-      revenueMap.put(cursor.format(DAY_FMT), BigDecimal.ZERO);
-      countMap.put(cursor.format(DAY_FMT), 0L);
+      revenueMap.put(cursor, BigDecimal.ZERO);
+      countMap.put(cursor, 0L);
       cursor = cursor.plusDays(1);
     }
     for (CafeOrder order : completed) {
-      String key = order.createdAt.atZone(ZONE).format(DAY_FMT);
+      LocalDate key = order.createdAt.atZone(ZONE).toLocalDate();
       if (revenueMap.containsKey(key)) {
         revenueMap.merge(key, order.total, BigDecimal::add);
         countMap.merge(key, 1L, Long::sum);
       }
     }
     return revenueMap.entrySet().stream()
-        .map(e -> new DayRevenue(e.getKey(), e.getValue(), countMap.get(e.getKey())))
+        .map(e -> new DayRevenue(e.getKey().format(DAY_FMT), e.getValue(), countMap.get(e.getKey())))
         .toList();
   }
 

@@ -22,6 +22,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default function Dashboard() {
   const [days, setDays] = useState(7);
+  const [endDate, setEndDate] = useState(today());
   const [data, setData] = useState(null);
   const [insight, setInsight] = useState('');
   const [dashboardError, setDashboardError] = useState(false);
@@ -30,13 +31,13 @@ export default function Dashboard() {
 
   useEffect(() => {
     setDashboardError(false);
-    api.get('/dashboard', { days })
+    api.get('/dashboard', { days, endDate })
       .then(setData)
       .catch(() => {
         setData(null);
         setDashboardError(true);
       });
-  }, [days]);
+  }, [days, endDate]);
 
   useEffect(() => {
     api.get('/ai/insight').then((r) => setInsight(r.insight)).catch(() => {});
@@ -205,12 +206,18 @@ export default function Dashboard() {
           <h2>
             <BarChart3 size={18} /> Doanh thu theo ngày
           </h2>
-          <div className="range-picker">
-            {RANGES.map((r) => (
-              <button key={r.days} className={days === r.days ? 'selected' : ''} onClick={() => setDays(r.days)}>
-                {r.label}
-              </button>
-            ))}
+          <div className="dashboard-chart-controls">
+            <label className="dashboard-date-picker">
+              <span>Xem đến ngày</span>
+              <input type="date" value={endDate} max={today()} onChange={(event) => setEndDate(event.target.value || today())} />
+            </label>
+            <div className="range-picker">
+              {RANGES.map((r) => (
+                <button key={r.days} className={days === r.days ? 'selected' : ''} onClick={() => setDays(r.days)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <RevenueChart data={data.revenueByDay} />

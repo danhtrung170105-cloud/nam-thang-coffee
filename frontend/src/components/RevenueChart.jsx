@@ -29,7 +29,7 @@ export default function RevenueChart({ data }) {
         const x = padLeft + i * (barWidth + gap);
         const y = padTop + (plotHeight - barHeight);
         const orders = d.orders ?? d.orderCount ?? d.count ?? null;
-        return { ...d, revenue, orders, x, y, barHeight };
+        return { ...d, date: d.date ?? d.day, revenue, orders, x, y, barHeight };
       }),
     [points, max, plotHeight, barWidth, gap]
   );
