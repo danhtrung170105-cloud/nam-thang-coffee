@@ -17,6 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.NoSuchElementException;
+import java.util.Map;
 
 /**
  * Tương đương bản gốc (vn.namthang.api.AuthController) + 2 endpoint MỚI: /refresh và
@@ -42,6 +43,15 @@ public class AuthController {
     this.refreshTokens = refreshTokens;
     this.rateLimit = rateLimit;
     this.loyalty = loyalty;
+  }
+
+  /**
+   * Endpoint công khai, nhẹ để giao diện đánh thức identity-service khi khách vừa mở
+   * màn hình đăng nhập/đăng ký. Không đọc dữ liệu tài khoản và không tạo session.
+   */
+  @GetMapping("/warm")
+  public Map<String, String> warm() {
+    return Map.of("status", "ready");
   }
 
   @PostMapping("/login")

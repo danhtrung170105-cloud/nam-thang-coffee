@@ -1,9 +1,10 @@
 import { ArrowRight, ChevronLeft, LockKeyhole, Mail, Phone, ShieldCheck, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/BrandLogo';
 import { useLanguage } from '../lib/useLanguage';
+import { api } from '../lib/api';
 
 export default function Register() {
   const { register } = useAuth();
@@ -11,7 +12,12 @@ export default function Register() {
   const [form, setForm] = useState({ fullName: '', username: '', email: '', phone: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [warming, setWarming] = useState(true);
   const english = useLanguage() === 'en';
+
+  useEffect(() => {
+    api.warmIdentityService().catch(() => {}).finally(() => setWarming(false));
+  }, []);
 
   const socialLogin = (provider) => {
     setError(`Đăng ký bằng ${provider} cần được kết nối với thông tin OAuth của quán trước khi sử dụng.`);
@@ -77,8 +83,8 @@ export default function Register() {
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
             <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={form.password} onChange={update('password')} placeholder={english ? 'At least 6 characters' : 'Tối thiểu 6 ký tự'} required minLength={6} /></div>
           </div>
-          <button className="primary" disabled={loading}>
-            {loading ? (english ? 'Creating account...' : 'Đang tạo tài khoản...') : <>{english ? 'Create account' : 'Tạo tài khoản'} <ArrowRight size={17} /></>}
+          <button className="primary" disabled={loading || warming}>
+            {loading ? (english ? 'Creating account...' : 'Đang tạo tài khoản...') : warming ? (english ? 'Preparing secure connection...' : 'Đang kết nối máy chủ...') : <>{english ? 'Create account' : 'Tạo tài khoản'} <ArrowRight size={17} /></>}
           </button>
           <div className="auth-divider"><span>{english ? 'or continue with' : 'hoặc tiếp tục với'}</span></div>
           <div className="auth-social-grid">

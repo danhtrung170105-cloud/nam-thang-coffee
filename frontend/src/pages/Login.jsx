@@ -1,9 +1,10 @@
 import { ArrowRight, ChevronLeft, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/BrandLogo';
 import { useLanguage } from '../lib/useLanguage';
+import { api } from '../lib/api';
 
 const ROLE_HOME = {
   CUSTOMER: '/',
@@ -23,7 +24,12 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [warming, setWarming] = useState(true);
   const english = useLanguage() === 'en';
+
+  useEffect(() => {
+    api.warmIdentityService().catch(() => {}).finally(() => setWarming(false));
+  }, []);
 
   const socialLogin = (provider) => {
     setError(`Đăng nhập bằng ${provider} cần được kết nối với thông tin OAuth của quán trước khi sử dụng.`);
@@ -80,8 +86,8 @@ export default function Login() {
               </button>
             </div>
           </div>
-          <button className="primary" disabled={loading}>
-            {loading ? (english ? 'Signing in...' : 'Đang đăng nhập...') : <>{english ? 'Sign in' : 'Đăng nhập'} <ArrowRight size={17} /></>}
+          <button className="primary" disabled={loading || warming}>
+            {loading ? (english ? 'Signing in...' : 'Đang đăng nhập...') : warming ? (english ? 'Preparing secure connection...' : 'Đang kết nối máy chủ...') : <>{english ? 'Sign in' : 'Đăng nhập'} <ArrowRight size={17} /></>}
           </button>
           <div className="auth-divider"><span>{english ? 'or continue with' : 'hoặc tiếp tục với'}</span></div>
           <div className="auth-social-grid">

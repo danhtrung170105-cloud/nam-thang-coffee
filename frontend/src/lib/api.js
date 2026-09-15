@@ -63,6 +63,7 @@ class ApiError extends Error {
 let refreshPromise = null;
 let orderWarmPromise = null;
 let catalogWarmPromise = null;
+let identityWarmPromise = null;
 
 function baseUrlFor(path) {
   if (/^\/(auth|users|customer-memories)(?:\/|$)/.test(path)) return IDENTITY_BASE_URL;
@@ -197,6 +198,17 @@ export const api = {
       });
     }
     return catalogWarmPromise;
+  },
+  // Đánh thức Identity lúc khách mở trang đăng nhập/đăng ký, để request xác thực thực tế
+  // không phải chịu toàn bộ thời gian cold-start của Render free tier.
+  warmIdentityService: () => {
+    if (!identityWarmPromise) {
+      identityWarmPromise = request('/auth/warm', { auth: false }).catch((error) => {
+        identityWarmPromise = null;
+        throw error;
+      });
+    }
+    return identityWarmPromise;
   },
 };
 
