@@ -78,8 +78,12 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/catalog_db
       DB_USER: namthang
       DB_PASSWORD: namthang
+      # Catalog phát sự kiện để realtime-service cập nhật thực đơn cho giao diện.
+      # Bên trong Docker network phải gọi hostname kafka, không phải localhost.
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
     ports: ["8082:8082"]
 
   order-service:
@@ -110,8 +114,11 @@ services:
       DB_USER: namthang
       DB_PASSWORD: namthang
       IDENTITY_SERVICE_URL: http://identity-service:8081
+      # Kho cũng phát inventory-events; localhost trong container không phải Kafka broker.
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
     ports: ["8084:8084"]
 
   loyalty-service:
