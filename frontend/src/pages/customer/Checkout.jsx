@@ -126,7 +126,10 @@ export default function Checkout() {
     if (!paymentUrl) throw new Error('VNPay chưa trả về đường dẫn thanh toán');
     setPendingGatewayPayment(null);
     clear();
-    window.location.assign(paymentUrl);
+    // Không giữ Checkout trong lịch sử trình duyệt: nếu khách đóng/quay lại từ VNPay,
+    // Safari sẽ không khôi phục state "đơn chờ thanh toán" rồi tự hiện lại cổng cũ.
+    // VNPay vẫn đưa khách về /vnpay-return để báo kết quả giao dịch.
+    window.location.replace(paymentUrl);
   };
 
   const openZaloPay = async (order) => {
