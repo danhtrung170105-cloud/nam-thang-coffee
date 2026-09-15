@@ -418,7 +418,6 @@ export default function Checkout() {
             </div>
           </div>
           {error && <div className="form-error">{error}</div>}
-          {orderServiceStatus === 'warming' && <p className="muted" style={{ margin: '10px 0 0' }}>Đang chuẩn bị hệ thống đặt món…</p>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
           <button className="primary" aria-busy={submitting} disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
             {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
