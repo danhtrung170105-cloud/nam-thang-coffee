@@ -63,7 +63,7 @@ public class SecurityConfig {
   private AuthenticationEntryPoint unauthorizedEntryPoint() {
     return (request, response, authException) -> {
       response.setStatus(401);
-      response.setContentType("application/json");
+      response.setContentType("application/json;charset=UTF-8");
       response.getWriter().write("{\"message\":\"Yêu cầu đăng nhập\"}");
     };
   }
@@ -71,7 +71,7 @@ public class SecurityConfig {
   private AccessDeniedHandler forbiddenHandler() {
     return (request, response, accessDeniedException) -> {
       response.setStatus(403);
-      response.setContentType("application/json");
+      response.setContentType("application/json;charset=UTF-8");
       response.getWriter().write("{\"message\":\"Không đủ quyền truy cập\"}");
     };
   }
