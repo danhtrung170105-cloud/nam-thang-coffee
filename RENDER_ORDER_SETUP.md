@@ -35,10 +35,16 @@ Trong **Project → Settings → Environment Variables**, thêm cho môi trườ
 VITE_IDENTITY_API_URL=https://<identity-service>.onrender.com/api
 VITE_CATALOG_API_URL=https://<catalog-service>.onrender.com/api
 VITE_ORDER_API_URL=https://<order-service>.onrender.com/api
+VITE_INVENTORY_API_URL=https://<inventory-service>.onrender.com/api
+VITE_LOYALTY_API_URL=https://<loyalty-service>.onrender.com/api
+VITE_PAYMENT_API_URL=https://<payment-service>.onrender.com/api
+VITE_AI_API_URL=https://<ai-service>.onrender.com/api
 ```
 
 Giữ hoặc đặt `VITE_API_URL` bằng `VITE_IDENTITY_API_URL` để tương thích các endpoint
-chưa tách service. Sau khi lưu, chọn **Redeploy** deployment mới nhất trên Vercel.
+chưa tách service. `VITE_LOYALTY_API_URL` và `VITE_AI_API_URL` là bắt buộc nếu bật
+tích điểm hoặc trợ lý AI; nếu thiếu, frontend sẽ gửi nhầm request về Identity Service.
+Sau khi lưu, chọn **Redeploy** deployment mới nhất trên Vercel.
 
 ## 4. Inventory Service (sau khi luồng đặt món đã chạy)
 

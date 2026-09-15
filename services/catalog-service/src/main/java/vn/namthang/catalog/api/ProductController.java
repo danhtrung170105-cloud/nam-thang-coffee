@@ -42,7 +42,7 @@ public class ProductController {
       @RequestParam(required = false) Long categoryId,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) Boolean available) {
-    return repo.findAll().stream()
+    return repo.findAllBy().stream()
         .filter(p -> categoryId == null || (p.category != null && p.category.id.equals(categoryId)))
         .filter(p -> available == null || p.available == available)
         .filter(p -> q == null || q.isBlank()
