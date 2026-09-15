@@ -1,13 +1,13 @@
 /*
- * Font an toàn cho tiếng Việt. Một số máy không có Playfair/Georgia bản đủ dấu
- * tiếng Việt, khiến dấu bị rời hoặc đặt sai vị trí. Giữ lại màu sắc/kích thước
- * thiết kế hiện có, chỉ thống nhất font glyph ổn định trên khách, nhân viên và
- * quản trị. system-ui dùng San Francisco trên iPhone và Segoe UI trên Windows.
+ * Font an toàn cho tiếng Việt. Be Vietnam Pro và Noto Serif đều có đầy đủ dấu
+ * tiếng Việt. Khi Google Fonts chưa tải được, hệ thống tự lùi về San Francisco
+ * (iPhone) hoặc Segoe UI (Windows), nên không có ký tự ô vuông/mất dấu.
  */
 :root {
-  --font-vietnamese-safe: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-vietnamese-safe: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-vietnamese-heading: "Noto Serif", Georgia, "Times New Roman", serif;
   --sans: var(--font-vietnamese-safe);
-  --serif: var(--font-vietnamese-safe);
+  --serif: var(--font-vietnamese-heading);
 }
 
 html,
@@ -36,4 +36,15 @@ th,
 svg text {
   font-family: var(--font-vietnamese-safe) !important;
   font-variant-ligatures: none;
+}
+
+/* Giữ cấp bậc thị giác rõ ràng: tiêu đề dùng serif Việt hóa, nội dung/form dùng sans. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-vietnamese-heading) !important;
+  font-variant-ligatures: normal;
 }
