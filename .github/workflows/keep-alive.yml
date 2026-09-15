@@ -1,0 +1,42 @@
+name: keep-alive-render
+
+# Đánh thức các service Render free tier trước khi bị "ngủ" (Render tự spin-down
+# sau 15 phút không có traffic). Free tier chỉ có 750 giờ instance/tháng DÙNG CHUNG
+# cho cả workspace — nếu giữ N service thức 24/7 thì tốn N x ~730 giờ/tháng. Một
+# service chạy cả khung 07:00–22:50 giờ VN đã tốn khoảng 480 giờ/tháng, nên chỉ
+# dùng workflow này cho MỘT service trọng yếu trên gói free.
+#
+# Cách thêm/bớt service cần giữ ấm: vào Settings > Secrets and variables > Actions >
+# Variables của repo GitHub, tạo 1 "Repository variable" tên KEEPALIVE_URLS, giá trị
+# là danh sách URL public của từng service (đến /actuator/health), cách nhau bởi dấu
+# phẩy hoặc xuống dòng. Ví dụ:
+#   https://namthang-identity.onrender.com/actuator/health,https://namthang-order.onrender.com/actuator/health
+#
+# Ưu tiên order-service trong danh sách. Nếu cần thời gian phản hồi ổn định cho nhiều
+# service, dùng gói luôn chạy thay vì cố giữ ấm nhiều service free cùng lúc.
+
+on:
+  schedule:
+    # 00:00–15:50 UTC = 07:00–22:50 giờ Việt Nam (16 giờ/ngày, không phải 17 giờ).
+    - cron: "*/10 0-15 * * *"
+  workflow_dispatch: {} # cho phép bấm "Run workflow" để chạy thử/thủ công ngay trước khi demo
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping từng service trong KEEPALIVE_URLS
+        env:
+          KEEPALIVE_URLS: ${{ vars.KEEPALIVE_URLS }}
+        run: |
+          if [ -z "$KEEPALIVE_URLS" ]; then
+            echo "Chưa cấu hình biến KEEPALIVE_URLS (Settings > Secrets and variables > Actions > Variables)."
+            exit 0
+          fi
+          echo "$KEEPALIVE_URLS" | tr ',' '\n' | while read -r url; do
+            url="$(echo "$url" | xargs)"
+            [ -z "$url" ] && continue
+            echo "== Ping $url =="
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 "$url" || echo "000")
+            echo "-> HTTP $code"
+          done
