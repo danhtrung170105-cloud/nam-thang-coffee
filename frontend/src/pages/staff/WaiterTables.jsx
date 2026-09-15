@@ -110,9 +110,10 @@ export default function WaiterTables() {
   };
 
   const noShowReservation = async (reservation) => {
+    if (!window.confirm(`Xác nhận hủy đặt bàn ${reservation.tableName} vì khách ${reservation.name} không đến?`)) return;
     try {
       await api.post(`/reservations/${reservation.code}/no-show`);
-      push('Đã đánh dấu khách không đến', 'success');
+      push('Đã hủy đặt bàn do khách không đến', 'success');
       load();
     } catch (err) {
       push(err.message || 'Không thể cập nhật', 'error');
@@ -155,6 +156,7 @@ export default function WaiterTables() {
             const order = activeOrderByTable[t.code];
             const reservation = reservationByTableId[t.id];
             const reminderDue = reservation?.status === 'USING' && reservation.reminderSent;
+            const arrivalAttentionDue = reservation?.status === 'CONFIRMED' && reservation.arrivalAttentionSent;
             return (
               <div className={`dine-table${reminderDue ? ' table-reminder-due' : ''}`} key={t.id}>
                 <span className={`table-status ${t.status}`}>{TABLE_STATUS_LABEL[t.status]}</span>
@@ -165,6 +167,11 @@ export default function WaiterTables() {
 
                 {reservation && reservation.status === 'CONFIRMED' && (
                   <div className="table-reservation-info">
+                    {arrivalAttentionDue && (
+                      <p className="reservation-reminder-badge">
+                        <AlertTriangle size={12} /> Quá 15 phút chưa đến — thu ngân cần xác nhận
+                      </p>
+                    )}
                     <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
                       Đặt bàn {reservation.time} · {reservation.name} · {reservation.guests} khách
                     </p>
@@ -172,9 +179,11 @@ export default function WaiterTables() {
                       <button className="btn dark" onClick={() => checkInReservation(reservation)}>
                         Khách đã đến
                       </button>
-                      <button className="btn" onClick={() => noShowReservation(reservation)}>
-                        Không đến
-                      </button>
+                      {arrivalAttentionDue && (
+                        <button className="btn" onClick={() => noShowReservation(reservation)}>
+                          Hủy do không đến
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

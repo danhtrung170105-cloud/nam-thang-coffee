@@ -33,5 +33,7 @@ public class TableReservation {
   public LocalDateTime startTime;
   public LocalDateTime endTime;
   public Instant checkedInAt;
+  /** Đã quá 15 phút từ giờ hẹn nhưng chưa check-in: cần thu ngân quyết định xử lý. */
+  public boolean arrivalAttentionSent = false;
   public boolean reminderSent = false;
 }

@@ -58,7 +58,7 @@ public class TableReservationController {
 
   public record Response(String code, Long tableId, String tableName, int floor, String name, String phone,
       String date, String time, int durationHours, String endTime, int guests, String note,
-      String status, boolean canModify, boolean reminderSent) {}
+      String status, boolean canModify, boolean reminderSent, boolean arrivalAttentionSent) {}
 
   /**
    * MỚI: kết quả 1 yêu cầu gia hạn. result = "EXTENDED" (đã gia hạn ngay trên bàn hiện tại),
@@ -194,6 +194,9 @@ public class TableReservationController {
   public Response noShow(@PathVariable String code) {
     TableReservation r = find(code);
     if (r.status != BookingStatus.CONFIRMED) throw ApiException.conflict("Đặt bàn không ở trạng thái chờ khách tới");
+    if (!r.arrivalAttentionSent) {
+      throw ApiException.conflict("Chỉ có thể hủy do không đến sau khi khách trễ quá 15 phút");
+    }
     r.status = BookingStatus.NO_SHOW;
     r.updatedAt = Instant.now();
     reservations.save(r);
@@ -363,6 +366,7 @@ public class TableReservationController {
   private Response dto(TableReservation r) {
     return new Response(r.code, r.table.id, r.table.name, r.table.floor, r.customerName, r.phone,
         r.visitDate, r.visitTime, r.durationHours, r.endTime == null ? null : r.endTime.toString(),
-        r.guests, r.note, r.status.name(), r.status == BookingStatus.CONFIRMED, r.reminderSent);
+        r.guests, r.note, r.status.name(), r.status == BookingStatus.CONFIRMED, r.reminderSent,
+        r.arrivalAttentionSent);
   }
 }

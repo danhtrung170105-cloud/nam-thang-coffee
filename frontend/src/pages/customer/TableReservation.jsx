@@ -410,7 +410,7 @@ export default function TableReservation() {
               </span>
               <h2>{activeReservation ? 'Cập nhật đặt bàn' : 'Hẹn gặp bạn nhé'}</h2>
               <p>
-                Thời gian sử dụng: {form.time} – {previewEnd}. Vui lòng đến đúng giờ để không bị hủy chỗ.
+                Thời gian sử dụng: {form.time} – {previewEnd}. Nếu quá 15 phút chưa đến, thu ngân sẽ liên hệ và xác nhận hủy chỗ.
               </p>
             </div>
             <label>
