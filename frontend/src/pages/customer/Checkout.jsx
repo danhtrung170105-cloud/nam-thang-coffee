@@ -417,7 +417,6 @@ export default function Checkout() {
           {error && <div className="form-error">{error}</div>}
           {orderServiceStatus === 'warming' && <p className="muted" style={{ margin: '10px 0 0' }}>Đang chuẩn bị hệ thống đặt món…</p>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
-          {submitting && <div className="checkout-processing" role="status"><LoaderCircle size={16} /> {pendingGatewayPayment ? 'Đang kết nối lại cổng thanh toán…' : 'Đang gửi yêu cầu, vui lòng không tắt trang…'}</div>}
           <button className="primary" aria-busy={submitting} disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
             {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
             {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
