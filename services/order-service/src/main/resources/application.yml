@@ -11,6 +11,10 @@ spring:
   jpa:
     hibernate.ddl-auto: update
     open-in-view: false
+  sql:
+    # Run the idempotent PostgreSQL repair on hosted databases as well as locally.
+    init:
+      mode: always
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:

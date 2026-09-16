@@ -34,6 +34,12 @@ public class TableReservation {
   public LocalDateTime endTime;
   public Instant checkedInAt;
   /** Đã quá 15 phút từ giờ hẹn nhưng chưa check-in: cần thu ngân quyết định xử lý. */
+  /**
+   * The database can already contain reservations when this field is introduced.
+   * PostgreSQL needs a default while adding a non-null column so those existing
+   * rows receive a value during Hibernate's schema update.
+   */
+  @Column(nullable = false, columnDefinition = "boolean default false")
   public boolean arrivalAttentionSent = false;
   public boolean reminderSent = false;
 }
