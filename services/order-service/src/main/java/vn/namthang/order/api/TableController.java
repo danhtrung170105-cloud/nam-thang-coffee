@@ -45,7 +45,7 @@ public class TableController {
     DiningTable table = repo.findByCode(code)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + code));
     CafeOrder order = orders.findFirstByTable_IdAndStatusIn(table.id,
-        List.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY))
+        List.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED))
         .orElse(null);
     return new ActiveOrder(order != null, order == null ? null : order.code);
   }

@@ -63,7 +63,13 @@ export default function BaristaQueue() {
       (o.items || []).some((i) => i.productName.toLowerCase().includes(term));
     const g = { CONFIRMED: [], PREPARING: [], READY: [] };
     (orders || []).forEach((o) => {
-      if (g[o.status] && matches(o)) g[o.status].push(o);
+      if (!matches(o)) return;
+      // One table bill may contain drinks that were served earlier and a new round
+      // of drinks. Only show the current kitchen items so older drinks are never remade.
+      Object.keys(g).forEach((status) => {
+        const kitchenItems = (o.items || []).filter((item) => item.itemStatus === status);
+        if (kitchenItems.length > 0) g[status].push({ ...o, items: kitchenItems });
+      });
     });
     return g;
   }, [orders, query]);

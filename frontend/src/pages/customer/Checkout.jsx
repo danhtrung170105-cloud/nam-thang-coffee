@@ -335,7 +335,9 @@ export default function Checkout() {
               {tableError && <p className="warning">{tableError}</p>}
               {tableInfo && (
                 <p className="ok">
-                  Đã chọn {tableInfo.name} ({tableInfo.status === 'AVAILABLE' ? 'còn trống' : 'đang có khách'})
+                  {activeTableOrder
+                    ? `${tableInfo.name} đang có hóa đơn #${activeTableOrder.orderCode} chưa chốt.`
+                    : `Đã chọn ${tableInfo.name} (${tableInfo.status === 'AVAILABLE' ? 'còn trống' : 'đang có khách'})`}
                 </p>
               )}
               {!user && <p className="muted" style={{ marginTop: 8 }}>Bạn đang đặt món với tư cách khách. Đăng nhập để tích điểm cho đơn này.</p>}
@@ -430,8 +432,8 @@ export default function Checkout() {
           </div>
           <div className="payment-methods">
             {activeTableOrder ? (
-              <><div className="payment-methods-heading"><span>Đơn đang phục vụ</span></div>
-              <div className="payment-note"><small>Bàn {tableInfo?.code} đã có đơn #{activeTableOrder.orderCode}. Món mới sẽ được gộp vào bill này và thanh toán một lần khi dùng xong.</small></div></>
+              <><div className="payment-methods-heading"><span>Hóa đơn đang mở</span><small>Chưa thanh toán</small></div>
+              <div className="payment-note"><small>Bàn {tableInfo?.code} có hóa đơn #{activeTableOrder.orderCode}. Món mới được thêm vào cùng bill; những món đã phục vụ giữ nguyên, quầy chỉ nhận lượt món mới.</small></div></>
             ) : (
               <><div className="payment-methods-heading"><span>Phương thức thanh toán</span><small>Chọn một hình thức</small></div>
               <div>

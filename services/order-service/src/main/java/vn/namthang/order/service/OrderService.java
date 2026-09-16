@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -102,9 +103,10 @@ public class OrderService {
   /** payment-service gọi (sau khi tự xác minh chữ ký VNPay) khi khách trả trước qua IPN — xem InternalOrderController. */
   @Transactional
   public CafeOrder markPaidByGateway(String orderCode, PaymentMethod method, BigDecimal amount) {
-    CafeOrder order = orders.findAll().stream()
-        .filter(o -> o.code.equalsIgnoreCase(orderCode))
-        .findFirst()
+    // Trước đây quét toàn bảng đơn hàng bằng findAll().stream() cho MỖI lần webhook thanh
+    // toán (VNPay/Momo/ZaloPay) gọi tới — findByCodeIgnoreCase dùng index unique có sẵn
+    // trên cột "code", chỉ đọc đúng 1 dòng.
+    CafeOrder order = orders.findByCodeIgnoreCase(orderCode)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + orderCode));
 
     if (order.paymentStatus == PaymentStatus.PAID) return order;
@@ -151,9 +153,10 @@ public class OrderService {
           .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + req.tableCode()));
       table = selectedTable;
 
-      CafeOrder existingActive = orders.findAll().stream()
-          .filter(o -> o.table != null && o.table.id.equals(selectedTable.id) && ACTIVE_STATUSES.contains(o.status))
-          .findFirst().orElse(null);
+      // Trước đây orders.findAll().stream().filter(...) tải TOÀN BỘ đơn hàng (kèm items
+      // EAGER) chỉ để kiểm tra 1 bàn có đơn đang mở không — thay bằng truy vấn có điều
+      // kiện WHERE ở DB, tránh quét toàn bảng mỗi lần tạo đơn.
+      CafeOrder existingActive = orders.findFirstByTable_IdAndStatusIn(selectedTable.id, ACTIVE_STATUSES).orElse(null);
       if (existingActive != null) {
         throw ApiException.conflict("Bàn " + table.code + " đang có đơn #" + existingActive.code
             + " chưa hoàn tất. Hãy gọi thêm món vào đơn hiện tại.");
@@ -222,11 +225,12 @@ public class OrderService {
   @Transactional
   public CafeOrder addItems(Long orderId, List<ItemRequest> items) {
     CafeOrder order = get(orderId);
-    if (!ACTIVE_STATUSES.contains(order.status) || order.status == OrderStatus.SERVED) {
-      throw new IllegalStateException("Đơn đã phục vụ/thanh toán, không thể gọi thêm món");
+    if (!ACTIVE_STATUSES.contains(order.status)) {
+      throw new IllegalStateException("Đơn đã thanh toán hoặc kết thúc, không thể gọi thêm món");
     }
     appendItems(order, items);
     recompute(order);
+    reopenBillForAddOns(order);
     orders.save(order);
     events.orderChanged(order);
     return order;
@@ -245,26 +249,46 @@ public class OrderService {
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + tableCode));
     CafeOrder order = orders.findFirstByTable_IdAndStatusIn(table.id, ACTIVE_STATUSES)
         .orElseThrow(() -> new IllegalStateException("Bàn " + table.code + " chưa có đơn đang phục vụ"));
-    if (order.status == OrderStatus.SERVED) {
-      throw new IllegalStateException("Đơn đã chuyển sang thanh toán, không thể gọi thêm món");
-    }
     appendItems(order, items);
     recompute(order);
+    reopenBillForAddOns(order);
     orders.save(order);
     events.orderChanged(order);
     return order;
   }
 
+  /** A served item does not close the table's bill. New items reopen only the kitchen queue. */
+  private void reopenBillForAddOns(CafeOrder order) {
+    if (order.status != OrderStatus.SERVED) return;
+    order.status = OrderStatus.CONFIRMED;
+    if (order.table != null) {
+      order.table.status = TableStatus.OCCUPIED;
+      tables.save(order.table);
+      events.tableChanged(order.table);
+    }
+  }
+
   private void appendItems(CafeOrder order, List<ItemRequest> items) {
+    // TỐI ƯU HIỆU NĂNG: trước đây mỗi dòng món gọi catalog.getProduct() RIÊNG LẺ — đơn có
+    // N món là N lần round-trip HTTP tuần tự sang catalog-service, cộng dồn latency mạng
+    // (đặc biệt chậm khi catalog-service đang "nguội" trên Render free tier). Gom lại
+    // thành 1 lần gọi getProducts(...) theo danh sách id duy nhất. Sizes cũng được nhớ lại
+    // (memoize) theo productId để món trùng lặp trong đơn không gọi lại catalog nhiều lần.
+    List<Long> productIds = items.stream().map(ItemRequest::productId).distinct().toList();
+    Map<Long, CatalogClient.ProductInfo> productsById = catalog.getProducts(productIds);
+    Map<Long, List<CatalogClient.SizeInfo>> sizesByProduct = new HashMap<>();
+
     List<CatalogClient.ToppingInfo> allToppings = null;
     for (ItemRequest reqItem : items) {
-      CatalogClient.ProductInfo product = catalog.getProduct(reqItem.productId());
+      CatalogClient.ProductInfo product = productsById.get(reqItem.productId());
+      if (product == null) throw new NoSuchElementException("Món đã chọn không còn tồn tại");
       if (!product.available()) throw new IllegalStateException("Món \"" + product.name() + "\" hiện đã hết");
 
       BigDecimal unitPrice = product.basePrice();
       String sizeLabel = reqItem.size();
       if (sizeLabel != null && !sizeLabel.isBlank()) {
-        CatalogClient.SizeInfo size = catalog.getSizes(product.id()).stream()
+        List<CatalogClient.SizeInfo> sizes = sizesByProduct.computeIfAbsent(product.id(), catalog::getSizes);
+        CatalogClient.SizeInfo size = sizes.stream()
             .filter(s -> s.label().equalsIgnoreCase(sizeLabel))
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Size \"" + sizeLabel + "\" không hợp lệ cho món này"));
@@ -328,9 +352,16 @@ public class OrderService {
       throw ApiException.conflict("Không thể chuyển đơn từ " + order.status + " sang " + target + " với vai trò " + role);
     }
 
+    List<OrderItem> kitchenItems = order.items.stream()
+        .filter(item -> item.itemStatus == order.status)
+        .toList();
+    if (kitchenItems.isEmpty() && target != OrderStatus.COMPLETED && target != OrderStatus.CANCELLED) {
+      throw ApiException.conflict("Không có món nào cần chuyển trạng thái");
+    }
+
     if (target == OrderStatus.PREPARING) {
       // Đồng bộ, CHẶN nếu thiếu nguyên liệu — giống hệt bản gốc (xem InventoryClient).
-      inventory.ensureAndDeduct(order.items);
+      inventory.ensureAndDeduct(kitchenItems);
     }
     if (target == OrderStatus.SERVED && order.table != null) {
       order.table.status = TableStatus.PAYMENT_PENDING;
@@ -357,7 +388,7 @@ public class OrderService {
     }
 
     order.status = target;
-    order.items.forEach(i -> i.itemStatus = target);
+    kitchenItems.forEach(item -> item.itemStatus = target);
     orders.save(order);
     events.orderChanged(order);
     return order;
@@ -369,6 +400,12 @@ public class OrderService {
 
   public List<CafeOrder> all() {
     return orders.findAll();
+  }
+
+  /** Tra cứu 1 đơn theo mã — dùng index unique trên "code" thay vì quét toàn bảng. */
+  public CafeOrder getByCode(String code) {
+    return orders.findByCodeIgnoreCase(code)
+        .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + code));
   }
 
   public List<CafeOrder> forCustomer(Long userId) {
