@@ -24,12 +24,13 @@ public class InternalOrderController {
     this.orderService = orderService;
   }
 
-  public record OrderInfo(Long id, String code, BigDecimal total, String status, String customerPhone) {}
+  public record OrderInfo(Long id, String code, BigDecimal total, String status, String customerPhone,
+                          String paymentMethod, String paymentStatus) {}
 
   @GetMapping("/{id}")
   public OrderInfo one(@PathVariable Long id) {
     CafeOrder order = orderService.get(id);
-    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone);
+    return orderInfo(order);
   }
 
   @GetMapping("/by-code/{code}")
@@ -38,7 +39,7 @@ public class InternalOrderController {
         .filter(o -> o.code.equalsIgnoreCase(code))
         .findFirst()
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + code));
-    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone);
+    return orderInfo(order);
   }
 
   public record MarkPaidRequest(String method, BigDecimal amount) {}
@@ -53,6 +54,11 @@ public class InternalOrderController {
       method = PaymentMethod.VNPAY;
     }
     CafeOrder order = orderService.markPaidByGateway(code, method, body.amount());
-    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone);
+    return orderInfo(order);
+  }
+
+  private OrderInfo orderInfo(CafeOrder order) {
+    return new OrderInfo(order.id, order.code, order.total, order.status.name(), order.customerPhone,
+        order.paymentMethod == null ? null : order.paymentMethod.name(), order.paymentStatus.name());
   }
 }

@@ -36,6 +36,13 @@ export default function OrderTracking() {
   const stepIndex = order.status === 'CANCELLED' ? -1 : STEPS.indexOf(order.status);
   const paid = order.paymentStatus === 'PAID';
   const paymentMethod = order.paymentMethod === 'VNPAY' ? 'VNPay' : order.paymentMethod === 'MOMO' ? 'MoMo' : order.paymentMethod === 'ZALOPAY' ? 'ZaloPay' : 'Tiền mặt';
+  const onlinePayment = ['VNPAY', 'MOMO', 'ZALOPAY'].includes(order.paymentMethod);
+  const paymentMessage = paid
+    ? `Thanh toán ${paymentMethod} đã thành công. Quán đang chuẩn bị đơn của bạn.`
+    : onlinePayment
+      ? `Đơn đang chờ thanh toán ${paymentMethod}. Vui lòng hoàn tất giao dịch trên cổng thanh toán.`
+      : 'Hóa đơn đã được tạo. Vui lòng thanh toán cho nhân viên khi nhận đồ.';
+  const paymentState = paid ? 'Đã thanh toán' : onlinePayment ? `Chờ thanh toán ${paymentMethod}` : 'Thanh toán tại quầy';
 
   return (
     <div>
@@ -54,12 +61,10 @@ export default function OrderTracking() {
         <div>
           <b>{paid ? 'Cảm ơn bạn đã thanh toán!' : 'Cảm ơn bạn đã đặt món!'}</b>
           <p>
-            {paid
-              ? `Thanh toán ${paymentMethod} đã thành công. Quán đang chuẩn bị đơn của bạn.`
-              : 'Hóa đơn đã được tạo. Vui lòng thanh toán cho nhân viên khi nhận đồ.'}
+            {paymentMessage}
           </p>
         </div>
-        <span className="receipt-payment-state">{paid ? 'Đã thanh toán' : 'Thanh toán tại quầy'}</span>
+        <span className="receipt-payment-state">{paymentState}</span>
       </section>
 
       <div className="panel">
@@ -126,7 +131,7 @@ export default function OrderTracking() {
         </div>
         <div className={`receipt-payment-note ${paid ? 'is-paid' : 'is-cash'}`}>
           <span>Phương thức: {paymentMethod}</span>
-          <b>{paid ? 'Đã thanh toán' : 'Thanh toán cho nhân viên khi nhận đồ'}</b>
+          <b>{paymentState}</b>
         </div>
         {order.customer && (
           <p className="loyalty-earn-hint" style={{ marginTop: 10 }}>

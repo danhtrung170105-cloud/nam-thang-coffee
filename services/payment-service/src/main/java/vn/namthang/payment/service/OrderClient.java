@@ -15,7 +15,8 @@ import java.math.BigDecimal;
 public class OrderClient {
   private final RestClient client;
 
-  public record OrderInfo(Long id, String code, BigDecimal total, String status, String customerPhone) {}
+  public record OrderInfo(Long id, String code, BigDecimal total, String status, String customerPhone,
+                          String paymentMethod, String paymentStatus) {}
   public record MarkPaidRequest(String method, BigDecimal amount) {}
 
   public OrderClient(RestClient.Builder builder, @Value("${services.order-base-url}") String baseUrl) {

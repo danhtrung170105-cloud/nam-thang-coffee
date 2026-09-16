@@ -41,6 +41,7 @@ public class PaymentController {
   @PostMapping("/vnpay/create/{orderId}")
   public PaymentUrlResponse createVnPayUrl(@PathVariable Long orderId, HttpServletRequest request) {
     OrderInfo order = orders.getOrder(orderId);
+    requireSelectedGateway(order, "VNPAY");
     String ip = request.getHeader("X-Forwarded-For");
     if (ip == null || ip.isBlank()) ip = request.getRemoteAddr();
     String url = vnPay.buildPaymentUrl(order.code(), order.total(), ip);
@@ -54,6 +55,7 @@ public class PaymentController {
   @PostMapping("/momo/create/{orderId}")
   public MomoPaymentResponse createMomoPayment(@PathVariable Long orderId) {
     OrderInfo order = orders.getOrder(orderId);
+    requireSelectedGateway(order, "MOMO");
     MomoService.CreatedPayment payment = momo.create(order.code(), order.total());
     return new MomoPaymentResponse(payment.orderCode(), order.total(), payment.momoOrderId(), payment.payUrl(),
         payment.qrCodeUrl(), payment.deeplink(), payment.message());
@@ -84,6 +86,7 @@ public class PaymentController {
   @PostMapping("/zalopay/create/{orderId}")
   public ZaloPayPaymentResponse createZaloPayPayment(@PathVariable Long orderId) {
     OrderInfo order = orders.getOrder(orderId);
+    requireSelectedGateway(order, "ZALOPAY");
     ZaloPayService.CreatedPayment payment = zaloPay.create(order.code(), order.total());
     return new ZaloPayPaymentResponse(order.code(), order.total(), payment.appTransId(), payment.orderUrl(),
         payment.qrCode(), payment.deeplink(), payment.message());
@@ -172,5 +175,23 @@ public class PaymentController {
     result.put("success", success && paid);
     result.put("orderCode", orderCode);
     return result;
+  }
+
+  /** A payment URL/QR must always match the method selected when the order was created. */
+  private void requireSelectedGateway(OrderInfo order, String expectedMethod) {
+    if (!expectedMethod.equalsIgnoreCase(order.paymentMethod())) {
+      throw new IllegalStateException("Đơn này được chọn thanh toán "
+          + displayMethod(order.paymentMethod()) + ", không thể khởi tạo " + displayMethod(expectedMethod));
+    }
+    if ("PAID".equalsIgnoreCase(order.paymentStatus())) {
+      throw new IllegalStateException("Đơn này đã được thanh toán");
+    }
+  }
+
+  private String displayMethod(String method) {
+    if ("VNPAY".equalsIgnoreCase(method)) return "VNPay";
+    if ("MOMO".equalsIgnoreCase(method)) return "MoMo";
+    if ("ZALOPAY".equalsIgnoreCase(method)) return "ZaloPay";
+    return method == null ? "phương thức khác" : method;
   }
 }
