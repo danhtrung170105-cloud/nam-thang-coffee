@@ -39,6 +39,9 @@ public class LoyaltyService {
   @Transactional
   public void earnFromOrder(Long userId, BigDecimal orderTotal, Long orderId) {
     if (userId == null) return;
+    // Kafka chạy theo cơ chế at-least-once: sau khi service restart hoặc acknowledge
+    // thất bại, cùng event COMPLETED có thể quay lại. Không được cộng điểm lần hai.
+    if (orderId != null && transactions.existsByUserIdAndOrderIdAndReason(userId, orderId, LoyaltyReason.EARN_ORDER)) return;
     int earned = orderTotal.divide(POINT_UNIT, 0, RoundingMode.DOWN).intValue();
     if (earned <= 0) return;
     applyDelta(userId, earned, LoyaltyReason.EARN_ORDER, orderId);
