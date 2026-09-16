@@ -17,6 +17,14 @@ import java.util.Optional;
  * @ManyToOne User -> tên method Spring Data theo relation "customer"; ở đây "customerId"
  * là Long trần nên method tương đương là findByCustomerIdOrderByCreatedAtDesc — ĐÃ ĐỔI
  * TÊN cho khớp field mới, hành vi (lọc theo khách, sắp xếp mới nhất trước) giữ nguyên.
+ *
+ * TỐI ƯU HIỆU NĂNG: hai method bên dưới (findByCodeIgnoreCase, findFirstByTable_IdAndStatusIn)
+ * thay thế cho việc gọi orders.findAll() rồi lọc bằng Java stream ở OrderService/
+ * InternalOrderController — findAll() tải TOÀN BỘ bảng đơn hàng (kèm items EAGER-fetch
+ * cho từng đơn) vào bộ nhớ mỗi lần chỉ để tìm 1 đơn theo code/bàn, cực kỳ chậm và ngày
+ * càng chậm hơn khi số đơn tăng lên — đây là nguyên nhân chính khiến tạo đơn/thanh toán
+ * bị chờ lâu. "code" đã có ràng buộc unique (tạo index sẵn ở DB) nên truy vấn theo code
+ * gần như tức thời thay vì quét toàn bảng.
  */
 public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
   List<CafeOrder> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
