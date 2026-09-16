@@ -11,11 +11,6 @@ import './checkout-payment.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const DEMO_TABLE_CODES = new Set(Array.from({ length: 36 }, (_, index) => `T${String(index + 1).padStart(2, '0')}`));
-const DEMO_PROMOTIONS = {
-  NAMTHANG10: { description: 'Giảm 10% cho đơn từ 50.000đ', type: 'PERCENT', value: 10, minOrderTotal: 50000 },
-  DEADLINE20K: { description: 'Giảm 20.000đ cho đơn từ 100.000đ', type: 'AMOUNT', value: 20000, minOrderTotal: 100000 },
-};
-
 function GatewayQr({ url, data, alt }) {
   const [image, setImage] = useState(url || '');
   useEffect(() => {
@@ -120,7 +115,12 @@ export default function Checkout() {
     setTableCode(table.code);
     try {
       const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
-      if (session.active) setActiveTableOrder(session);
+      if (session.active) {
+        setActiveTableOrder(session);
+        setPromoPreview(null);
+        setPromoError('');
+        setRedeemPoints(0);
+      }
     } catch {
       // Without an open bill, checkout continues with the normal new-order flow.
     }
@@ -138,23 +138,16 @@ export default function Checkout() {
   const applyPromo = async () => {
     setPromoError('');
     setPromoPreview(null);
+    setRedeemPoints(0);
     if (!promoCode.trim()) return;
-    const code = promoCode.trim().toUpperCase();
-    const promotion = DEMO_PROMOTIONS[code];
-    // Không gọi sang Identity Service cho endpoint khuyến mãi (nó không sở hữu endpoint
-    // này) để tránh trả lỗi "Yêu cầu đăng nhập" gây hiểu nhầm cho khách.
-    if (!promotion) {
-      setPromoError('Mã khuyến mãi không hợp lệ');
-      return;
+    try {
+      // Catalog là nguồn sự thật của mã khuyến mãi. Không tự giữ mã demo ở frontend,
+      // vì nếu quản lý đã tắt/đổi mã thì số tiền xem trước phải khớp tuyệt đối với đơn.
+      const preview = await api.get(`/promotions/lookup/${encodeURIComponent(promoCode.trim().toUpperCase())}`, { subtotal });
+      setPromoPreview(preview);
+    } catch (err) {
+      setPromoError(err.message || 'Mã khuyến mãi không hợp lệ');
     }
-    if (subtotal < promotion.minOrderTotal) {
-      setPromoError(`${code} áp dụng cho đơn từ ${formatVnd(promotion.minOrderTotal)}`);
-      return;
-    }
-    const discount = promotion.type === 'PERCENT'
-      ? Math.floor((subtotal * promotion.value) / 100)
-      : Math.min(subtotal, promotion.value);
-    setPromoPreview({ ...promotion, discount });
   };
 
   const openVnPay = async (order) => {
@@ -317,7 +310,7 @@ export default function Checkout() {
 
   const subtotalAfterPromo = Math.max(0, subtotal - (promoPreview?.discount || 0));
   const maxRedeemablePoints = loyaltyBalance
-    ? Math.min(loyaltyBalance.points, Math.floor(subtotalAfterPromo / 100) * POINTS_PER_DISCOUNT_UNIT)
+    ? Math.min(loyaltyBalance.points, Math.floor(subtotalAfterPromo / 10_000) * POINTS_PER_DISCOUNT_UNIT)
     : 0;
   const loyaltyDiscount = redeemPoints > 0 ? Math.min(subtotalAfterPromo, discountForPoints(redeemPoints)) : 0;
   const total = subtotalAfterPromo - loyaltyDiscount;
@@ -430,18 +423,18 @@ export default function Checkout() {
             <div><span>ĐƠN HÀNG CỦA BẠN</span><h3>Tổng thanh toán</h3></div>
             <div className="checkout-summary-count">{items.reduce((sum, item) => sum + item.quantity, 0)} món</div>
           </div>
-          <div className="promo-box">
-            <Tag size={16} />
-            <input placeholder="Mã khuyến mãi" value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} />
-            <button type="button" onClick={applyPromo}>
-              Áp dụng
-            </button>
-          </div>
-          {promoError && <p className="warning">{promoError}</p>}
-          {promoPreview && (
-            <p className="ok">
-              {promoPreview.description} — giảm {formatVnd(promoPreview.discount)}
-            </p>
+          {activeTableOrder ? (
+            <div className="payment-note"><small>Món gọi thêm được gộp vào bill đang mở. Mã giảm giá và điểm sẽ được áp dụng khi thanh toán toàn bộ hóa đơn.</small></div>
+          ) : (
+            <>
+              <div className="promo-box">
+                <Tag size={16} />
+                <input placeholder="Mã khuyến mãi" value={promoCode} onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoPreview(null); setPromoError(''); setRedeemPoints(0); }} />
+                <button type="button" onClick={applyPromo}>Áp dụng</button>
+              </div>
+              {promoError && <p className="warning">{promoError}</p>}
+              {promoPreview && <p className="ok">{promoPreview.description} — giảm {formatVnd(promoPreview.discount)}</p>}
+            </>
           )}
           {user ? (
             <div className="loyalty-checkout">
