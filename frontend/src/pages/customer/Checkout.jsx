@@ -52,7 +52,11 @@ export default function Checkout() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.warmOrderService(), api.warmCatalogService()])
+    // Catalog is warmed in the background because it is needed by order-service
+    // when an order is submitted. Its slow cold start must not be presented as
+    // an unavailable order-service or prevent the customer from trying again.
+    api.warmCatalogService().catch(() => {});
+    api.warmOrderService()
       .then(() => active && setOrderServiceStatus('ready'))
       .catch(() => active && setOrderServiceStatus('unavailable'));
     return () => { active = false; };
