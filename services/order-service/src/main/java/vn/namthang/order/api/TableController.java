@@ -1,8 +1,11 @@
 package vn.namthang.order.api;
 
 import vn.namthang.order.domain.DiningTable;
+import vn.namthang.order.domain.CafeOrder;
+import vn.namthang.order.domain.OrderStatus;
 import vn.namthang.order.domain.TableStatus;
 import vn.namthang.order.repo.DiningTableRepository;
+import vn.namthang.order.repo.OrderRepository;
 import vn.namthang.order.kafka.OrderEventsProducer;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -17,14 +20,17 @@ import java.util.UUID;
 @RequestMapping("/api/tables")
 public class TableController {
   private final DiningTableRepository repo;
+  private final OrderRepository orders;
   private final OrderEventsProducer events;
 
-  public TableController(DiningTableRepository repo, OrderEventsProducer events) {
+  public TableController(DiningTableRepository repo, OrderRepository orders, OrderEventsProducer events) {
     this.repo = repo;
+    this.orders = orders;
     this.events = events;
   }
 
   public record AvailableTable(Long id, String code, String name, int capacity, int floor, TableStatus status) {}
+  public record ActiveOrder(boolean active, String orderCode) {}
 
   @GetMapping("/available")
   public List<AvailableTable> available() {
@@ -32,6 +38,16 @@ public class TableController {
         .sorted(Comparator.comparing(table -> table.code))
         .map(table -> new AvailableTable(table.id, table.code, table.name, table.capacity, table.floor, table.status))
         .toList();
+  }
+
+  @GetMapping("/{code}/active-order")
+  public ActiveOrder activeOrder(@PathVariable String code) {
+    DiningTable table = repo.findByCode(code)
+        .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + code));
+    CafeOrder order = orders.findFirstByTable_IdAndStatusIn(table.id,
+        List.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY))
+        .orElse(null);
+    return new ActiveOrder(order != null, order == null ? null : order.code);
   }
 
   @GetMapping

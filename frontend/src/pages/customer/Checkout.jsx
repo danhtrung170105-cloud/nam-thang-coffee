@@ -38,6 +38,7 @@ export default function Checkout() {
 
   const [tableInput, setTableInput] = useState(tableCode || '');
   const [tableInfo, setTableInfo] = useState(null);
+  const [activeTableOrder, setActiveTableOrder] = useState(null);
   const [tableError, setTableError] = useState('');
   const [note, setNote] = useState('');
   const [promoCode, setPromoCode] = useState('');
@@ -89,6 +90,7 @@ export default function Checkout() {
   const lookupTable = async (code) => {
     setTableError('');
     setTableInfo(null);
+    setActiveTableOrder(null);
     if (!code) return;
     const normalizedCode = code.trim().toUpperCase();
     // Order service chưa được triển khai trên cloud, nên kiểm tra ngay theo danh sách
@@ -101,7 +103,22 @@ export default function Checkout() {
     const table = { code: normalizedCode, name: `Bàn ${normalizedCode}`, status: 'AVAILABLE', floor: Math.ceil(number / 6) };
     setTableInfo(table);
     setTableCode(table.code);
+    try {
+      const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
+      if (session.active) setActiveTableOrder(session);
+    } catch {
+      // Without an open bill, checkout continues with the normal new-order flow.
+    }
   };
+
+  // A table selected during this visit is already stored in the cart session.
+  // Restore it automatically when the customer returns to order more items.
+  useEffect(() => {
+    if (orderType === 'DINE_IN' && tableCode && !tableInfo) {
+      setTableInput(tableCode);
+      lookupTable(tableCode);
+    }
+  }, [orderType, tableCode]); // lookupTable only uses current state setters
 
   const applyPromo = async () => {
     setPromoError('');
@@ -188,6 +205,17 @@ export default function Checkout() {
     }
     setSubmitting(true);
     try {
+      if (orderType === 'DINE_IN' && activeTableOrder) {
+        const order = await api.post('/orders/add-items-to-table', {
+          tableCode: tableInfo.code,
+          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, toppings: i.toppings })),
+        });
+        clear();
+        push(`Đã thêm ${items.reduce((sum, item) => sum + item.quantity, 0)} món vào đơn #${order.code} của ${tableInfo.name}.`, 'success');
+        navigate(`/don-hang/${order.code}`);
+        return;
+      }
+
       const orderPayload = {
         orderType,
         tableCode: orderType === 'DINE_IN' ? tableInfo.code : undefined,
@@ -401,31 +429,30 @@ export default function Checkout() {
             <b>{formatVnd(total)}</b>
           </div>
           <div className="payment-methods">
-            <div className="payment-methods-heading"><span>Phương thức thanh toán</span><small>Chọn một hình thức</small></div>
-            <div>
-              <button type="button" disabled={submitting} className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
-              <button type="button" disabled={submitting} className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
-              <button type="button" disabled={submitting} className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
-              <button type="button" disabled={submitting} className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
-            </div>
-            <div className="payment-note">
-              {paymentMethod === 'CASH' && (
-                <small>
-                {orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}
-                {orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}
-                {orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}
-                </small>
-              )}
-              {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
-              {paymentMethod === 'MOMO' && <small>Mã QR MoMo sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi MoMo xác nhận giao dịch.</small>}
-              {paymentMethod === 'ZALOPAY' && <small>Mã QR ZaloPay sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi ZaloPay xác nhận giao dịch.</small>}
-            </div>
+            {activeTableOrder ? (
+              <><div className="payment-methods-heading"><span>Đơn đang phục vụ</span></div>
+              <div className="payment-note"><small>Bàn {tableInfo?.code} đã có đơn #{activeTableOrder.orderCode}. Món mới sẽ được gộp vào bill này và thanh toán một lần khi dùng xong.</small></div></>
+            ) : (
+              <><div className="payment-methods-heading"><span>Phương thức thanh toán</span><small>Chọn một hình thức</small></div>
+              <div>
+                <button type="button" disabled={submitting} className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
+                <button type="button" disabled={submitting} className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
+                <button type="button" disabled={submitting} className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
+                <button type="button" disabled={submitting} className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
+              </div>
+              <div className="payment-note">
+                {paymentMethod === 'CASH' && <small>{orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}{orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}{orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}</small>}
+                {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
+                {paymentMethod === 'MOMO' && <small>Mã QR MoMo sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi MoMo xác nhận giao dịch.</small>}
+                {paymentMethod === 'ZALOPAY' && <small>Mã QR ZaloPay sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi ZaloPay xác nhận giao dịch.</small>}
+              </div></>
+            )}
           </div>
           {error && <div className="form-error">{error}</div>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
           <button className="primary" aria-busy={submitting} disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
             {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
-            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
+            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : activeTableOrder ? `Gọi thêm món vào đơn #${activeTableOrder.orderCode}` : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
           </button>
         </div>
       </aside>
