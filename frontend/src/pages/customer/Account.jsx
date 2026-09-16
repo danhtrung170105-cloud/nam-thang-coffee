@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownCircle, ArrowUpCircle, Gift, LogOut, User as UserIcon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
-import { formatDateTime, formatVnd, discountForPoints, POINTS_PER_DISCOUNT_UNIT } from '../../lib/format';
+import { formatDateTime, formatVnd } from '../../lib/format';
 import Loading from '../../components/Loading';
 
 export default function Account() {
   const { user, logout } = useAuth();
-  const { push } = useToast();
+  const navigate = useNavigate();
   const [loyalty, setLoyalty] = useState(null);
   const [history, setHistory] = useState([]);
-  const [redeemAmount, setRedeemAmount] = useState(POINTS_PER_DISCOUNT_UNIT);
 
   const load = () => {
     api.get('/loyalty/me').then(setLoyalty).catch(() => {});
@@ -19,17 +18,6 @@ export default function Account() {
   };
 
   useEffect(load, []);
-
-  const redeem = async () => {
-    try {
-      const balance = await api.post(`/loyalty/me/redeem?points=${redeemAmount}`);
-      setLoyalty(balance);
-      push('Đã đổi điểm thành công', 'success');
-      load();
-    } catch (err) {
-      push(err.message || 'Không thể đổi điểm', 'error');
-    }
-  };
 
   if (!loyalty) return <Loading />;
 
@@ -81,21 +69,19 @@ export default function Account() {
           <b>{loyalty.points.toLocaleString('vi-VN')}</b>
           <span>điểm hiện có</span>
         </div>
-        <p className="muted">Quy đổi được {formatVnd(loyalty.redeemableDiscount)} — cứ mỗi 10.000đ chi tiêu bạn nhận 1 điểm.</p>
-        <div className="loyalty-redeem-row">
-          <input
-            type="number"
-            min={POINTS_PER_DISCOUNT_UNIT}
-            step={POINTS_PER_DISCOUNT_UNIT}
-            value={redeemAmount}
-            onChange={(e) => setRedeemAmount(Number(e.target.value))}
-          />
-          <button onClick={redeem} disabled={loyalty.points < redeemAmount}>
-            Đổi lấy {formatVnd(discountForPoints(redeemAmount))}
-          </button>
+        <p className="muted">Cứ mỗi 10.000đ chi tiêu bạn nhận 1 điểm. 100 điểm đổi được 10.000đ giảm trực tiếp trên đơn.</p>
+        <div className="loyalty-reward-options account-rewards">
+          {[100, 200, 300].map((points) => (
+            <div key={points} className={loyalty.points >= points ? '' : 'disabled'}>
+              <b>{points} điểm</b><span>Giảm {formatVnd((points / 100) * 10000)}</span>
+            </div>
+          ))}
         </div>
+        <button className="btn" style={{ marginTop: 14 }} onClick={() => navigate('/thanh-toan')}>
+          Dùng điểm khi đặt món
+        </button>
         <p className="muted" style={{ marginTop: 14, fontSize: 11.5 }}>
-          Mẹo: dùng điểm ngay khi đặt món ở trang thanh toán để được giảm giá trực tiếp trên đơn.
+          Điểm chỉ được trừ lúc bạn xác nhận đơn thành công, không tạo mã giảm giá rời có thể bị thất lạc.
         </p>
       </div>
     </div>

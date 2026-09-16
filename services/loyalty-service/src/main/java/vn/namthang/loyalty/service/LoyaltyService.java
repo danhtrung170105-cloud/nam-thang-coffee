@@ -46,7 +46,9 @@ public class LoyaltyService {
 
   @Transactional
   public int redeem(Long userId, int points, Long orderId) {
-    if (points < 1) throw new IllegalArgumentException("Số điểm không hợp lệ");
+    if (points < POINTS_PER_DISCOUNT_UNIT || points % POINTS_PER_DISCOUNT_UNIT != 0) {
+      throw new IllegalArgumentException("Điểm đổi phải là bội số của 100 điểm");
+    }
     if (balanceOf(userId) < points) throw new IllegalArgumentException("Không đủ điểm để đổi");
     applyDelta(userId, -points, LoyaltyReason.REDEEM_DISCOUNT, orderId);
     return points;

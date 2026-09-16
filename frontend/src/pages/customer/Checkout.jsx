@@ -1,4 +1,4 @@
-import { Banknote, Check, CreditCard, LoaderCircle, Tag, WalletCards } from 'lucide-react';
+import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -6,7 +6,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
-import { formatVnd, ORDER_TYPE_LABEL } from '../../lib/format';
+import { discountForPoints, formatVnd, ORDER_TYPE_LABEL, POINTS_PER_DISCOUNT_UNIT, pointsForOrderTotal } from '../../lib/format';
 import './checkout-payment.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
@@ -44,6 +44,8 @@ export default function Checkout() {
   const [promoCode, setPromoCode] = useState('');
   const [promoPreview, setPromoPreview] = useState(null);
   const [promoError, setPromoError] = useState('');
+  const [loyaltyBalance, setLoyaltyBalance] = useState(null);
+  const [redeemPoints, setRedeemPoints] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
@@ -62,6 +64,19 @@ export default function Checkout() {
       .catch(() => active && setOrderServiceStatus('unavailable'));
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!user) {
+      setLoyaltyBalance(null);
+      setRedeemPoints(0);
+      return undefined;
+    }
+    api.get('/loyalty/me')
+      .then((balance) => active && setLoyaltyBalance(balance))
+      .catch(() => active && setLoyaltyBalance(null));
+    return () => { active = false; };
+  }, [user]);
 
   // MoMo confirms the payment server-to-server (IPN). Poll the order only while the
   // QR dialog is open so a customer gets an immediate receipt even if they scanned
@@ -226,6 +241,7 @@ export default function Checkout() {
         promotionCode: promoPreview ? promoCode.trim() : undefined,
         note: note || undefined,
         paymentMethod,
+        redeemPoints: redeemPoints > 0 ? redeemPoints : undefined,
       };
       let order;
       try {
@@ -299,7 +315,18 @@ export default function Checkout() {
     }
   };
 
-  const total = subtotal - (promoPreview?.discount || 0);
+  const subtotalAfterPromo = Math.max(0, subtotal - (promoPreview?.discount || 0));
+  const maxRedeemablePoints = loyaltyBalance
+    ? Math.min(loyaltyBalance.points, Math.floor(subtotalAfterPromo / 100) * POINTS_PER_DISCOUNT_UNIT)
+    : 0;
+  const loyaltyDiscount = redeemPoints > 0 ? Math.min(subtotalAfterPromo, discountForPoints(redeemPoints)) : 0;
+  const total = subtotalAfterPromo - loyaltyDiscount;
+  const canRedeemPoints = Boolean(user && loyaltyBalance && !activeTableOrder && maxRedeemablePoints >= POINTS_PER_DISCOUNT_UNIT);
+
+  const selectReward = (points) => {
+    if (points > maxRedeemablePoints) return;
+    setRedeemPoints((current) => current === points ? 0 : points);
+  };
 
   return (
     <div className="menu-layout">
@@ -416,6 +443,32 @@ export default function Checkout() {
               {promoPreview.description} — giảm {formatVnd(promoPreview.discount)}
             </p>
           )}
+          {user ? (
+            <div className="loyalty-checkout">
+              <div className="loyalty-checkout-heading">
+                <span><Gift size={15} /> Điểm Năm Tháng</span>
+                {loyaltyBalance ? <small>Bạn có {loyaltyBalance.points.toLocaleString('vi-VN')} điểm</small> : <small>Đang tải điểm…</small>}
+              </div>
+              {activeTableOrder ? (
+                <small>Đơn này là món gọi thêm vào bill đang mở; điểm sẽ được dùng khi thanh toán toàn bộ hóa đơn.</small>
+              ) : canRedeemPoints ? (
+                <>
+                  <small>100 điểm đổi 10.000đ giảm trực tiếp cho đơn này. Điểm chỉ bị trừ khi đơn được tạo thành công.</small>
+                  <div className="loyalty-reward-options">
+                    {[100, 200, 300].map((points) => (
+                      <button key={points} type="button" disabled={points > maxRedeemablePoints} className={redeemPoints === points ? 'selected' : ''} onClick={() => selectReward(points)}>
+                        {points} điểm<br /><b>−{formatVnd(discountForPoints(points))}</b>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <small>Chi tiêu đủ 10.000đ bạn nhận 1 điểm. Cần ít nhất 100 điểm và đơn từ 10.000đ để đổi giảm giá.</small>
+              )}
+            </div>
+          ) : (
+            <p className="muted" style={{ margin: '10px 0 0', fontSize: 11.5 }}>Đăng nhập để tích điểm và dùng ưu đãi thành viên.</p>
+          )}
           <div className="total checkout-summary-row">
             <span>Tạm tính</span>
             <b>{formatVnd(subtotal)}</b>
@@ -426,10 +479,19 @@ export default function Checkout() {
               <b>-{formatVnd(promoPreview.discount)}</b>
             </div>
           )}
+          {loyaltyDiscount > 0 && (
+            <div className="total checkout-summary-row checkout-discount">
+              <span>Dùng {redeemPoints} điểm</span>
+              <b>-{formatVnd(loyaltyDiscount)}</b>
+            </div>
+          )}
           <div className="total checkout-summary-row checkout-grand-total">
             <span>Thành tiền</span>
             <b>{formatVnd(total)}</b>
           </div>
+          {user && !activeTableOrder && (
+            <p className="loyalty-earn-hint"><Gift size={14} /> Đơn hoàn tất sẽ nhận {pointsForOrderTotal(total)} điểm (tính trên số tiền sau giảm giá).</p>
+          )}
           <div className="payment-methods">
             {activeTableOrder ? (
               <><div className="payment-methods-heading"><span>Hóa đơn đang mở</span><small>Chưa thanh toán</small></div>
