@@ -15,7 +15,14 @@ const AI_BASE_URL = import.meta.env.VITE_AI_API_URL || BASE_URL;
 // (thiếu Access-Control-Allow-Credentials) và STOMP client cứ retry vô hạn. Không được lùi về
 // BASE_URL: nếu chưa cấu hình realtime-service thì tắt realtime an toàn, thay vì kết nối nhầm
 // identity-service và tạo lỗi CORS liên tục.
-const REALTIME_BASE_URL = import.meta.env.VITE_REALTIME_API_URL || null;
+const configuredRealtimeUrl = import.meta.env.VITE_REALTIME_API_URL || null;
+const normalizeServiceUrl = (url) => url?.replace(/\/api\/?$/, '').replace(/\/+$/, '');
+// Một biến môi trường cấu hình nhầm realtime bằng URL identity cũng nguy hiểm y như khi
+// không cấu hình: SockJS sẽ retry vô hạn và Console đầy lỗi CORS. Tắt realtime an toàn
+// trong cả hai trường hợp; chỉ service realtime thật mới được phép mở kết nối.
+const REALTIME_BASE_URL = normalizeServiceUrl(configuredRealtimeUrl) === normalizeServiceUrl(IDENTITY_BASE_URL)
+  ? null
+  : configuredRealtimeUrl;
 const TOKEN_KEY = 'namthang.token';
 // MỚI (kiến trúc microservices): access token nay chỉ sống 15 phút (trước là 1 ngày) nên cần
 // refresh token dài hạn để tự làm mới mà không bắt khách đăng nhập lại liên tục — xem
@@ -162,7 +169,11 @@ async function request(path, { method = 'GET', body, auth = true, params, _retri
     // token rồi thử lại ĐÚNG 1 LẦN, khách không thấy lỗi/không bị văng ra trang đăng nhập
     // giữa chừng. Không áp dụng cho chính request /auth/refresh (tránh vòng lặp) hay các
     // request không cần đăng nhập (auth=false).
-    if (res.status === 401 && auth && !_retried && path !== '/auth/refresh') {
+    // /auth/login và /auth/register luôn phải hiển thị nguyên nhân xác thực trả về (ví dụ
+    // mật khẩu sai). Không được lấy refresh token cũ để thử làm mới ở đây, nếu không lỗi
+    // nhập sai sẽ bị thay bằng thông báo "Phiên đăng nhập đã hết hạn".
+    const isCredentialSubmission = path === '/auth/login' || path === '/auth/register';
+    if (res.status === 401 && auth && !_retried && path !== '/auth/refresh' && !isCredentialSubmission) {
       const refreshed = await tryRefresh();
       if (refreshed) {
         return request(path, { method, body, auth, params, _retried: true });
