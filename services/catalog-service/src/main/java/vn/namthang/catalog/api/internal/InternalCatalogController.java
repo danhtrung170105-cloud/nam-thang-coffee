@@ -14,6 +14,7 @@ import vn.namthang.catalog.service.PromotionService;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -48,6 +49,22 @@ public class InternalCatalogController {
   @GetMapping("/products/{id}")
   public Product product(@PathVariable Long id) {
     return products.findById(id).orElseThrow(() -> new NoSuchElementException("Không có sản phẩm"));
+  }
+
+  /**
+   * Lấy nhiều sản phẩm cùng lúc theo danh sách id (vd "1,2,3") — order-service dùng khi
+   * tạo/sửa đơn để tránh gọi /products/{id} lặp lại cho từng dòng món (xem CatalogClient.
+   * getProducts). findAllById phát ra 1 câu SQL "WHERE id IN (...)" duy nhất.
+   */
+  @GetMapping("/products/batch")
+  public List<Product> productsBatch(@RequestParam String ids) {
+    List<Long> idList = Arrays.stream(ids.split(","))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .map(Long::parseLong)
+        .toList();
+    if (idList.isEmpty()) return List.of();
+    return products.findAllById(idList);
   }
 
   @GetMapping("/products/{id}/sizes")

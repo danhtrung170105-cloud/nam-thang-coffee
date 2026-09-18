@@ -1,14 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
-import { BASE_URL } from './api';
+import { REALTIME_BASE_URL } from './api';
 
-const WS_URL = BASE_URL.replace(/\/api\/?$/, '') + '/ws';
+// Không có URL realtime thì không tạo SockJS client. Điều này giữ website hoạt động bình thường
+// khi Render realtime-service chưa được deploy, đồng thời chặn retry/CORS vô hạn vào service sai.
+const WS_URL = REALTIME_BASE_URL
+  ? REALTIME_BASE_URL.replace(/\/api\/?$/, '') + '/ws'
+  : null;
 
 let sharedClient = null;
 const listeners = new Map(); // topic -> Set<fn>
 
 function ensureClient() {
+  if (!WS_URL) return null;
   if (sharedClient) return sharedClient;
   sharedClient = new Client({
     webSocketFactory: () => new SockJS(WS_URL),
@@ -53,7 +58,7 @@ export function useRealtime(topic, onMessage) {
     const fn = (payload) => handlerRef.current && handlerRef.current(payload);
     if (!listeners.has(topic)) listeners.set(topic, new Set());
     listeners.get(topic).add(fn);
-    if (client.connected) subscribeTopic(topic);
+    if (client?.connected) subscribeTopic(topic);
 
     return () => {
       const handlers = listeners.get(topic);

@@ -9,6 +9,13 @@ const INVENTORY_BASE_URL = import.meta.env.VITE_INVENTORY_API_URL || BASE_URL;
 const LOYALTY_BASE_URL = import.meta.env.VITE_LOYALTY_API_URL || BASE_URL;
 const PAYMENT_BASE_URL = import.meta.env.VITE_PAYMENT_API_URL || BASE_URL;
 const AI_BASE_URL = import.meta.env.VITE_AI_API_URL || BASE_URL;
+// FIX: trước đây không có biến riêng cho realtime-service nên lib/ws.js phải dùng tạm
+// BASE_URL (URL của identity-service) để suy ra địa chỉ WebSocket — identity-service không
+// có endpoint "/ws" và yêu cầu đăng nhập trên mọi path, nên trình duyệt luôn bị CORS chặn
+// (thiếu Access-Control-Allow-Credentials) và STOMP client cứ retry vô hạn. Không được lùi về
+// BASE_URL: nếu chưa cấu hình realtime-service thì tắt realtime an toàn, thay vì kết nối nhầm
+// identity-service và tạo lỗi CORS liên tục.
+const REALTIME_BASE_URL = import.meta.env.VITE_REALTIME_API_URL || null;
 const TOKEN_KEY = 'namthang.token';
 // MỚI (kiến trúc microservices): access token nay chỉ sống 15 phút (trước là 1 ngày) nên cần
 // refresh token dài hạn để tự làm mới mà không bắt khách đăng nhập lại liên tục — xem
@@ -212,4 +219,4 @@ export const api = {
   },
 };
 
-export { ApiError, BASE_URL };
+export { ApiError, BASE_URL, REALTIME_BASE_URL };
