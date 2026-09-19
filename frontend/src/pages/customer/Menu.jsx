@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Check, MapPin, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import ProductCard from '../../components/ProductCard';
@@ -7,6 +8,7 @@ import ProductModal from '../../components/ProductModal';
 import Loading from '../../components/Loading';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../lib/useLanguage';
+import { useToast } from '../../context/ToastContext';
 import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
 import './menu-modern.css';
 
@@ -16,6 +18,7 @@ export default function Menu() {
   const searchQuery = searchParams.get('q') || '';
   const navigate = useNavigate();
   const { tableCode, setTableCode, setFulfillment } = useCart();
+  const { push } = useToast();
 
   // Hiển thị menu dự phòng ngay lập tức. API thật chỉ chạy nền để thay dữ liệu khi
   // catalog-service sẵn sàng; khách không còn phải nhìn "Đang tải" trong lúc chờ.
@@ -24,6 +27,9 @@ export default function Menu() {
   const [toppings, setToppings] = useState(DEMO_TOPPINGS);
   const [activeCategory, setActiveCategory] = useState(null);
   const [openProduct, setOpenProduct] = useState(null);
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
+  const [tablePickerLoading, setTablePickerLoading] = useState(false);
+  const [tablesForPicker, setTablesForPicker] = useState([]);
   // MỚI: Quản lý sửa món/danh mục/topping ở nơi khác thì trang này tự tải lại, không cần F5 —
   // xem CatalogEventsProducer (catalog-service) + CatalogInventoryFanoutConsumer (realtime-service).
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -57,6 +63,27 @@ export default function Menu() {
     return () => { active = false; };
   }, [activeCategory, searchQuery, catalogVersion]);
 
+  const openTablePicker = async () => {
+    setTablePickerOpen(true);
+    setTablePickerLoading(true);
+    try {
+      const list = await api.get('/tables/available');
+      setTablesForPicker(Array.isArray(list) ? list : []);
+    } catch (error) {
+      setTablesForPicker([]);
+      push(error.message || 'Không thể tải danh sách bàn', 'error');
+    } finally {
+      setTablePickerLoading(false);
+    }
+  };
+
+  const changeTable = (table) => {
+    setTableCode(table.code);
+    setFulfillment({ orderType: 'DINE_IN' });
+    setTablePickerOpen(false);
+    push(`Đã chuyển phiên gọi món sang ${table.name}`, 'success');
+  };
+
   return (
     <div className="menu-page">
       {tableCode && (
@@ -65,7 +92,7 @@ export default function Menu() {
             <b>{english ? `Ordering for Table ${tableCode}` : `Đang gọi món cho Bàn ${tableCode}`}</b>
             <small>{english ? 'Items will be added to this table’s order.' : 'Món sẽ được thêm vào đơn của bàn này.'}</small>
           </div>
-          <button className="btn" onClick={() => setTableCode(null)}>
+          <button className="btn" onClick={openTablePicker}>
             {english ? 'Change table' : 'Đổi bàn'}
           </button>
         </div>
@@ -107,6 +134,22 @@ export default function Menu() {
       </div>
 
       {openProduct && <ProductModal product={openProduct} toppings={toppings} onClose={() => setOpenProduct(null)} />}
+      {tablePickerOpen && (
+        <div className="modal-backdrop" onMouseDown={() => setTablePickerOpen(false)}>
+          <section className="menu-table-picker" role="dialog" aria-modal="true" aria-labelledby="change-table-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="menu-table-picker-heading"><div><span><MapPin size={16} /> ĐỔI BÀN</span><h2 id="change-table-title">Chọn bàn mới</h2><p>Chỉ các bàn đang trống mới có thể nhận phiên gọi món này.</p></div><button type="button" onClick={() => setTablePickerOpen(false)} aria-label="Đóng"><X size={18} /></button></div>
+            {tablePickerLoading ? <Loading label="Đang tìm bàn trống…" /> : <div className="menu-table-grid">
+              {tablesForPicker.filter((table) => table.status === 'AVAILABLE' || table.code === tableCode).map((table) => {
+                const current = table.code === tableCode;
+                return <button type="button" key={table.id} className={current ? 'current' : ''} disabled={current} onClick={() => changeTable(table)}>
+                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : 'Chuyển sang bàn này'}</span>
+                </button>;
+              })}
+            </div>}
+            {!tablePickerLoading && tablesForPicker.filter((table) => table.status === 'AVAILABLE' && table.code !== tableCode).length === 0 && <p className="empty">Hiện chưa có bàn trống khác. Vui lòng gọi nhân viên hỗ trợ.</p>}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
