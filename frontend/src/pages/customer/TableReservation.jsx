@@ -222,6 +222,9 @@ export default function TableReservation() {
       setEditing(false);
       loadTables();
       loadCandidates();
+      // Sau khi lưu, phần mã đặt bàn và trạng thái nằm ở đầu trang. Đưa khách về đúng
+      // vị trí đó thay vì để họ kẹt ở cuối form, tưởng rằng thao tác chưa hoàn tất.
+      window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'smooth' }));
     } catch (error) {
       push(error.message || 'Không thể đặt bàn', 'error');
     } finally {
