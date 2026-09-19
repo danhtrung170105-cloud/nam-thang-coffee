@@ -29,16 +29,29 @@ export default function WaiterTables() {
   const { user } = useAuth();
   const navItems = staffNavForRole(user?.role);
   const [tables, setTables] = useState(null);
-  const [orders, setOrders] = useState([]);
-  const [reservations, setReservations] = useState([]);
+  const [orders, setOrders] = useState(null);
+  const [reservations, setReservations] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const { push } = useToast();
   const navigate = useNavigate();
 
-  const load = () => {
-    api.get('/tables').then(setTables).catch(() => setTables([]));
-    api.get('/orders').then(setOrders).catch(() => setOrders([]));
-    api.get('/reservations', { date: today() }).then(setReservations).catch(() => setReservations([]));
+  const load = async () => {
+    try {
+      const [nextTables, nextOrders, nextReservations] = await Promise.all([
+        api.get('/tables'),
+        api.get('/orders'),
+        api.get('/reservations', { date: today() }),
+      ]);
+      // Chỉ thay toàn bộ màn hình sau khi đã có đủ dữ liệu bàn, đơn và đặt bàn.
+      // Tránh việc hiện bàn là trống rồi một lát sau mới nhảy thành "đang sử dụng".
+      setTables(nextTables);
+      setOrders(nextOrders);
+      setReservations(nextReservations);
+      setLoadError('');
+    } catch {
+      setLoadError('Không thể tải đầy đủ tình trạng bàn và đơn hàng. Vui lòng thử lại.');
+    }
   };
 
   useEffect(load, []);
@@ -47,7 +60,7 @@ export default function WaiterTables() {
 
   const activeOrderByTable = useMemo(() => {
     const map = {};
-    orders.filter((o) => ACTIVE.has(o.status)).forEach((o) => {
+    (orders || []).filter((o) => ACTIVE.has(o.status)).forEach((o) => {
       if (o.table) map[o.table.code] = o;
     });
     return map;
@@ -55,7 +68,7 @@ export default function WaiterTables() {
 
   // Đơn mang về/giao hàng không gắn bàn nên không hiện trong sơ đồ bàn — liệt kê riêng để nhân viên không bỏ sót.
   const floatingOrders = useMemo(
-    () => orders.filter((o) => !o.table && ACTIVE.has(o.status)),
+    () => (orders || []).filter((o) => !o.table && ACTIVE.has(o.status)),
     [orders]
   );
 
@@ -63,7 +76,7 @@ export default function WaiterTables() {
   // gần nhất cần nhân viên chú ý (đang dùng, hoặc lượt sắp tới còn chờ khách tới) để không rối.
   const reservationByTableId = useMemo(() => {
     const map = {};
-    reservations
+    (reservations || [])
       .filter((r) => RESERVATION_ACTIONABLE.has(r.status))
       .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
       .forEach((r) => {
@@ -139,14 +152,19 @@ export default function WaiterTables() {
         </div>
       </div>
 
-      {tables !== null && tables.length > 0 && (
+      {tables !== null && orders !== null && reservations !== null && tables.length > 0 && (
         <div className="list-search" style={{ marginTop: 18 }}>
           <Search size={15} />
           <input placeholder="Tìm theo mã hoặc tên bàn..." value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       )}
 
-      {tables === null ? (
+      {loadError && tables === null ? (
+        <div className="empty">
+          <p>{loadError}</p>
+          <button className="btn dark" onClick={load}>Tải lại</button>
+        </div>
+      ) : tables === null || orders === null || reservations === null ? (
         <Loading />
       ) : filteredTables.length === 0 ? (
         <p className="empty">Không tìm thấy bàn phù hợp.</p>
