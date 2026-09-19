@@ -16,6 +16,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import "./community-memories.css";
 import "./community-date-picker.css";
+import "./community-memories-feedback.css";
 
 export const memoryFallback = [
   {
@@ -120,6 +121,7 @@ export default function CommunityMemories() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [submitting, setSubmitting] = useState(false);
   const [query, setQuery] = useState("");
   const [date, setDate] = useState("");
   const [period, setPeriod] = useState("all");
@@ -185,6 +187,8 @@ export default function CommunityMemories() {
   };
   const submit = async (event) => {
     event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       if (editing) await api.patch(`/customer-memories/${editing}`, form);
       else await api.post("/customer-memories", form);
@@ -198,6 +202,8 @@ export default function CommunityMemories() {
       );
     } catch (error) {
       push(error.message || "Không thể lưu kỷ niệm", "error");
+    } finally {
+      setSubmitting(false);
     }
   };
   const edit = (memory) => {
@@ -248,6 +254,7 @@ export default function CommunityMemories() {
     setForm(emptyForm);
     setFormOpen(true);
   };
+  const canSubmitMemory = user?.role === "CUSTOMER";
   return (
     <section className="community-memories">
       <div className="community-hero">
@@ -274,22 +281,33 @@ export default function CommunityMemories() {
           <span>{language === "en" ? "MEMORIES FROM OUR GUESTS" : "KỶ NIỆM TỪ KHÁCH HÀNG"}</span>
           <h2>{language === "en" ? "Moments worth retelling" : "Những năm tháng được kể lại"}</h2>
         </div>
-        {user ? (
+        {canSubmitMemory ? (
           <button onClick={openForm}>
             <Plus size={16} /> {language === "en" ? "Write a memory" : "Viết kỷ niệm"}
           </button>
+        ) : user ? (
+          <span className="memory-role-note">
+            {language === "en"
+              ? "Only customer accounts can share memories"
+              : "Chỉ tài khoản khách hàng có thể chia sẻ kỷ niệm"}
+          </span>
         ) : (
           <Link to="/dang-nhap">{language === "en" ? "Sign in to share →" : "Đăng nhập để chia sẻ →"}</Link>
         )}
       </div>
       {formOpen && (
-        <form className="memory-form" onSubmit={submit}>
+        <form
+          className={`memory-form${submitting ? " is-submitting" : ""}`}
+          onSubmit={submit}
+          aria-busy={submitting}
+        >
           <div>
             <b>{editing ? "Chỉnh sửa kỷ niệm" : "Viết một kỷ niệm mới"}</b>
             <button
               type="button"
               aria-label="Đóng"
               onClick={() => setFormOpen(false)}
+              disabled={submitting}
             >
               <X size={17} />
             </button>
@@ -324,9 +342,21 @@ export default function CommunityMemories() {
               alt="Ảnh xem trước"
             />
           )}
-          <button className="memory-submit">
-            {editing ? "Lưu thay đổi" : "Đăng kỷ niệm"}
+          <button className="memory-submit" disabled={submitting}>
+            {submitting
+              ? editing
+                ? "Đang lưu thay đổi…"
+                : "Đang gửi kỷ niệm…"
+              : editing
+                ? "Lưu thay đổi"
+                : "Đăng kỷ niệm"}
           </button>
+          {submitting && (
+            <div className="memory-submit-loading" role="status">
+              <span className="memory-spinner" aria-hidden="true" />
+              {editing ? "Đang lưu thay đổi…" : "Đang gửi kỷ niệm…"}
+            </div>
+          )}
         </form>
       )}
       <div className="memory-tools">
