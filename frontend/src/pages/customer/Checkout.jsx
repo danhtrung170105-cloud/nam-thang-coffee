@@ -11,7 +11,6 @@ import './checkout-payment.css';
 import './loyalty-checkout-feedback.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
-const DEMO_TABLE_CODES = new Set(Array.from({ length: 36 }, (_, index) => `T${String(index + 1).padStart(2, '0')}`));
 function GatewayQr({ url, data, alt }) {
   const [image, setImage] = useState(url || '');
   useEffect(() => {
@@ -121,26 +120,25 @@ export default function Checkout() {
     setActiveTableOrder(null);
     if (!code) return;
     const normalizedCode = code.trim().toUpperCase();
-    // Order service chưa được triển khai trên cloud, nên kiểm tra ngay theo danh sách
-    // 36 bàn chuẩn (T01–T36). Khi service chạy, nó vẫn là nguồn xác nhận trạng thái bàn.
-    if (!DEMO_TABLE_CODES.has(normalizedCode)) {
-      setTableError('Không tìm thấy bàn với mã này');
-      return;
-    }
-    const number = Number(normalizedCode.slice(1));
-    const table = { code: normalizedCode, name: `Bàn ${normalizedCode}`, status: 'AVAILABLE', floor: Math.ceil(number / 6) };
-    setTableInfo(table);
-    setTableCode(table.code);
     try {
+      // Không tự tạo T01–T36 ở trình duyệt: chỉ bàn do order-service trả về mới được
+      // dùng để tạo đơn, nhờ đó menu/checkout/đặt bàn luôn dùng cùng một dữ liệu.
+      const table = await api.get(`/tables/lookup/${encodeURIComponent(normalizedCode)}`);
+      setTableInfo(table);
+      setTableCode(table.code);
+      try {
       const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
-      if (session.active) {
-        setActiveTableOrder(session);
-        setPromoPreview(null);
-        setPromoError('');
-        setRedeemPoints(0);
+        if (session.active) {
+          setActiveTableOrder(session);
+          setPromoPreview(null);
+          setPromoError('');
+          setRedeemPoints(0);
+        }
+      } catch {
+        // Bàn đã xác thực được; lỗi tải bill đang mở không được biến thành lỗi "không tìm thấy bàn".
       }
-    } catch {
-      // Without an open bill, checkout continues with the normal new-order flow.
+    } catch (lookupError) {
+      setTableError(lookupError.message || 'Không tìm thấy hoặc không tải được thông tin bàn');
     }
   };
 

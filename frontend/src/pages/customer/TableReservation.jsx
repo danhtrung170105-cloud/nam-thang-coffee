@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { useRealtime } from '../../lib/ws';
+import { useCart } from '../../context/CartContext';
 import './table-reservation.css';
 import './table-reservation-polish.css';
 import './table-reservation-floorplan.css';
@@ -22,10 +23,8 @@ const ALL_FLOORS = [1, 2, 3, 4, 5, 6];
 const DURATIONS = [1, 2, 3, 4];
 const TIME_OPTIONS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
 const GUEST_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
-const DEMO_TABLES = Array.from({ length: 36 }, (_, index) => {
-  const number = index + 1;
-  return { id: number, code: `T${String(number).padStart(2, '0')}`, name: `Bàn ${String(number).padStart(2, '0')}`, capacity: number % 2 ? 2 : 4, floor: Math.floor(index / 6) + 1, status: 'AVAILABLE' };
-});
+const reservationTableCode = (reservation) =>
+  reservation?.tableCode || reservation?.tableName?.match(/T\d+/i)?.[0]?.toUpperCase() || null;
 
 // Cộng số giờ vào 1 mốc "HH:mm" dạng chuỗi để hiển thị xem trước giờ kết thúc, không cần
 // dựng Date đầy đủ (khớp cách backend tính LocalDateTime.plusHours nhưng chỉ để hiển thị).
@@ -96,7 +95,8 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, editi
 
 export default function TableReservation() {
   const { push } = useToast();
-  const [tables, setTables] = useState(DEMO_TABLES);
+  const { tableCode, setTableCode, setFulfillment } = useCart();
+  const [tables, setTables] = useState([]);
   const [floor, setFloor] = useState(1);
   const [selected, setSelected] = useState(null);
   const [reservation, setReservation] = useState(null);
@@ -113,8 +113,8 @@ export default function TableReservation() {
   const loadTables = () =>
     api
       .get('/tables/available')
-      .then((list) => setTables(list?.length ? list : DEMO_TABLES))
-      .catch(() => setTables(DEMO_TABLES));
+      .then((list) => setTables(Array.isArray(list) ? list : []))
+      .catch(() => setTables([]));
 
   const loadReservation = (code) =>
     api
@@ -138,6 +138,18 @@ export default function TableReservation() {
     const code = localStorage.getItem('namthang.reservation');
     if (code) loadReservation(code);
   }, []);
+
+  // Mã bàn trong menu không phải dữ liệu riêng: khi khách có một đặt chỗ đang hiệu lực,
+  // đặt chỗ là nguồn sự thật. Ghi đè mã cũ còn trong localStorage (ví dụ T02) bằng đúng
+  // bàn đã đặt (ví dụ T15), để gọi món và đặt bàn không thể hiển thị hai bàn khác nhau.
+  useEffect(() => {
+    if (!reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
+    const code = reservationTableCode(reservation);
+    if (code && code !== tableCode) {
+      setTableCode(code);
+      setFulfillment({ orderType: 'DINE_IN' });
+    }
+  }, [reservation, setFulfillment, setTableCode, tableCode]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(loadCandidates, [form.date, form.time, form.durationHours, form.guests]);

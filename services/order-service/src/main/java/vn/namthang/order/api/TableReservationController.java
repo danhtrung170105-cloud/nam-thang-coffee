@@ -56,7 +56,7 @@ public class TableReservationController {
 
   public record TableCandidate(Long id, String code, String name, int capacity, int floor) {}
 
-  public record Response(String code, Long tableId, String tableName, int floor, String name, String phone,
+  public record Response(String code, Long tableId, String tableCode, String tableName, int floor, String name, String phone,
       String date, String time, int durationHours, String endTime, int guests, String note,
       String status, boolean canModify, boolean reminderSent, boolean arrivalAttentionSent) {}
 
@@ -366,7 +366,7 @@ public class TableReservationController {
   }
 
   private Response dto(TableReservation r) {
-    return new Response(r.code, r.table.id, r.table.name, r.table.floor, r.customerName, r.phone,
+    return new Response(r.code, r.table.id, r.table.code, r.table.name, r.table.floor, r.customerName, r.phone,
         r.visitDate, r.visitTime, r.durationHours, r.endTime == null ? null : r.endTime.toString(),
         r.guests, r.note, r.status.name(), r.status == BookingStatus.CONFIRMED, r.reminderSent,
         r.arrivalAttentionSent);
