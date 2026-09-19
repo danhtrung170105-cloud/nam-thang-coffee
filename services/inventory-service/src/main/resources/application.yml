@@ -31,6 +31,12 @@ services:
   identity-base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
 
 kafka:
+  security:
+    protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
+    sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
+    ssl-truststore-location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:}
+    ssl-truststore-type: ${KAFKA_SSL_TRUSTSTORE_TYPE:PEM}
   topics:
     inventory-events: namthang.inventory-events
 

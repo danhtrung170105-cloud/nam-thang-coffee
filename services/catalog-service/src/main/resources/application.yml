@@ -25,6 +25,12 @@ app:
     access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
 
 kafka:
+  security:
+    protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
+    sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
+    ssl-truststore-location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:}
+    ssl-truststore-type: ${KAFKA_SSL_TRUSTSTORE_TYPE:PEM}
   topics:
     catalog-events: namthang.catalog-events
 

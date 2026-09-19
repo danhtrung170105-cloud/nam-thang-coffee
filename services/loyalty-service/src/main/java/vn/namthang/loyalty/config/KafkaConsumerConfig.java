@@ -3,6 +3,9 @@ package vn.namthang.loyalty.config;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.CommonClientConfigs;
+import org.apache.kafka.common.config.SaslConfigs;
+import org.apache.kafka.common.config.SslConfigs;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -32,11 +35,17 @@ public class KafkaConsumerConfig {
   @Bean
   public ConsumerFactory<String, OrderEventDto> orderEventConsumerFactory(
       @Value("${spring.kafka.bootstrap-servers}") String bootstrapServers,
-      @Value("${spring.kafka.consumer.group-id}") String groupId) {
+      @Value("${spring.kafka.consumer.group-id}") String groupId,
+      @Value("${kafka.security.protocol:PLAINTEXT}") String securityProtocol,
+      @Value("${kafka.security.sasl-mechanism:}") String saslMechanism,
+      @Value("${kafka.security.sasl-jaas-config:}") String saslJaasConfig,
+      @Value("${kafka.security.ssl-truststore-location:}") String truststoreLocation,
+      @Value("${kafka.security.ssl-truststore-type:PEM}") String truststoreType) {
     Map<String, Object> props = new HashMap<>();
     props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
     props.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
     props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+    addAivenSecurity(props, securityProtocol, saslMechanism, saslJaasConfig, truststoreLocation, truststoreType);
 
     ObjectMapper mapper = new ObjectMapper()
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
@@ -49,6 +58,19 @@ public class KafkaConsumerConfig {
         props,
         new ErrorHandlingDeserializer<>(new StringDeserializer()),
         new ErrorHandlingDeserializer<>(jsonDeserializer));
+  }
+
+  private static void addAivenSecurity(Map<String, Object> props, String protocol, String mechanism,
+      String jaasConfig, String truststoreLocation, String truststoreType) {
+    if (!"PLAINTEXT".equalsIgnoreCase(protocol)) {
+      props.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, protocol);
+    }
+    if (!mechanism.isBlank()) props.put(SaslConfigs.SASL_MECHANISM, mechanism);
+    if (!jaasConfig.isBlank()) props.put(SaslConfigs.SASL_JAAS_CONFIG, jaasConfig);
+    if (!truststoreLocation.isBlank()) {
+      props.put(SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG, truststoreLocation);
+      props.put(SslConfigs.SSL_TRUSTSTORE_TYPE_CONFIG, truststoreType);
+    }
   }
 
   @Bean
