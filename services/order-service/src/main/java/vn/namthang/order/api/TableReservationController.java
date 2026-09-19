@@ -101,8 +101,9 @@ public class TableReservationController {
     r.table = table;
     apply(r, body, start, end, duration);
     r.status = BookingStatus.CONFIRMED;
-    table.status = TableStatus.RESERVED;
-    tables.save(table);
+    // Một lượt đặt trước không phải trạng thái vật lý của bàn. Nếu đổi T17 sang T16,
+    // T17 phải có thể xuất hiện lại ngay cho các khung giờ không trùng; trạng thái bàn
+    // chỉ đổi lúc khách check-in/hoàn tất dọn dẹp.
     reservations.save(r);
     events.tableChanged(table);
     return dto(r);
@@ -126,15 +127,13 @@ public class TableReservationController {
     r.table = table;
     apply(r, body, start, end, duration);
     r.updatedAt = Instant.now();
-    if (!previousTable.id.equals(table.id)) {
-      previousTable.status = TableStatus.AVAILABLE;
-      tables.save(previousTable);
-      events.tableChanged(previousTable);
-    }
-    table.status = TableStatus.RESERVED;
-    tables.save(table);
     reservations.save(r);
-    events.tableChanged(table);
+    // Không đổi status vật lý khi khách chỉ sửa đặt chỗ. Danh sách candidate được tính
+    // lại theo khoảng thời gian, vì vậy bàn cũ sáng lại ngay sau khi reservation lưu.
+    if (!previousTable.id.equals(table.id)) {
+      events.tableChanged(previousTable);
+      events.tableChanged(table);
+    }
     return dto(r);
   }
 
@@ -294,8 +293,8 @@ public class TableReservationController {
   private DiningTable validTableFor(Long tableId, int guests, boolean isCurrentReservationTable) {
     DiningTable table = tables.findById(tableId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy bàn"));
-    if (table.status != TableStatus.AVAILABLE && !isCurrentReservationTable) {
-      throw ApiException.conflict("Bàn này đã được đặt hoặc đang có khách sử dụng");
+    if (table.status == TableStatus.UNAVAILABLE && !isCurrentReservationTable) {
+      throw ApiException.conflict("Bàn này hiện không thể sử dụng");
     }
     if (table.capacity < guests) throw ApiException.conflict("Bàn không đủ chỗ cho số khách này");
     return table;
@@ -320,7 +319,10 @@ public class TableReservationController {
         .collect(Collectors.toSet());
     return tables.findAll().stream()
         .filter(t -> excludeTableId == null || !t.id.equals(excludeTableId))
-        .filter(t -> t.status == TableStatus.AVAILABLE)
+        // RESERVED/OCCUPIED/CLEANING là ảnh chụp trạng thái ở thời điểm hiện tại, không
+        // được dùng để khóa một bàn ở mọi giờ trong tương lai. Xung đột reservation bên
+        // trên mới là nguồn quyết định bàn có trống trong đúng khung giờ khách chọn hay không.
+        .filter(t -> t.status != TableStatus.UNAVAILABLE)
         .filter(t -> t.capacity >= guests)
         .filter(t -> !busy.contains(t.id))
         .sorted(Comparator.comparingInt((DiningTable t) -> t.capacity).thenComparing(t -> t.code))
