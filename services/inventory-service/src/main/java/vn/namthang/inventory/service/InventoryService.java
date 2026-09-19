@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Trừ/kiểm tra nguyên liệu theo công thức (recipe/BOM) — tương đương bản gốc
@@ -27,18 +29,57 @@ public class InventoryService {
     this.ingredients = ingredients;
   }
 
+  /**
+   * Kiểm tra theo tổng nguyên liệu của cả đơn. Ví dụ hai ly cùng dùng sữa phải cộng nhu
+   * cầu của hai ly trước khi so với tồn kho; không được kiểm tra từng ly rồi trừ âm thầm.
+   */
   public void ensureStockAvailable(List<OrderItemQty> items) {
-    for (OrderItemQty item : items) {
-      for (RecipeItem recipe : recipeItems.findByProductId(item.productId())) {
-        BigDecimal needed = recipe.qtyPerUnit.multiply(BigDecimal.valueOf(item.quantity()));
-        if (recipe.ingredient.stock.compareTo(needed) < 0) {
-          throw new IllegalStateException(
-              "Nguyên liệu " + recipe.ingredient.name + " không đủ để pha chế \"" + item.productName() + "\"");
-        }
-      }
+    Map<Long, RequiredIngredient> required = requiredIngredients(items);
+    List<String> shortages = required.values().stream()
+        .filter(entry -> entry.ingredient.stock.compareTo(entry.quantity) < 0)
+        .map(entry -> {
+          BigDecimal missing = entry.quantity.subtract(entry.ingredient.stock);
+          String unit = entry.ingredient.unit == null ? "" : " " + entry.ingredient.unit;
+          return entry.ingredient.name + " thiếu " + amount(missing) + unit
+              + " (cần " + amount(entry.quantity) + unit + ", còn " + amount(entry.ingredient.stock) + unit + ")";
+        })
+        .toList();
+    if (!shortages.isEmpty()) {
+      throw new IllegalStateException("Không đủ nguyên liệu để pha chế: " + String.join("; ", shortages));
     }
   }
 
+  /** Kiểm tra và trừ kho trong cùng một transaction để không thể trừ khi có nguyên liệu thiếu. */
+  @Transactional
+  public void ensureAndDeduct(List<OrderItemQty> items) {
+    ensureStockAvailable(items);
+    for (RequiredIngredient entry : requiredIngredients(items).values()) {
+      Ingredient ingredient = entry.ingredient;
+      ingredient.stock = ingredient.stock.subtract(entry.quantity);
+      ingredients.save(ingredient);
+    }
+  }
+
+  private Map<Long, RequiredIngredient> requiredIngredients(List<OrderItemQty> items) {
+    Map<Long, RequiredIngredient> required = new LinkedHashMap<>();
+    for (OrderItemQty item : items) {
+      for (RecipeItem recipe : recipeItems.findByProductId(item.productId())) {
+        BigDecimal needed = recipe.qtyPerUnit.multiply(BigDecimal.valueOf(item.quantity()));
+        required.compute(recipe.ingredient.id, (id, current) -> current == null
+            ? new RequiredIngredient(recipe.ingredient, needed)
+            : new RequiredIngredient(current.ingredient, current.quantity.add(needed)));
+      }
+    }
+    return required;
+  }
+
+  private String amount(BigDecimal value) {
+    return value.stripTrailingZeros().toPlainString();
+  }
+
+  private record RequiredIngredient(Ingredient ingredient, BigDecimal quantity) {}
+
+  /** @deprecated Chỉ giữ lại cho tương thích nội bộ; luồng pha chế dùng ensureAndDeduct(). */
   @Transactional
   public void deductForItems(List<OrderItemQty> items) {
     for (OrderItemQty item : items) {

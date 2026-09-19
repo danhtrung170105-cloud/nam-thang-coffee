@@ -29,8 +29,7 @@ public class InternalInventoryController {
 
   @PostMapping("/ensure-and-deduct")
   public void ensureAndDeduct(@RequestBody EnsureAndDeductRequest body) {
-    inventoryService.ensureStockAvailable(body.items());
-    inventoryService.deductForItems(body.items());
+    inventoryService.ensureAndDeduct(body.items());
   }
 
   public record LowStockCount(long count) {}
