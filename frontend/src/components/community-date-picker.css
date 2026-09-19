@@ -25,7 +25,10 @@
   color: transparent;
   caret-color: #5b4032;
 }
-.memory-date:focus-within .memory-date-hint { color: #765545; }
+/* Khi mở date picker, không để nhãn gợi ý phủ lên các phần ngày/tháng/năm native.
+   Nếu chưa chọn gì và rời focus thì nhãn sẽ hiện lại, giữ giao diện gọn gàng. */
+.memory-date:focus-within .memory-date-hint { display: none; }
+.memory-date:focus-within > input { color: #5b4032; }
 
 .memory-tools .memory-date-picker {
   display: grid;
