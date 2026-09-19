@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
 import { discountForPoints, formatVnd, ORDER_TYPE_LABEL, POINTS_PER_DISCOUNT_UNIT, pointsForOrderTotal } from '../../lib/format';
 import './checkout-payment.css';
+import './loyalty-checkout-feedback.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const DEMO_TABLE_CODES = new Set(Array.from({ length: 36 }, (_, index) => `T${String(index + 1).padStart(2, '0')}`));
@@ -40,6 +41,8 @@ export default function Checkout() {
   const [promoPreview, setPromoPreview] = useState(null);
   const [promoError, setPromoError] = useState('');
   const [loyaltyBalance, setLoyaltyBalance] = useState(null);
+  const [loyaltyStatus, setLoyaltyStatus] = useState('idle');
+  const [loyaltyReload, setLoyaltyReload] = useState(0);
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -65,13 +68,27 @@ export default function Checkout() {
     if (!user) {
       setLoyaltyBalance(null);
       setRedeemPoints(0);
+      setLoyaltyStatus('idle');
       return undefined;
     }
+    setLoyaltyBalance(null);
+    setLoyaltyStatus('loading');
+    // Điểm thưởng không được làm khách chờ mãi khi loyalty-service đang ngủ, chưa deploy
+    // hoặc Vercel chưa có VITE_LOYALTY_API_URL. Request có thể vẫn hoàn tất sau đó, nhưng
+    // sau 8 giây giao diện phải cho khách biết rõ và cho phép thử lại.
+    const loadingTimeout = window.setTimeout(() => {
+      if (active) setLoyaltyStatus('unavailable');
+    }, 8000);
     api.get('/loyalty/me')
-      .then((balance) => active && setLoyaltyBalance(balance))
-      .catch(() => active && setLoyaltyBalance(null));
-    return () => { active = false; };
-  }, [user]);
+      .then((balance) => {
+        if (!active) return;
+        setLoyaltyBalance(balance);
+        setLoyaltyStatus('ready');
+      })
+      .catch(() => active && setLoyaltyStatus('unavailable'))
+      .finally(() => window.clearTimeout(loadingTimeout));
+    return () => { active = false; window.clearTimeout(loadingTimeout); };
+  }, [user, loyaltyReload]);
 
   // MoMo confirms the payment server-to-server (IPN). Poll the order only while the
   // QR dialog is open so a customer gets an immediate receipt even if they scanned
@@ -440,7 +457,19 @@ export default function Checkout() {
             <div className="loyalty-checkout">
               <div className="loyalty-checkout-heading">
                 <span><Gift size={15} /> Điểm Năm Tháng</span>
-                {loyaltyBalance ? <small>Bạn có {loyaltyBalance.points.toLocaleString('vi-VN')} điểm</small> : <small>Đang tải điểm…</small>}
+                {loyaltyStatus === 'ready' ? (
+                  <small>Bạn có {(loyaltyBalance?.points ?? 0).toLocaleString('vi-VN')} điểm</small>
+                ) : loyaltyStatus === 'loading' ? (
+                  <small className="loyalty-loading"><LoaderCircle size={13} /> Đang tải điểm…</small>
+                ) : (
+                  <button
+                    className="loyalty-retry"
+                    type="button"
+                    onClick={() => setLoyaltyReload((current) => current + 1)}
+                  >
+                    Không tải được điểm · Thử lại
+                  </button>
+                )}
               </div>
               {activeTableOrder ? (
                 <small>Đơn này là món gọi thêm vào bill đang mở; điểm sẽ được dùng khi thanh toán toàn bộ hóa đơn.</small>
@@ -455,6 +484,8 @@ export default function Checkout() {
                     ))}
                   </div>
                 </>
+              ) : loyaltyStatus === 'unavailable' ? (
+                <small>Điểm thưởng tạm thời chưa kết nối được. Bạn vẫn có thể đặt món bình thường.</small>
               ) : (
                 <small>Chi tiêu đủ 10.000đ bạn nhận 1 điểm. Cần ít nhất 100 điểm và đơn từ 10.000đ để đổi giảm giá.</small>
               )}
