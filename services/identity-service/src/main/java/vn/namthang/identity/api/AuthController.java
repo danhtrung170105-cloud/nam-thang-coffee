@@ -98,7 +98,7 @@ public class AuthController {
     // JWT access token có thời hạn ngắn, nhưng không được cho phép người vừa bị khoá
     // tiếp tục dùng giao diện trong khoảng thời gian còn lại của token đó.
     if (!user.active) throw ApiException.unauthorized("Tài khoản đã bị khoá");
-    return toResponse(user);
+    return toProfile(user);
   }
 
   /** MỚI: đổi refresh token (đã hết hạn access token) lấy 1 cặp access+refresh mới — rotation. */
@@ -123,5 +123,11 @@ public class AuthController {
     String refreshToken = refreshTokens.issue(user.id);
     int points = loyalty.balanceOf(user.id);
     return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points);
+  }
+
+  /** Hồ sơ phiên hiện tại; không cấp thêm token mỗi lần giao diện kiểm tra trạng thái. */
+  private AuthResponse toProfile(User user) {
+    int points = loyalty.balanceOf(user.id);
+    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points);
   }
 }
