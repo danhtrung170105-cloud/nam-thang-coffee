@@ -74,8 +74,10 @@ export default function Checkout() {
       setLoyaltyStatus('idle');
       return undefined;
     }
-    setLoyaltyBalance(null);
-    setLoyaltyStatus('loading');
+    // Hiển thị quà chào mừng ngay từ đầu thay vì để khối này trống hoặc báo lỗi khi
+    // service vừa thức dậy. Số dư thật sẽ ghi đè ngay khi API phản hồi.
+    setLoyaltyBalance({ points: WELCOME_POINTS });
+    setLoyaltyStatus('fallback');
     // Điểm thưởng không được làm khách chờ mãi khi loyalty-service đang ngủ, chưa deploy
     // hoặc Vercel chưa có VITE_LOYALTY_API_URL. Request có thể vẫn hoàn tất sau đó, nhưng
     // sau 8 giây giao diện phải cho khách biết rõ và cho phép thử lại.
