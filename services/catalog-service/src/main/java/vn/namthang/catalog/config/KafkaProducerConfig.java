@@ -32,13 +32,14 @@ public class KafkaProducerConfig {
       @Value("${kafka.security.sasl-mechanism:}") String saslMechanism,
       @Value("${kafka.security.sasl-jaas-config:}") String saslJaasConfig,
       @Value("${kafka.security.ssl-truststore-location:}") String truststoreLocation,
+      @Value("${kafka.security.ssl-truststore-certificates:}") String truststoreCertificates,
       @Value("${kafka.security.ssl-truststore-type:PEM}") String truststoreType) {
     Map<String, Object> props = new HashMap<>();
     props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
     props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
     props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
     props.put(JsonSerializer.ADD_TYPE_INFO_HEADERS, false);
-    addAivenSecurity(props, securityProtocol, saslMechanism, saslJaasConfig, truststoreLocation, truststoreType);
+    addAivenSecurity(props, securityProtocol, saslMechanism, saslJaasConfig, truststoreLocation, truststoreCertificates, truststoreType);
     // Render (production) hiện CHƯA có Kafka broker nào chạy — bootstrap-servers sẽ
     // trỏ vào localhost:9092 không tồn tại. Mặc định KafkaProducer chờ tới max.block.ms
     // (60s) để lấy metadata trước khi báo lỗi, đủ lâu để chặn hẳn luồng HTTP đang tạo/
@@ -49,13 +50,16 @@ public class KafkaProducerConfig {
   }
 
   private static void addAivenSecurity(Map<String, Object> props, String protocol, String mechanism,
-      String jaasConfig, String truststoreLocation, String truststoreType) {
+      String jaasConfig, String truststoreLocation, String truststoreCertificates, String truststoreType) {
     if (!"PLAINTEXT".equalsIgnoreCase(protocol)) {
       props.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, protocol);
     }
     if (!mechanism.isBlank()) props.put(SaslConfigs.SASL_MECHANISM, mechanism);
     if (!jaasConfig.isBlank()) props.put(SaslConfigs.SASL_JAAS_CONFIG, jaasConfig);
-    if (!truststoreLocation.isBlank()) {
+    if (!truststoreCertificates.isBlank()) {
+      props.put(SslConfigs.SSL_TRUSTSTORE_CERTIFICATES_CONFIG, truststoreCertificates);
+      props.put(SslConfigs.SSL_TRUSTSTORE_TYPE_CONFIG, "PEM");
+    } else if (!truststoreLocation.isBlank()) {
       props.put(SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG, truststoreLocation);
       props.put(SslConfigs.SSL_TRUSTSTORE_TYPE_CONFIG, truststoreType);
     }

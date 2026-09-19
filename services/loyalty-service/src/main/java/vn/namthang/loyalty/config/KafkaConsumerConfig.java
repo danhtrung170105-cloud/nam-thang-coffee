@@ -40,12 +40,13 @@ public class KafkaConsumerConfig {
       @Value("${kafka.security.sasl-mechanism:}") String saslMechanism,
       @Value("${kafka.security.sasl-jaas-config:}") String saslJaasConfig,
       @Value("${kafka.security.ssl-truststore-location:}") String truststoreLocation,
+      @Value("${kafka.security.ssl-truststore-certificates:}") String truststoreCertificates,
       @Value("${kafka.security.ssl-truststore-type:PEM}") String truststoreType) {
     Map<String, Object> props = new HashMap<>();
     props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
     props.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
     props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-    addAivenSecurity(props, securityProtocol, saslMechanism, saslJaasConfig, truststoreLocation, truststoreType);
+    addAivenSecurity(props, securityProtocol, saslMechanism, saslJaasConfig, truststoreLocation, truststoreCertificates, truststoreType);
 
     ObjectMapper mapper = new ObjectMapper()
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
@@ -61,13 +62,16 @@ public class KafkaConsumerConfig {
   }
 
   private static void addAivenSecurity(Map<String, Object> props, String protocol, String mechanism,
-      String jaasConfig, String truststoreLocation, String truststoreType) {
+      String jaasConfig, String truststoreLocation, String truststoreCertificates, String truststoreType) {
     if (!"PLAINTEXT".equalsIgnoreCase(protocol)) {
       props.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, protocol);
     }
     if (!mechanism.isBlank()) props.put(SaslConfigs.SASL_MECHANISM, mechanism);
     if (!jaasConfig.isBlank()) props.put(SaslConfigs.SASL_JAAS_CONFIG, jaasConfig);
-    if (!truststoreLocation.isBlank()) {
+    if (!truststoreCertificates.isBlank()) {
+      props.put(SslConfigs.SSL_TRUSTSTORE_CERTIFICATES_CONFIG, truststoreCertificates);
+      props.put(SslConfigs.SSL_TRUSTSTORE_TYPE_CONFIG, "PEM");
+    } else if (!truststoreLocation.isBlank()) {
       props.put(SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG, truststoreLocation);
       props.put(SslConfigs.SSL_TRUSTSTORE_TYPE_CONFIG, truststoreType);
     }

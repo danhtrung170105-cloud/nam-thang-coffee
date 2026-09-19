@@ -42,6 +42,7 @@ kafka:
     sasl-mechanism: ${KAFKA_SASL_MECHANISM:}
     sasl-jaas-config: ${KAFKA_SASL_JAAS_CONFIG:}
     ssl-truststore-location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:}
+    ssl-truststore-certificates: ${KAFKA_SSL_TRUSTSTORE_CERTIFICATES:}
     ssl-truststore-type: ${KAFKA_SSL_TRUSTSTORE_TYPE:PEM}
   topics:
     order-events: namthang.order-events
