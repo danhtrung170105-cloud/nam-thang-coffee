@@ -20,4 +20,8 @@ public class CustomerMemory {
   public Instant createdAt = Instant.now();
   public Instant updatedAt = Instant.now();
   public int likes = 0;
+  /** Bài khách gửi hay sửa đều phải được quản lý duyệt trước khi công khai. */
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20)
+  public CustomerMemoryStatus status = CustomerMemoryStatus.PENDING;
 }

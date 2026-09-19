@@ -36,6 +36,7 @@ import TableManagement from './pages/manager/TableManagement';
 import InventoryManagement from './pages/manager/InventoryManagement';
 import PromotionManagement from './pages/manager/PromotionManagement';
 import StaffManagement from './pages/manager/StaffManagement';
+import MemoryModeration from './pages/manager/MemoryModeration';
 
 export default function App() {
   const { pathname } = useLocation();
@@ -176,6 +177,14 @@ export default function App() {
         element={
             <ProtectedRoute roles={['OWNER']}>
             <StaffManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/quan-ly/ky-niem"
+        element={
+          <ProtectedRoute roles={['MANAGER', 'OWNER']}>
+            <MemoryModeration />
           </ProtectedRoute>
         }
       />

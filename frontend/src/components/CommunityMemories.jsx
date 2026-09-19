@@ -193,7 +193,7 @@ export default function CommunityMemories() {
       setFormOpen(false);
       load();
       push(
-        editing ? "Đã cập nhật kỷ niệm" : "Đã lưu kỷ niệm của bạn",
+        editing ? "Đã gửi bản chỉnh sửa để quán duyệt lại" : "Đã gửi kỷ niệm. Quán sẽ duyệt trước khi hiển thị.",
         "success",
       );
     } catch (error) {
