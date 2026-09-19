@@ -4,6 +4,8 @@ import vn.namthang.inventory.api.dto.InventoryDtos.EnsureAndDeductRequest;
 import vn.namthang.inventory.service.InventoryService;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 /**
  * order-service gọi ĐỒNG BỘ endpoint này khi chuyển đơn sang PREPARING — kết hợp
  * ensureStockAvailable() + deductForOrder() của bản gốc trong 1 lần gọi (transaction cục
@@ -17,6 +19,12 @@ public class InternalInventoryController {
 
   public InternalInventoryController(InventoryService inventoryService) {
     this.inventoryService = inventoryService;
+  }
+
+  /** Endpoint đọc nhẹ để order-service kiểm tra/kích hoạt kho trước lúc pha chế. */
+  @GetMapping("/warm")
+  public Map<String, String> warm() {
+    return Map.of("status", "ready");
   }
 
   @PostMapping("/ensure-and-deduct")

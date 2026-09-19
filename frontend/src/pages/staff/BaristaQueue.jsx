@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Printer, Search } from 'lucide-react';
+import { LoaderCircle, Printer, Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -46,13 +46,31 @@ export default function BaristaQueue() {
   const navItems = staffNavForRole(user?.role);
   const [orders, setOrders] = useState(null);
   const [query, setQuery] = useState('');
+  const [inventoryStatus, setInventoryStatus] = useState('checking');
+  const [advancingOrderId, setAdvancingOrderId] = useState(null);
   const { push } = useToast();
 
   const load = () => {
     api.get('/orders').then(setOrders).catch(() => setOrders([]));
   };
 
-  useEffect(load, []);
+  const checkInventory = async () => {
+    setInventoryStatus('checking');
+    try {
+      const readiness = await api.get('/orders/kitchen-readiness');
+      const ready = readiness?.inventoryReady === true;
+      setInventoryStatus(ready ? 'ready' : 'unavailable');
+      return ready;
+    } catch {
+      setInventoryStatus('unavailable');
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    load();
+    checkInventory();
+  }, []);
   useRealtime('/topic/kitchen', load);
 
   const grouped = useMemo(() => {
@@ -75,7 +93,16 @@ export default function BaristaQueue() {
   }, [orders, query]);
 
   const advance = async (orderId, status) => {
+    if (advancingOrderId) return;
+    setAdvancingOrderId(orderId);
     try {
+      if (status === 'PREPARING') {
+        const inventoryReady = await checkInventory();
+        if (!inventoryReady) {
+          push('Kho nguyên liệu chưa sẵn sàng. Hệ thống chưa chuyển đơn sang pha chế; hãy kiểm tra lại sau ít phút.', 'error');
+          return;
+        }
+      }
       await api.patch(`/orders/${orderId}/status`, null, { value: status });
       push(status === 'PREPARING' ? 'Bắt đầu pha chế' : 'Món đã sẵn sàng', 'success');
       load();
@@ -84,6 +111,8 @@ export default function BaristaQueue() {
       push(inventoryConnectionError
         ? 'Không thể kết nối dịch vụ kho nguyên liệu. Kiểm tra cấu hình Inventory Service.'
         : (err.message || 'Không thể cập nhật'), 'error');
+    } finally {
+      setAdvancingOrderId(null);
     }
   };
 
@@ -97,6 +126,13 @@ export default function BaristaQueue() {
           <p>Realtime — đơn mới từ khách sẽ tự động hiện ở đây.</p>
         </div>
       </div>
+      {inventoryStatus === 'checking' && <p className="muted" style={{ marginTop: 10 }}><LoaderCircle className="spin" size={14} /> Đang kết nối kho nguyên liệu…</p>}
+      {inventoryStatus === 'unavailable' && (
+        <div className="form-error" style={{ marginTop: 10 }}>
+          Kho nguyên liệu chưa phản hồi. Đơn sẽ không bị chuyển trạng thái khi kho chưa sẵn sàng.
+          <button type="button" className="link-btn" onClick={checkInventory}>Kiểm tra lại</button>
+        </div>
+      )}
 
       <div className="list-search" style={{ marginTop: 18 }}>
         <Search size={15} />
@@ -139,7 +175,10 @@ export default function BaristaQueue() {
                   <footer>
                     <button className="ghost" onClick={() => { if (!printTicket(o)) push('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên rồi thử lại.', 'error'); }}><Printer size={14} /> In phiếu</button>
                     {col.action && (
-                      <button onClick={() => advance(o.id, col.action)}>{col.actionLabel}</button>
+                      <button disabled={advancingOrderId === o.id} onClick={() => advance(o.id, col.action)}>
+                        {advancingOrderId === o.id && <LoaderCircle className="spin" size={14} />}
+                        {advancingOrderId === o.id ? 'Đang xử lý…' : col.actionLabel}
+                      </button>
                     )}
                   </footer>
                 </div>

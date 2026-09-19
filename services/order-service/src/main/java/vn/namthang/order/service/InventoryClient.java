@@ -55,6 +55,19 @@ public class InventoryClient {
     }
   }
 
+  /**
+   * Kiểm tra kết nối kho không có tác dụng phụ. Bắt buộc dùng trước thao tác pha chế để
+   * không bấm chuyển trạng thái rồi mới phát hiện Render đang đánh thức inventory-service.
+   */
+  public boolean isReady() {
+    try {
+      client.get().uri("/internal/inventory/warm").retrieve().toBodilessEntity();
+      return true;
+    } catch (Exception ex) {
+      return false;
+    }
+  }
+
   public long lowStockCount() {
     try {
       LowStockCount r = client.get().uri("/internal/inventory/low-stock-count").retrieve().body(LowStockCount.class);
