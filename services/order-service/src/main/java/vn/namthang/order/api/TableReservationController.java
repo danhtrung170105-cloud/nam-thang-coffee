@@ -18,6 +18,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -38,6 +39,15 @@ import java.util.stream.Collectors;
 public class TableReservationController {
   private static final List<BookingStatus> ACTIVE =
       List.of(BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN, BookingStatus.USING);
+  // FIX (bàn đang có khách vãng lai ngồi nhưng vẫn hiện "còn trống"): candidateTables()/
+  // ensureNoConflict() trước đây CHỈ kiểm tra chồng lấn với các TableReservation khác, không
+  // biết gì về CafeOrder (đơn dine-in quét QR, không đi qua bước đặt bàn) đang mở trên cùng
+  // bàn đó ngay lúc này -> khách đặt online cho khung giờ bắt đầu ngay bây giờ vẫn thấy bàn
+  // đang có người ngồi là "còn trống". Chỉ áp dụng khi khung giờ khách chọn phủ thời điểm
+  // hiện tại (coversNow) vì với khung giờ trong tương lai không thể biết trước bàn có còn
+  // khách ngồi hay không.
+  private static final Set<OrderStatus> ACTIVE_ORDER_STATUSES =
+      EnumSet.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED);
   private static final int MIN_DURATION_HOURS = 1;
   private static final int MAX_DURATION_HOURS = 4;
   private static final int EXTENSION_HOURS = 1;
@@ -45,12 +55,14 @@ public class TableReservationController {
 
   private final TableReservationRepository reservations;
   private final DiningTableRepository tables;
+  private final OrderRepository orders;
   private final OrderEventsProducer events;
 
   public TableReservationController(TableReservationRepository reservations, DiningTableRepository tables,
-      OrderEventsProducer events) {
+      OrderRepository orders, OrderEventsProducer events) {
     this.reservations = reservations;
     this.tables = tables;
+    this.orders = orders;
     this.events = events;
   }
 
@@ -348,6 +360,20 @@ public class TableReservationController {
     if (conflict) {
       throw ApiException.conflict("Bàn đã có lượt đặt trong khung giờ này, vui lòng chọn bàn hoặc khung giờ khác");
     }
+    if (coversNow(start, end) && hasActiveDineInOrder(tableId)) {
+      throw ApiException.conflict("Bàn đang có khách ngồi ngay bây giờ, vui lòng chọn bàn hoặc khung giờ khác");
+    }
+  }
+
+  /** Khung giờ khách chọn có phủ thời điểm hiện tại không — chỉ lúc đó mới cần soi CafeOrder
+   * đang mở (đơn dine-in không đi qua đặt bàn nên chỉ "hiện tại" mới biết được có khách hay không). */
+  private boolean coversNow(LocalDateTime start, LocalDateTime end) {
+    LocalDateTime now = LocalDateTime.now();
+    return !start.isAfter(now) && end.isAfter(now);
+  }
+
+  private boolean hasActiveDineInOrder(Long tableId) {
+    return orders.findFirstByTable_IdAndStatusIn(tableId, ACTIVE_ORDER_STATUSES).isPresent();
   }
 
   /**
@@ -359,6 +385,11 @@ public class TableReservationController {
     Set<Long> busy = reservations.findAllOverlapping(start, end, ACTIVE).stream()
         .map(r -> r.table.id)
         .collect(Collectors.toSet());
+    if (coversNow(start, end)) {
+      orders.findByStatusIn(ACTIVE_ORDER_STATUSES).stream()
+          .filter(o -> o.table != null)
+          .forEach(o -> busy.add(o.table.id));
+    }
     return tables.findAll().stream()
         .filter(t -> excludeTableId == null || !t.id.equals(excludeTableId))
         // RESERVED/OCCUPIED/CLEANING là ảnh chụp trạng thái ở thời điểm hiện tại, không

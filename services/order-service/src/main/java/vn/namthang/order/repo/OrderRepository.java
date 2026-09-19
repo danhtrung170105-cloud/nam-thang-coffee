@@ -36,6 +36,9 @@ public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
 
   Optional<CafeOrder> findFirstByTable_IdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
 
+  /** Toàn bộ đơn đang "sống" (chưa thanh toán/kết thúc) — dùng để biết bàn nào đang thực sự có khách ngồi ngay bây giờ, không phụ thuộc vào có đặt trước hay không. */
+  List<CafeOrder> findByStatusIn(Collection<OrderStatus> statuses);
+
   Optional<CafeOrder> findFirstByTable_IdAndPaymentStatusAndStatusIn(
       Long tableId, PaymentStatus paymentStatus, Collection<OrderStatus> statuses);
 
