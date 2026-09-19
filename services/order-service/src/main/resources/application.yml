@@ -30,6 +30,9 @@ app:
 services:
   catalog-base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
   inventory-base-url: ${INVENTORY_SERVICE_URL:http://localhost:8084}
+  # Chỉ là lưới an toàn cho Render khi biến INVENTORY_SERVICE_URL chưa được khai báo.
+  # Biến INVENTORY_SERVICE_URL vẫn luôn được ưu tiên và nên được đặt ở dashboard Render.
+  inventory-render-fallback-url: ${INVENTORY_RENDER_FALLBACK_URL:https://namthang-inventory.onrender.com}
   loyalty-base-url: ${LOYALTY_SERVICE_URL:http://localhost:8085}
   identity-base-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
 

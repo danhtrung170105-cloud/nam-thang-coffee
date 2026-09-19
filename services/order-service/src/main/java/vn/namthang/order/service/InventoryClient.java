@@ -23,8 +23,24 @@ public class InventoryClient {
   public record EnsureAndDeductRequest(List<OrderItemQty> items) {}
   public record LowStockCount(long count) {}
 
-  public InventoryClient(RestClient.Builder builder, @Value("${services.inventory-base-url}") String baseUrl) {
-    this.client = builder.baseUrl(internalServiceBaseUrl(baseUrl)).build();
+  public InventoryClient(RestClient.Builder builder,
+      @Value("${services.inventory-base-url}") String baseUrl,
+      @Value("${services.inventory-render-fallback-url}") String renderFallbackUrl,
+      @Value("${RENDER_EXTERNAL_URL:}") String renderExternalUrl) {
+    // Một số bản deploy Render cũ chưa có INVENTORY_SERVICE_URL nên rơi về localhost.
+    // localhost của Order Service không phải Inventory Service, khiến hàng pha chế bị chặn
+    // vĩnh viễn dù kho public vẫn đang Live. Chỉ trên Render mới dùng fallback an toàn này;
+    // local/Docker vẫn giữ đúng localhost hoặc URL người chạy đã cấu hình.
+    String resolvedUrl = isLocalDefault(baseUrl) && renderExternalUrl != null && !renderExternalUrl.isBlank()
+        ? renderFallbackUrl
+        : baseUrl;
+    this.client = builder.baseUrl(internalServiceBaseUrl(resolvedUrl)).build();
+  }
+
+  private static boolean isLocalDefault(String baseUrl) {
+    if (baseUrl == null) return true;
+    String normalized = baseUrl.trim().toLowerCase();
+    return normalized.equals("http://localhost:8084") || normalized.equals("http://127.0.0.1:8084");
   }
 
   /**
