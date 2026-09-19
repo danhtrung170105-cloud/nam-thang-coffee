@@ -103,6 +103,10 @@ export default function CashierPayments() {
     });
   }, [orders]);
   const todayRevenue = paidToday.reduce((sum, order) => sum + Number(order.total || 0), 0);
+  const completedToday = useMemo(
+    () => paidToday.filter((order) => order.status === 'COMPLETED'),
+    [paidToday]
+  );
   const term = query.trim().toLowerCase();
   const filterForSearch = (list) => list.filter((order) => orderMatches(order, term));
 
@@ -125,7 +129,8 @@ export default function CashierPayments() {
   const searchedCash = filterForSearch(cashPending);
   const searchedGateway = filterForSearch(gatewayPending);
   const searchedPaid = filterForSearch(paidAwaitingCompletion);
-  const hasOrders = cashPending.length + gatewayPending.length + paidAwaitingCompletion.length > 0;
+  const searchedCompleted = filterForSearch(completedToday);
+  const hasOrders = cashPending.length + gatewayPending.length + paidAwaitingCompletion.length + completedToday.length > 0;
 
   return (
     <StaffShell navItems={navItems}>
@@ -179,6 +184,18 @@ export default function CashierPayments() {
               <OrderSummary order={order} />
               <p className="ok" style={{ fontSize: 12, marginTop: 12 }}>Đã nhận tiền qua {paymentMethodLabel(order)}.</p>
               {order.status === 'SERVED' ? <footer><button onClick={() => pay(order)} disabled={processingOrderId === order.id}>{processingOrderId === order.id ? 'Đang hoàn tất…' : 'Hoàn tất đơn'}</button></footer> : <p className="muted" style={{ fontSize: 12 }}>Đơn đang {String(STATUS_LABEL[order.status] || order.status).toLowerCase()}; chưa cần thao tác thu ngân.</p>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="work-heading"><CheckCircle2 size={18} /> Đã hoàn tất hôm nay <small>{completedToday.length}</small></div>
+      {searchedCompleted.length === 0 ? <p className="empty">{completedToday.length === 0 ? 'Chưa có đơn nào được hoàn tất hôm nay.' : 'Không tìm thấy đơn phù hợp.'}</p> : (
+        <div className="order-grid">
+          {searchedCompleted.map((order) => (
+            <div className="order-card" key={order.id}>
+              <OrderSummary order={order} />
+              <p className="ok" style={{ fontSize: 12, marginTop: 12 }}>Đã thu qua {paymentMethodLabel(order)} và hoàn tất đơn.</p>
             </div>
           ))}
         </div>
