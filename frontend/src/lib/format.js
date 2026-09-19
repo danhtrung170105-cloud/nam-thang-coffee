@@ -45,6 +45,17 @@ export const ORDER_TYPE_LABEL = {
   DELIVERY: 'Giao tận nơi',
 };
 
+// Nguồn nhãn phương thức thanh toán DUY NHẤT — dùng chung cho khách hàng
+// (theo dõi đơn), pha chế (phiếu in) và thu ngân, để không lệch chữ giữa các màn hình.
+export const PAYMENT_METHOD_LABEL = {
+  CASH: 'Tiền mặt',
+  QR: 'QR / Chuyển khoản',
+  CARD: 'Thẻ',
+  VNPAY: 'VNPay',
+  MOMO: 'MoMo',
+  ZALOPAY: 'ZaloPay',
+};
+
 // Khớp với LoyaltyService phía backend: 1 điểm / 10.000đ chi tiêu, 100 điểm đổi được 10.000đ giảm giá.
 export const POINTS_PER_DISCOUNT_UNIT = 100;
 export const DISCOUNT_PER_100_POINTS = 10000;

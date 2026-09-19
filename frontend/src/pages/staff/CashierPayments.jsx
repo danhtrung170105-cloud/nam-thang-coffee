@@ -5,21 +5,19 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
-import { formatDateTime, formatVnd, ORDER_TYPE_LABEL, STATUS_LABEL } from '../../lib/format';
+import { formatDateTime, formatVnd, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL, STATUS_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
 
-const METHODS = [
-  { value: 'CASH', label: 'Tiền mặt' },
-  { value: 'QR', label: 'QR / Chuyển khoản' },
-  { value: 'CARD', label: 'Thẻ' },
-];
+// Nhãn lấy từ PAYMENT_METHOD_LABEL dùng chung (lib/format.js) để luôn khớp chữ với
+// trang theo dõi đơn của khách và phiếu in ở pha chế.
+const METHODS = ['CASH', 'QR', 'CARD'].map((value) => ({ value, label: PAYMENT_METHOD_LABEL[value] }));
 
 const ONLINE_METHODS = new Set(['VNPAY', 'MOMO', 'ZALOPAY', 'QR', 'CARD']);
 
 function paymentMethodLabel(order) {
   const method = order.paymentMethod || order.payment?.method;
-  return ({ VNPAY: 'VNPay', MOMO: 'MoMo', ZALOPAY: 'ZaloPay', QR: 'QR / Chuyển khoản', CARD: 'Thẻ', CASH: 'Tiền mặt' })[method] || 'Thanh toán online';
+  return PAYMENT_METHOD_LABEL[method] || 'Thanh toán online';
 }
 
 function orderMatches(order, term) {
@@ -136,7 +134,7 @@ export default function CashierPayments() {
         </div>
       </div>
 
-      <div className="work-stats" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+      <div className="work-stats work-stats-2">
         <div className="stat"><span>CẦN THU TẠI QUẦY</span><h2>{cashPending.length}</h2></div>
         <div className="stat"><span>ĐÃ THU HÔM NAY</span><h2>{formatVnd(todayRevenue)}</h2><em>{paidToday.length} đơn đã nhận tiền</em></div>
       </div>

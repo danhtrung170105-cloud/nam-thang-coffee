@@ -5,7 +5,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
-import { formatDateTime, ORDER_TYPE_LABEL } from '../../lib/format';
+import { formatDateTime, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
 
@@ -16,8 +16,6 @@ const COLUMNS = [
   { status: 'READY', title: 'Sẵn sàng phục vụ', action: null, actionLabel: null },
 ];
 
-const PAYMENT_METHOD_LABEL = { CASH: 'Tiền mặt', QR: 'QR / chuyển khoản', CARD: 'Thẻ', VNPAY: 'VNPay', MOMO: 'MoMo', ZALOPAY: 'ZaloPay' };
-const ORDER_TYPE_DETAIL = { DINE_IN: 'Dùng tại quán', TAKEAWAY: 'Mang về', DELIVERY: 'Giao hàng' };
 const paymentDisplay = (order) => {
   if (order.paymentStatus === 'PAID') return `Đã thanh toán · ${PAYMENT_METHOD_LABEL[order.paymentMethod] || 'Thanh toán online'}`;
   if (['VNPAY', 'MOMO', 'ZALOPAY'].includes(order.paymentMethod)) return `Chờ thanh toán ${PAYMENT_METHOD_LABEL[order.paymentMethod]}`;
@@ -31,7 +29,7 @@ const money = (value) => `${Number(value || 0).toLocaleString('vi-VN')}đ`;
 function printTicket(order) {
   const ticket = window.open('', '_blank', 'width=420,height=720');
   if (!ticket) return false;
-  const orderType = ORDER_TYPE_DETAIL[order.orderType] || order.orderType || 'Chưa xác định';
+  const orderType = ORDER_TYPE_LABEL[order.orderType] || order.orderType || 'Chưa xác định';
   const payment = paymentDisplay(order);
   const lines = (order.items || []).map((item) => `<tr><td><b>${item.quantity} × ${escapeHtml(item.productName)}</b>${item.size ? `<br><small>Size ${escapeHtml(item.size)}</small>` : ''}${item.toppings ? `<br><small>+ ${escapeHtml(item.toppings)}</small>` : ''}</td><td><small>${money(item.unitPrice)} / món</small><b>${money(item.lineTotal)}</b></td></tr>`).join('');
   const customer = [order.customerName, order.customerPhone].filter(Boolean).map(escapeHtml).join(' · ') || 'Khách tại bàn';
@@ -72,6 +70,12 @@ export default function BaristaQueue() {
     checkInventory();
   }, []);
   useRealtime('/topic/kitchen', load);
+
+  useEffect(() => {
+    if (inventoryStatus !== 'unavailable') return undefined;
+    const retryId = window.setInterval(checkInventory, 20000);
+    return () => window.clearInterval(retryId);
+  }, [inventoryStatus]);
 
   const grouped = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -139,7 +143,7 @@ export default function BaristaQueue() {
         <input placeholder="Tìm theo mã đơn hoặc tên món..." value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
 
-      <div className="grid-2" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 24, alignItems: 'start' }}>
+      <div className="barista-columns">
         {COLUMNS.map((col) => (
           <div key={col.status}>
             <div className="work-heading">
@@ -155,7 +159,7 @@ export default function BaristaQueue() {
                     </h3>
                   </div>
                   <p className="muted" style={{ fontSize: 11, margin: '4px 0 8px' }}>
-                    {formatDateTime(o.createdAt)} · {ORDER_TYPE_DETAIL[o.orderType] || ORDER_TYPE_LABEL[o.orderType] || 'Chưa xác định'}
+                    {formatDateTime(o.createdAt)} · {ORDER_TYPE_LABEL[o.orderType] || 'Chưa xác định'}
                   </p>
                   <div className="barista-order-info">
                     <span>Bàn: <b>{o.table?.name || 'Không áp dụng'}</b></span>

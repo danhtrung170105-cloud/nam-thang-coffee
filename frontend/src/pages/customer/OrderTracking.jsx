@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { CheckCircle2, Circle, Coffee, Gift, ReceiptText } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
-import { formatDateTime, formatVnd, STATUS_LABEL, ORDER_TYPE_LABEL, pointsForOrderTotal } from '../../lib/format';
+import { formatDateTime, formatVnd, STATUS_LABEL, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL, pointsForOrderTotal } from '../../lib/format';
 import Loading from '../../components/Loading';
 
 const STEPS = ['CONFIRMED', 'PREPARING', 'READY', 'SERVED', 'COMPLETED'];
@@ -35,7 +35,7 @@ export default function OrderTracking() {
 
   const stepIndex = order.status === 'CANCELLED' ? -1 : STEPS.indexOf(order.status);
   const paid = order.paymentStatus === 'PAID';
-  const paymentMethod = order.paymentMethod === 'VNPAY' ? 'VNPay' : order.paymentMethod === 'MOMO' ? 'MoMo' : order.paymentMethod === 'ZALOPAY' ? 'ZaloPay' : 'Tiền mặt';
+  const paymentMethod = PAYMENT_METHOD_LABEL[order.paymentMethod] || 'Tiền mặt';
   const onlinePayment = ['VNPAY', 'MOMO', 'ZALOPAY'].includes(order.paymentMethod);
   const paymentMessage = paid
     ? `Thanh toán ${paymentMethod} đã thành công. Quán đang chuẩn bị đơn của bạn.`

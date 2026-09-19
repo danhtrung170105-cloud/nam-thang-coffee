@@ -4,6 +4,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/ai_db}
     username: ${DB_USER:namthang}
     password: ${DB_PASSWORD:namthang}
+    hikari:
+      # Trước đây KHÔNG đặt (mặc định Spring Boot là 10) — xem ghi chú tương tự ở
+      # loyalty-service/application.yml.
+      maximum-pool-size: ${DB_POOL_SIZE:2}
+      minimum-idle: ${DB_MIN_IDLE:1}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}
   sql:
     init:
       mode: always
@@ -31,7 +37,7 @@ ai:
   sync-interval-ms: ${AI_SYNC_INTERVAL_MS:300000}
   retrieval-top-k: ${AI_RETRIEVAL_TOP_K:6}
 
-server.port: 8087
+server.port: ${PORT:8087}
 
 management:
   endpoints:

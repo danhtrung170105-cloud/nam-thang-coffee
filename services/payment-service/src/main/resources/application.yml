@@ -26,7 +26,7 @@ zalopay:
 services:
   order-base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
 
-server.port: 8086
+server.port: ${PORT:8086}
 
 management:
   endpoints:

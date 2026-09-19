@@ -4,6 +4,13 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/loyalty_db}
     username: ${DB_USER:namthang}
     password: ${DB_PASSWORD:namthang}
+    hikari:
+      # Trước đây KHÔNG đặt (mặc định Spring Boot là 10) — cùng ai-service, có thể vượt
+      # quá ngân sách 15 connection của Supabase Session Pooler Free dùng chung cho cả 6
+      # service, làm identity/order/catalog bị chờ connection khi loyalty/ai đang bận.
+      maximum-pool-size: ${DB_POOL_SIZE:2}
+      minimum-idle: ${DB_MIN_IDLE:1}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}
   jpa:
     hibernate.ddl-auto: update
     open-in-view: false
@@ -19,7 +26,7 @@ app:
   jwt:
     secret: ${JWT_SECRET:namthang-dev-secret-change-me}
 
-server.port: 8085
+server.port: ${PORT:8085}
 
 management:
   endpoints:

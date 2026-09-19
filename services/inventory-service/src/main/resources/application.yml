@@ -5,7 +5,11 @@ spring:
     username: ${DB_USER:namthang}
     password: ${DB_PASSWORD:namthang}
     hikari:
-      maximum-pool-size: ${DB_POOL_SIZE:3}
+      # Giảm từ 3 xuống 2 để cả 6 service (identity/catalog/order giữ 3, inventory/
+      # loyalty/ai dùng 2) cộng lại vừa đúng ngân sách 15 connection của Supabase Session
+      # Pooler Free — inventory ít bị gọi hơn identity/order/catalog trong 3 luồng người
+      # dùng phản ánh chậm (đăng nhập/đặt hàng/thanh toán).
+      maximum-pool-size: ${DB_POOL_SIZE:2}
       minimum-idle: ${DB_MIN_IDLE:1}
       connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}
   jpa:

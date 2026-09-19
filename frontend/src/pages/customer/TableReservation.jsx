@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { TABLE_STATUS_LABEL, BOOKING_STATUS_LABEL } from '../../lib/format';
 import { useToast } from '../../context/ToastContext';
 import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
@@ -18,8 +19,6 @@ import './table-reservation-feedback.css';
 const today = new Date().toISOString().slice(0, 10);
 const floorCopy = { 1: ['Tầng 1 · Học tập', 'Gần quầy bar, thuận tiện lấy nước và học nhóm ngắn.'], 2: ['Tầng 2 · Học tập', 'Yên tĩnh, nhiều ánh sáng tự nhiên và gần kệ sách.'], 3: ['Tầng 3 · Làm việc', 'Bàn dài, ổ cắm riêng và booth gọi điện.'], 4: ['Tầng 4 · Làm việc', 'Không gian họp nhỏ, pantry và khu làm việc chung.'], 5: ['Tầng 5 · Gặp gỡ', 'Sofa lounge, phù hợp những cuộc trò chuyện riêng tư.'], 6: ['Tầng 6 · Gặp gỡ', 'Sân thượng thoáng, đón gió và ngắm hoàng hôn.'] };
 const floorPlan = { 1: { zone: 'Quầy bar & nhận món', detail: 'Lối vào chính · tiện lấy nước', access: 'Cửa chính', side: 'Quầy bánh', stairs: 'Cầu thang\nthang máy', window: 'Cửa kính mặt tiền' }, 2: { zone: 'Khu học yên tĩnh', detail: 'Ánh sáng dịu · kệ sách', access: 'Hành lang tầng 2', side: 'Kệ sách', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 3: { zone: 'Bàn dài làm việc', detail: 'Ổ cắm tại mỗi bàn', access: 'Hành lang tầng 3', side: 'Phone booth', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 4: { zone: 'Khu làm việc chung', detail: 'Gần pantry · hợp họp nhỏ', access: 'Hành lang tầng 4', side: 'Pantry', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 5: { zone: 'Sofa lounge', detail: 'Không gian trò chuyện ấm cúng', access: 'Hành lang tầng 5', side: 'Góc sách', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ panorama' }, 6: { zone: 'Sân thượng gặp gỡ', detail: 'Bàn ngoài trời · đón hoàng hôn', access: 'Cửa kính ra sân thượng', side: 'Quầy nước nhỏ', stairs: 'Cầu thang\nthang máy', window: 'Lan can kính' } };
-const statusLabel = { AVAILABLE: 'Còn trống', RESERVED: 'Đã được đặt', OCCUPIED: 'Đang có khách', PAYMENT_PENDING: 'Đang có khách', CLEANING: 'Đang dọn dẹp', UNAVAILABLE: 'Không thể sử dụng' };
-const BOOKING_STATUS_LABEL = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', CHECKED_IN: 'Đã đến quán', USING: 'Đang sử dụng', COMPLETED: 'Đã hoàn thành', CANCELLED: 'Đã hủy', NO_SHOW: 'Không đến' };
 const mapTableCode = (table) => `B${String(table.code || table.name || '').replace(/\D/g, '').padStart(2, '0')}`;
 const ALL_FLOORS = [1, 2, 3, 4, 5, 6];
 const DURATIONS = [1, 2, 3, 4];
@@ -76,7 +75,7 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, editi
                 disabled={!selectable}
                 onClick={() => onSelect(table)}
                 className={`${active ? 'selected ' : ''}${!visuallyAvailable ? 'unavailable' : ''}`}
-                title={`${table.name} · ${statusLabel[table.status] || 'Còn trống'}`}
+                title={`${table.name} · ${TABLE_STATUS_LABEL[table.status] || 'Trống'}`}
               >
                 <b>{mapTableCode(table)}</b>
                 <small>{table.capacity} chỗ</small>
