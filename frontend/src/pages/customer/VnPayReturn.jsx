@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { api } from '../../lib/api';
 
@@ -11,6 +11,7 @@ import { api } from '../../lib/api';
  */
 export default function VnPayReturn() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [state, setState] = useState('loading'); // loading | success | fail
   const [orderCode, setOrderCode] = useState(null);
 
@@ -30,6 +31,16 @@ export default function VnPayReturn() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Trang trả về chỉ xác thực giao dịch; hóa đơn mới là nơi khách cần ở lại để xem món,
+  // số tiền và tiến độ pha chế. Tự chuyển sau một nhịp ngắn để vẫn kịp đọc xác nhận.
+  useEffect(() => {
+    if (state !== 'success' || !orderCode) return undefined;
+    const timer = window.setTimeout(() => {
+      navigate(`/don-hang/${orderCode}`, { replace: true });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [state, orderCode, navigate]);
+
   return (
     <div className="menu-layout" style={{ justifyItems: 'center', textAlign: 'center', padding: '60px 16px' }}>
       <div className="panel" style={{ maxWidth: 420 }}>
@@ -43,10 +54,10 @@ export default function VnPayReturn() {
           <>
             <CheckCircle2 size={36} color="#2e7d32" />
             <h2 style={{ marginTop: 12 }}>Thanh toán VNPay thành công</h2>
-            <p className="muted">Cảm ơn bạn! Quán đã nhận được tiền và đang chuẩn bị đơn của bạn.</p>
+            <p className="muted">Cảm ơn bạn! Đang mở hóa đơn và theo dõi đơn cho bạn.</p>
             {orderCode && (
               <Link className="btn dark" style={{ marginTop: 16, display: 'inline-flex' }} to={`/don-hang/${orderCode}`}>
-                Xem hóa đơn và theo dõi đơn
+                Xem hóa đơn ngay
               </Link>
             )}
           </>
