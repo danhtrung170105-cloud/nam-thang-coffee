@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { useRealtime } from '../../lib/ws';
@@ -43,7 +43,7 @@ function formatHHmm(isoLike) {
   return isoLike.slice(11, 16);
 }
 
-function FloorPlan({ floor, tables, selected, candidateIds, reservation, onSelect }) {
+function FloorPlan({ floor, tables, selected, candidateIds, reservation, editing, onSelect }) {
   const meta = floorPlan[floor] || floorPlan[1];
   return (
     <section className="reservation-intro reservation-floorplan">
@@ -64,7 +64,7 @@ function FloorPlan({ floor, tables, selected, candidateIds, reservation, onSelec
         </div>
         <div className={`plan-tables layout-${floor}`} aria-label="Các bàn trên tầng">
           {tables.map((table) => {
-            const selectable = candidateIds.has(table.id) || (reservation?.tableId === table.id && reservation.canModify);
+            const selectable = (!reservation || editing) && (candidateIds.has(table.id) || (editing && reservation?.tableId === table.id && reservation.canModify));
             const active = selected?.id === table.id;
             return (
               <button
@@ -104,6 +104,9 @@ export default function TableReservation() {
   const [reminderHandledFor, setReminderHandledFor] = useState(null);
   const [switchPrompt, setSwitchPrompt] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editFormRef = useRef(null);
 
   const loadTables = () =>
     api
@@ -162,8 +165,24 @@ export default function TableReservation() {
   const previewEnd = form.time && form.durationHours ? addHoursToTime(form.time, +form.durationHours) : '';
   const activeReservation = reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status) ? reservation : null;
 
+  // Sau khi bấm "Sửa đặt bàn", form có thể vừa được React render nên cuộn ở effect
+  // để người dùng luôn nhìn thấy phần cần chỉnh ngay, kể cả màn hình điện thoại dài.
+  useEffect(() => {
+    if (editing && selected && editFormRef.current) {
+      editFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [editing, selected]);
+
+  // Thay đổi ngày/giờ/thời lượng có thể làm bàn cũ không còn trống. Không được giữ
+  // bàn đó trong form, vì khách sẽ tưởng vẫn đặt được dù danh sách đã cập nhật.
+  useEffect(() => {
+    if (!selected || !editing) return;
+    const isCurrentReservationTable = activeReservation?.tableId === selected.id;
+    if (!candidateIds.has(selected.id) && !isCurrentReservationTable) setSelected(null);
+  }, [activeReservation?.tableId, candidateIds, editing, selected]);
+
   const select = (table) => {
-    const selectable = candidateIds.has(table.id) || (reservation?.tableId === table.id && reservation.canModify);
+    const selectable = (!activeReservation || editing) && (candidateIds.has(table.id) || (editing && reservation?.tableId === table.id && reservation.canModify));
     if (!selectable) return;
     if (selected?.id === table.id) {
       setSelected(null);
@@ -188,6 +207,8 @@ export default function TableReservation() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (!selected || submitting) return;
+    setSubmitting(true);
     try {
       const body = { ...form, tableId: selected.id, durationHours: +form.durationHours, guests: +form.guests };
       const result =
@@ -196,12 +217,15 @@ export default function TableReservation() {
           : await api.post('/reservations', body);
       setReservation(result);
       localStorage.setItem('namthang.reservation', result.code);
-      push(activeReservation ? 'Đã cập nhật đặt bàn' : 'Đã đặt bàn thành công', 'success');
+      push(activeReservation ? 'Lưu thay đổi thành công' : `Đặt bàn thành công. Mã đặt bàn: ${result.code}`, 'success');
       setSelected(null);
+      setEditing(false);
       loadTables();
       loadCandidates();
     } catch (error) {
       push(error.message || 'Không thể đặt bàn', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -214,6 +238,7 @@ export default function TableReservation() {
       floor: activeReservation.floor,
       status: 'AVAILABLE',
     };
+    setEditing(true);
     setSelected(table);
     setFloor(activeReservation.floor);
     setForm({
@@ -234,6 +259,7 @@ export default function TableReservation() {
       setReservation(result);
       localStorage.removeItem('namthang.reservation');
       setSelected(null);
+      setEditing(false);
       loadTables();
       loadCandidates();
       push('Đã hủy đặt bàn', 'success');
@@ -292,7 +318,7 @@ export default function TableReservation() {
 
   return (
     <main className="reservation-page">
-      <FloorPlan floor={floor} tables={shown} selected={selected} candidateIds={candidateIds} reservation={activeReservation} onSelect={select} />
+      <FloorPlan floor={floor} tables={shown} selected={selected} candidateIds={candidateIds} reservation={activeReservation} editing={editing} onSelect={select} />
       <section className="reservation-booking">
         {activeReservation && (
           <div className="reservation-manage">
@@ -384,7 +410,7 @@ export default function TableReservation() {
 
           <div className="available-tables">
             {shown.map((table) => {
-              const available = candidateIds.has(table.id) || (activeReservation?.tableId === table.id && activeReservation.canModify);
+              const available = (!activeReservation || editing) && (candidateIds.has(table.id) || (editing && activeReservation?.tableId === table.id && activeReservation.canModify));
               return (
                 <button
                   type="button"
@@ -402,8 +428,8 @@ export default function TableReservation() {
           </div>
         </div>
 
-        {selected && (
-          <form className="reservation-form" onSubmit={submit}>
+        {selected && (!activeReservation || editing) && (
+          <form className="reservation-form" onSubmit={submit} ref={editFormRef}>
             <div>
               <span>
                 {activeReservation ? 'SỬA' : 'GIỮ'} {selected.name?.toUpperCase()}
@@ -456,7 +482,11 @@ export default function TableReservation() {
               Nhắn quán
               <textarea rows="3" value={form.note} onChange={change('note')} />
             </label>
-            <button className="primary">{activeReservation ? 'Lưu thay đổi' : 'Gửi yêu cầu đặt bàn'}</button>
+            <button className="primary" disabled={submitting} aria-busy={submitting}>
+              {submitting
+                ? (activeReservation ? 'Đang lưu thay đổi…' : 'Đang gửi yêu cầu…')
+                : (activeReservation ? 'Lưu thay đổi' : 'Gửi yêu cầu đặt bàn')}
+            </button>
           </form>
         )}
       </section>
