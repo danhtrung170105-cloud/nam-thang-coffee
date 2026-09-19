@@ -45,6 +45,27 @@ export default function Menu() {
     }
   }, [searchParams, setTableCode, setFulfillment]);
 
+  // Khi mở thẳng Thực đơn, đồng bộ ngay với đặt chỗ đang hiệu lực thay vì hiển thị mã
+  // bàn cũ của phiên trình duyệt. Trang đặt bàn cũng thực hiện cùng quy tắc này.
+  useEffect(() => {
+    const reservationCode = localStorage.getItem('namthang.reservation');
+    if (!reservationCode) return undefined;
+    let active = true;
+    api.get(`/reservations/${encodeURIComponent(reservationCode)}`)
+      .then((reservation) => {
+        if (!active || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation?.status)) return;
+        const reservedTableCode = reservation.tableCode || reservation.tableName?.match(/T\d+/i)?.[0]?.toUpperCase();
+        if (!reservedTableCode) return;
+        setTableCode(reservedTableCode);
+        setFulfillment({ orderType: 'DINE_IN' });
+      })
+      .catch(() => {
+        // Mã đặt chỗ cũ/đã bị xóa không được phép tiếp tục điều khiển phiên gọi món.
+        localStorage.removeItem('namthang.reservation');
+      });
+    return () => { active = false; };
+  }, [setFulfillment, setTableCode]);
+
   useEffect(() => {
     let active = true;
     api.get('/categories').then((items) => active && Array.isArray(items) && items.length && setCategories(items)).catch(() => {});
