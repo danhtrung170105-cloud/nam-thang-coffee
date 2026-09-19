@@ -36,4 +36,9 @@ public class OrderClient {
         .body(new MarkPaidRequest(method, amount))
         .retrieve().body(OrderInfo.class);
   }
+
+  public void cancelUnpaidGatewayOrder(String orderCode) {
+    client.post().uri("/internal/orders/by-code/{code}/cancel-unpaid-gateway", orderCode)
+        .retrieve().toBodilessEntity();
+  }
 }

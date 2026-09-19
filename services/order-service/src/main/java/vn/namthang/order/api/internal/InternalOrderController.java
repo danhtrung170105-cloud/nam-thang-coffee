@@ -35,10 +35,10 @@ public class InternalOrderController {
 
   @GetMapping("/by-code/{code}")
   public OrderInfo byCode(@PathVariable String code) {
-    CafeOrder order = orderService.all().stream()
-        .filter(o -> o.code.equalsIgnoreCase(code))
-        .findFirst()
-        .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + code));
+    // Trước đây orderService.all() tải toàn bộ đơn hàng rồi lọc bằng Java — payment-service
+    // gọi endpoint này ở CẢ 2 bước (tạo link thanh toán + xác nhận IPN), nên lỗi này nhân đôi
+    // độ trễ của luồng thanh toán. getByCode() dùng index unique trên "code".
+    CafeOrder order = orderService.getByCode(code);
     return orderInfo(order);
   }
 
@@ -55,6 +55,11 @@ public class InternalOrderController {
     }
     CafeOrder order = orderService.markPaidByGateway(code, method, body.amount());
     return orderInfo(order);
+  }
+
+  @PostMapping("/by-code/{code}/cancel-unpaid-gateway")
+  public void cancelUnpaidGateway(@PathVariable String code) {
+    orderService.cancelUnpaidGatewayOrder(code);
   }
 
   private OrderInfo orderInfo(CafeOrder order) {

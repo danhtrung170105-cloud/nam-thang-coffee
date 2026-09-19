@@ -49,9 +49,10 @@ public class OrderController {
 
   @GetMapping("/track/{code}")
   public CafeOrder track(@PathVariable String code) {
-    return orderRepository.findAll().stream()
-        .filter(o -> o.code.equalsIgnoreCase(code))
-        .findFirst()
+    // Trước đây findAll().stream().filter(...) quét TOÀN BỘ đơn hàng cho mỗi lượt khách
+    // bấm "theo dõi đơn hàng" ngay sau khi đặt/thanh toán — dùng repository query có sẵn
+    // (index unique trên "code") thay vì Java stream trên toàn bảng.
+    return orderRepository.findByCodeIgnoreCase(code)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + code));
   }
 
@@ -81,5 +82,11 @@ public class OrderController {
   @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER','STAFF')")
   public CafeOrder pay(@PathVariable Long id, @Valid @RequestBody PayRequest body, @AuthenticationPrincipal CurrentUser principal) {
     return orderService.pay(id, body.method(), principal);
+  }
+
+  /** Khách hủy trước khi hoàn tất cổng thanh toán: trả món về giỏ, không để đơn treo. */
+  @PostMapping("/{id}/cancel-unpaid-online")
+  public void cancelUnpaidOnline(@PathVariable Long id, @AuthenticationPrincipal CurrentUser principal) {
+    orderService.cancelUnpaidGatewayOrderForCustomer(id, principal);
   }
 }

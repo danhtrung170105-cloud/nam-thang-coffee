@@ -2,11 +2,14 @@ package vn.namthang.order.repo;
 
 import vn.namthang.order.domain.CafeOrder;
 import vn.namthang.order.domain.OrderStatus;
+import vn.namthang.order.domain.PaymentMethod;
+import vn.namthang.order.domain.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 
 /**
  * LƯU Ý: file repo/OrderRepository.java gốc bị lỗi giới hạn độ sâu thư mục khi đồng bộ
@@ -32,4 +35,7 @@ public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
   Optional<CafeOrder> findByCodeIgnoreCase(String code);
 
   Optional<CafeOrder> findFirstByTable_IdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
+
+  List<CafeOrder> findByPaymentStatusAndPaymentMethodInAndStatusAndCreatedAtBefore(
+      PaymentStatus paymentStatus, Collection<PaymentMethod> paymentMethods, OrderStatus status, Instant cutoff);
 }

@@ -25,7 +25,7 @@ function GatewayQr({ url, data, alt }) {
 }
 
 export default function Checkout() {
-  const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear } = useCart();
+  const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear, restoreItems } = useCart();
   const { user } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
@@ -52,6 +52,44 @@ export default function Checkout() {
   const [pendingGatewayPayment, setPendingGatewayPayment] = useState(null);
   const [orderServiceStatus, setOrderServiceStatus] = useState('warming');
   const [qrPayment, setQrPayment] = useState(null);
+  const pendingPaymentStorageKey = `namthang.pending-online-payment.${user?.id || 'guest'}`;
+
+  const rememberPendingOnlineCart = (order) => {
+    try {
+      const storage = user?.id ? localStorage : sessionStorage;
+      storage.setItem(pendingPaymentStorageKey, JSON.stringify({ orderCode: order.code, items, fulfillment }));
+    } catch {
+      // Thanh toán vẫn phải tiếp tục được nếu trình duyệt chặn storage riêng tư.
+    }
+  };
+
+  const cancelUnpaidOnlineOrder = async (order) => {
+    if (!user?.id) return;
+    try {
+      await api.post(`/orders/${order.id}/cancel-unpaid-online`);
+    } catch {
+      // Job phía server vẫn tự hủy sau 15 phút nếu trình duyệt mất kết nối ở đây.
+    }
+  };
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let snapshot;
+    try { snapshot = JSON.parse(localStorage.getItem(pendingPaymentStorageKey) || 'null'); } catch { snapshot = null; }
+    if (!snapshot?.orderCode || !Array.isArray(snapshot.items)) return undefined;
+    let active = true;
+    api.get(`/orders/track/${encodeURIComponent(snapshot.orderCode)}`).then((order) => {
+      if (!active) return;
+      if (order.paymentStatus === 'PAID') localStorage.removeItem(pendingPaymentStorageKey);
+      if (order.status === 'CANCELLED') {
+        restoreItems(snapshot.items);
+        setFulfillment(snapshot.fulfillment || {});
+        localStorage.removeItem(pendingPaymentStorageKey);
+        push('Thanh toán online chưa hoàn tất, các món đã được trả về giỏ hàng.', 'info');
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [pendingPaymentStorageKey, push, restoreItems, setFulfillment, user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -194,6 +232,7 @@ export default function Checkout() {
     const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
     if (!paymentUrl) throw new Error('VNPay chưa trả về đường dẫn thanh toán');
     setPendingGatewayPayment(null);
+    rememberPendingOnlineCart(order);
     clear();
     // Không giữ Checkout trong lịch sử trình duyệt: nếu khách đóng/quay lại từ VNPay,
     // Safari sẽ không khôi phục state "đơn chờ thanh toán" rồi tự hiện lại cổng cũ.
@@ -207,6 +246,7 @@ export default function Checkout() {
       throw new Error('ZaloPay chưa trả về mã QR cho giao dịch này');
     }
     setPendingGatewayPayment(null);
+    rememberPendingOnlineCart(order);
     clear();
     setQrPayment({ ...payment, provider: 'ZaloPay' });
   };
@@ -226,8 +266,10 @@ export default function Checkout() {
           await openVnPay(pendingGatewayPayment.order);
         }
       } catch (payErr) {
+        await cancelUnpaidOnlineOrder(pendingGatewayPayment.order);
+        setPendingGatewayPayment(null);
         const label = pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay';
-        setError(`Chưa kết nối được ${label} cho đơn #${pendingGatewayPayment.order.code}: ${payErr.message || 'vui lòng thử lại sau ít phút.'}`);
+        setError(`Không thể kết nối ${label}; đơn chưa thanh toán đã được hủy. Các món vẫn ở trong giỏ hàng để bạn thử lại.`);
       } finally {
         setSubmitting(false);
       }
@@ -298,10 +340,8 @@ export default function Checkout() {
           await openVnPay(order);
           return;
         } catch (payErr) {
-          // Đơn đã tạo nhưng CHƯA thanh toán. Giữ giỏ hàng và cho phép thử lại đúng đơn đó;
-          // tuyệt đối không đổi sang tiền mặt khi khách đã chọn VNPay.
-          setPendingGatewayPayment({ order, provider: 'VNPAY' });
-          setError(`Đơn #${order.code} đang chờ thanh toán VNPay. ${payErr.message || 'Chưa khởi tạo được cổng thanh toán.'} Bạn có thể bấm nút bên dưới để thử lại.`);
+          await cancelUnpaidOnlineOrder(order);
+          setError('Không thể mở VNPay. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
           return;
         }
       }
@@ -312,15 +352,13 @@ export default function Checkout() {
           if (!payment.qrCodeUrl && !payment.payUrl) {
             throw new Error('MoMo chưa trả về mã QR cho giao dịch này');
           }
+          rememberPendingOnlineCart(order);
           clear();
           setQrPayment({ ...payment, provider: 'MoMo' });
           return;
         } catch (payErr) {
-          // The order itself exists, but it is still unpaid. Send the customer to the
-          // receipt instead of pretending a QR payment was successful.
-          clear();
-          push(`Đơn đã được tạo nhưng chưa khởi tạo được MoMo: ${payErr.message || 'vui lòng thanh toán tại quầy'}`, 'error');
-          navigate(`/don-hang/${order.code}`);
+          await cancelUnpaidOnlineOrder(order);
+          setError('Không thể mở MoMo. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
           return;
         }
       }
@@ -330,10 +368,8 @@ export default function Checkout() {
           await openZaloPay(order);
           return;
         } catch (payErr) {
-          // Keep the cart and the chosen payment method. It is misleading to redirect
-          // to a cash-style receipt when the customer selected ZaloPay.
-          setPendingGatewayPayment({ order, provider: 'ZALOPAY' });
-          setError(`Đơn #${order.code} đang chờ thanh toán ZaloPay. ${payErr.message || 'Chưa khởi tạo được mã QR.'} Bạn có thể bấm nút bên dưới để thử lại.`);
+          await cancelUnpaidOnlineOrder(order);
+          setError('Không thể tạo mã ZaloPay. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
           return;
         }
       }

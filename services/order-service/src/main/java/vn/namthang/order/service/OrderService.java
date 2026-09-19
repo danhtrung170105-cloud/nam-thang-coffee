@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.time.Instant;
+import java.time.Duration;
 
 /**
  * Tương đương bản gốc (vn.namthang.service.OrderService) — TOÀN BỘ quy tắc nghiệp vụ
@@ -42,6 +44,9 @@ public class OrderService {
 
   private static final Set<OrderStatus> ACTIVE_STATUSES =
       EnumSet.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED);
+  private static final Set<PaymentMethod> ONLINE_PAYMENT_METHODS =
+      EnumSet.of(PaymentMethod.VNPAY, PaymentMethod.MOMO, PaymentMethod.ZALOPAY);
+  private static final Duration ONLINE_PAYMENT_TIMEOUT = Duration.ofMinutes(15);
 
   private static final Map<OrderStatus, Map<OrderStatus, Set<Role>>> TRANSITIONS = new EnumMap<>(OrderStatus.class);
 
@@ -110,6 +115,9 @@ public class OrderService {
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + orderCode));
 
     if (order.paymentStatus == PaymentStatus.PAID) return order;
+    if (order.status == OrderStatus.CANCELLED) {
+      throw ApiException.conflict("Đơn thanh toán online này đã hết hạn và bị hủy");
+    }
 
     order.paymentMethod = method;
     order.paymentStatus = PaymentStatus.PAID;
@@ -125,6 +133,49 @@ public class OrderService {
     orders.save(order);
     events.orderChanged(order);
     return order;
+  }
+
+  /** Cổng trả về giao dịch đã hủy/thất bại: không giữ đơn rác ở quầy thu ngân. */
+  @Transactional
+  public void cancelUnpaidGatewayOrder(String orderCode) {
+    CafeOrder order = getByCode(orderCode);
+    if (order.paymentStatus == PaymentStatus.PAID || order.status == OrderStatus.CANCELLED
+        || !ONLINE_PAYMENT_METHODS.contains(order.paymentMethod)) return;
+    cancelUnpaidOnlineOrder(order);
+  }
+
+  @Transactional
+  public void cancelUnpaidGatewayOrderForCustomer(Long orderId, CurrentUser principal) {
+    if (principal == null || principal.id() == null) throw ApiException.unauthorized("Vui lòng đăng nhập");
+    CafeOrder order = get(orderId);
+    if (!principal.id().equals(order.customerId)) {
+      throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền hủy đơn này");
+    }
+    if (order.paymentStatus == PaymentStatus.PAID || order.status == OrderStatus.CANCELLED
+        || !ONLINE_PAYMENT_METHODS.contains(order.paymentMethod)) return;
+    cancelUnpaidOnlineOrder(order);
+  }
+
+  /** Bảo hiểm khi khách đóng tab hoặc không quay lại từ cổng thanh toán. */
+  @Transactional
+  public int cancelExpiredOnlinePayments() {
+    List<CafeOrder> expired = orders.findByPaymentStatusAndPaymentMethodInAndStatusAndCreatedAtBefore(
+        PaymentStatus.PENDING, ONLINE_PAYMENT_METHODS, OrderStatus.CONFIRMED, Instant.now().minus(ONLINE_PAYMENT_TIMEOUT));
+    expired.forEach(this::cancelUnpaidOnlineOrder);
+    return expired.size();
+  }
+
+  private void cancelUnpaidOnlineOrder(CafeOrder order) {
+    order.status = OrderStatus.CANCELLED;
+    order.items.forEach(item -> item.itemStatus = OrderStatus.CANCELLED);
+    order.updatedAt = Instant.now();
+    if (order.table != null) {
+      order.table.status = TableStatus.AVAILABLE;
+      tables.save(order.table);
+      events.tableChanged(order.table);
+    }
+    orders.save(order);
+    events.orderChanged(order);
   }
 
   @Transactional

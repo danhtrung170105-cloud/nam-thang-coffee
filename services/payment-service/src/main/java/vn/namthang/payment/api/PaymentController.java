@@ -82,6 +82,8 @@ public class PaymentController {
         OrderInfo order = orders.getOrderByCode(orderCode);
         if (order.total().compareTo(amount) != 0) return org.springframework.http.ResponseEntity.badRequest().build();
         orders.markPaidGateway(order.code(), "MOMO", amount);
+      } else {
+        orders.cancelUnpaidGatewayOrder(momo.orderCodeFrom(body));
       }
       // MoMo retries delivery on non-2xx; a valid failed/cancelled payment is still acknowledged.
       return org.springframework.http.ResponseEntity.noContent().build();
@@ -179,6 +181,13 @@ public class PaymentController {
         }
       } catch (RuntimeException ignored) {
         // Do not claim payment if order lookup, amount validation, or gateway update failed.
+      }
+    } else if (valid && orderCode != null) {
+      // Chỉ URL có chữ ký hợp lệ mới được phép hủy đơn; tránh người ngoài hủy bằng mã đơn.
+      try {
+        orders.cancelUnpaidGatewayOrder(orderCode);
+      } catch (RuntimeException ignored) {
+        // Giao diện vẫn báo giao dịch thất bại nếu order-service tạm thời chưa phản hồi.
       }
     }
     result.put("valid", valid);

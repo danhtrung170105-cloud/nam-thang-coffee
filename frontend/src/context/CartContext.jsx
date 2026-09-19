@@ -149,6 +149,8 @@ export function CartProvider({ children }) {
 
   const removeItem = (key) => setItems((prev) => prev.filter((i) => i.key !== key));
   const clear = () => setItems([]);
+  // Dùng khi khách hủy/thất bại thanh toán online: trả đúng các món về giỏ của tài khoản đó.
+  const restoreItems = (savedItems) => setItems(validCartItems(savedItems));
 
   const subtotal = useMemo(() => items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0), [items]);
   const count = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
@@ -161,6 +163,7 @@ export function CartProvider({ children }) {
         updateQuantity,
         removeItem,
         clear,
+        restoreItems,
         subtotal,
         count,
         tableCode,

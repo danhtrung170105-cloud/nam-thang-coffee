@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock3, Search, Wallet } from 'lucide-react';
+import { CheckCircle2, Search, Wallet } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -84,10 +84,6 @@ export default function CashierPayments() {
     () => activeOrders.filter((order) => order.status === 'SERVED' && order.paymentStatus !== 'PAID' && !ONLINE_METHODS.has(order.paymentMethod)),
     [activeOrders]
   );
-  const gatewayPending = useMemo(
-    () => activeOrders.filter((order) => order.paymentStatus !== 'PAID' && ONLINE_METHODS.has(order.paymentMethod)),
-    [activeOrders]
-  );
   const paidAwaitingCompletion = useMemo(
     () => activeOrders.filter((order) => order.paymentStatus === 'PAID'),
     [activeOrders]
@@ -127,10 +123,9 @@ export default function CashierPayments() {
   if (orders === null) return <StaffShell navItems={navItems}><Loading /></StaffShell>;
 
   const searchedCash = filterForSearch(cashPending);
-  const searchedGateway = filterForSearch(gatewayPending);
   const searchedPaid = filterForSearch(paidAwaitingCompletion);
   const searchedCompleted = filterForSearch(completedToday);
-  const hasOrders = cashPending.length + gatewayPending.length + paidAwaitingCompletion.length + completedToday.length > 0;
+  const hasOrders = cashPending.length + paidAwaitingCompletion.length + completedToday.length > 0;
 
   return (
     <StaffShell navItems={navItems}>
@@ -141,9 +136,8 @@ export default function CashierPayments() {
         </div>
       </div>
 
-      <div className="work-stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+      <div className="work-stats" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
         <div className="stat"><span>CẦN THU TẠI QUẦY</span><h2>{cashPending.length}</h2></div>
-        <div className="stat"><span>CHỜ CỔNG THANH TOÁN</span><h2>{gatewayPending.length}</h2></div>
         <div className="stat"><span>ĐÃ THU HÔM NAY</span><h2>{formatVnd(todayRevenue)}</h2><em>{paidToday.length} đơn đã nhận tiền</em></div>
       </div>
 
@@ -166,13 +160,6 @@ export default function CashierPayments() {
               <footer><button onClick={() => pay(order)} disabled={processingOrderId === order.id}>{processingOrderId === order.id ? 'Đang xác nhận…' : 'Xác nhận thanh toán'}</button></footer>
             </div>
           ))}
-        </div>
-      )}
-
-      <div className="work-heading"><Clock3 size={18} /> Chờ thanh toán online <small>{gatewayPending.length}</small></div>
-      {searchedGateway.length === 0 ? <p className="empty">{gatewayPending.length === 0 ? 'Không có đơn nào đang chờ phản hồi từ cổng thanh toán.' : 'Không tìm thấy đơn phù hợp.'}</p> : (
-        <div className="order-grid">
-          {searchedGateway.map((order) => <div className="order-card" key={order.id}><OrderSummary order={order} /><p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Đang chờ khách hoàn tất qua {paymentMethodLabel(order)}. Trạng thái sẽ tự cập nhật khi cổng phản hồi.</p></div>)}
         </div>
       )}
 
