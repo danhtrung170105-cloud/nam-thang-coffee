@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Gift, Plus, Trash2 } from 'lucide-react';
+import { Gift, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -13,6 +13,7 @@ const emptyForm = { code: '', description: '', type: 'PERCENT', value: '', minOr
 export default function PromotionManagement() {
   const [promotions, setPromotions] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
 
   const load = () => {
@@ -28,6 +29,7 @@ export default function PromotionManagement() {
       push('Nhập mã khuyến mãi và giá trị giảm trước khi tạo.', 'error');
       return;
     }
+    setSubmitting(true);
     try {
       await api.post('/promotions', {
         code: form.code.trim().toUpperCase(),
@@ -42,18 +44,34 @@ export default function PromotionManagement() {
       load();
     } catch (err) {
       push(err.message || 'Không thể tạo khuyến mãi', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const toggleActive = async (p) => {
-    await api.patch(`/promotions/${p.id}`, { ...p, active: !p.active });
-    load();
+    setSubmitting(true);
+    try {
+      await api.patch(`/promotions/${p.id}`, { ...p, active: !p.active });
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể cập nhật khuyến mãi', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const remove = async (id) => {
     if (!window.confirm('Xoá mã khuyến mãi này? Thao tác này không thể hoàn tác.')) return;
-    await api.del(`/promotions/${id}`);
-    load();
+    setSubmitting(true);
+    try {
+      await api.del(`/promotions/${id}`);
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể xoá khuyến mãi', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (promotions === null) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
@@ -86,8 +104,8 @@ export default function PromotionManagement() {
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
           style={{ width: '100%', marginTop: 10 }}
         />
-        <button className="btn dark" style={{ marginTop: 10 }} onClick={create}>
-          Tạo khuyến mãi
+        <button className="btn dark" style={{ marginTop: 10 }} onClick={create} disabled={submitting}>
+          {submitting ? <LoaderCircle className="spin" size={14} /> : 'Tạo khuyến mãi'}
         </button>
       </div>
 
@@ -107,10 +125,10 @@ export default function PromotionManagement() {
                   {p.type === 'PERCENT' ? `Giảm ${p.value}%` : `Giảm ${formatVnd(p.value)}`} · Đơn tối thiểu {formatVnd(p.minOrderTotal)} · Đã dùng {p.usedCount} lần
                 </small>
               </div>
-              <button className={`btn ${p.active ? '' : 'danger'}`} onClick={() => toggleActive(p)}>
+              <button className={`btn ${p.active ? '' : 'danger'}`} onClick={() => toggleActive(p)} disabled={submitting}>
                 {p.active ? 'Đang áp dụng' : 'Đã tắt'}
               </button>
-              <button className="round" onClick={() => remove(p.id)}>
+              <button className="round" onClick={() => remove(p.id)} disabled={submitting}>
                 <Trash2 size={14} />
               </button>
             </div>

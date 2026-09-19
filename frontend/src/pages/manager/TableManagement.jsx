@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { LayoutGrid, Plus, Printer, Trash2 } from 'lucide-react';
+import { LayoutGrid, LoaderCircle, Plus, Printer, Trash2 } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -13,6 +13,7 @@ export default function TableManagement() {
   const [tables, setTables] = useState(null);
   const [form, setForm] = useState({ code: '', name: '', capacity: '' });
   const [qrByCode, setQrByCode] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
 
   const load = () => {
@@ -39,22 +40,28 @@ export default function TableManagement() {
 
   const addTable = async () => {
     if (!form.code.trim()) return;
+    setSubmitting(true);
     try {
       await api.post('/tables', { code: form.code.trim().toUpperCase(), name: form.name || `Bàn ${form.code}`, capacity: Number(form.capacity) || 4 });
       setForm({ code: '', name: '', capacity: '' });
       load();
     } catch (err) {
       push(err.message || 'Không thể thêm bàn', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const deleteTable = async (id) => {
     if (!window.confirm('Xoá bàn này? Mã QR của bàn cũng sẽ không còn sử dụng được.')) return;
+    setSubmitting(true);
     try {
       await api.del(`/tables/${id}`);
       load();
     } catch (err) {
       push('Không thể xoá bàn đang có đơn', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -75,8 +82,8 @@ export default function TableManagement() {
           <label>Mã bàn<input placeholder="Ví dụ: T09" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} /></label>
           <label>Tên hiển thị<input placeholder="Ví dụ: Bàn gần cửa sổ" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
           <label>Sức chứa (người)<input type="number" min="1" placeholder="Ví dụ: 4" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} /></label>
-          <button className="btn dark" onClick={addTable}>
-            Thêm bàn
+          <button className="btn dark" onClick={addTable} disabled={submitting}>
+            {submitting ? <LoaderCircle className="spin" size={14} /> : 'Thêm bàn'}
           </button>
         </div>
       </div>
@@ -102,7 +109,7 @@ export default function TableManagement() {
                 <a className="btn" href={qrByCode[t.code]} download={`qr-${t.code}.png`}>
                   <Printer size={13} /> Tải QR
                 </a>
-                <button className="round" onClick={() => deleteTable(t.id)}>
+                <button className="round" onClick={() => deleteTable(t.id)} disabled={submitting}>
                   <Trash2 size={14} />
                 </button>
               </div>

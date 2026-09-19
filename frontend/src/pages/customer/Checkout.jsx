@@ -1,5 +1,5 @@
 import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag, WalletCards } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { useCart } from '../../context/CartContext';
@@ -38,6 +38,12 @@ export default function Checkout() {
   const [tableError, setTableError] = useState('');
   const [tableVerification, setTableVerification] = useState(false);
   const [verifiedTableCode, setVerifiedTableCode] = useState(null);
+  // Bàn được tự tra lại mỗi khi mã bàn trong giỏ đổi (kể cả tự động lúc vào trang), CỘNG với
+  // khách có thể bấm "Xác nhận" tay ngay sau đó — hai lượt tra cứu cùng mã bàn chạy chồng lên
+  // nhau. Trước đây kết quả lượt nào về SAU sẽ thắng, nên có lúc lượt cũ báo lỗi "Không tìm
+  // thấy bàn" lại đè lên kết quả đúng của lượt mới, hiện cả hai dòng mâu thuẫn nhau cùng lúc.
+  // Đếm số thứ tự lượt tra cứu để chỉ áp dụng kết quả của lượt MỚI NHẤT.
+  const tableLookupSeq = useRef(0);
   const [note, setNote] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const [promoPreview, setPromoPreview] = useState(null);
@@ -164,6 +170,7 @@ export default function Checkout() {
   }, [qrPayment?.orderCode, qrPayment?.provider, navigate, push]);
 
   const lookupTable = async (code) => {
+    const requestId = ++tableLookupSeq.current;
     setTableError('');
     setTableInfo(null);
     setActiveTableOrder(null);
@@ -178,11 +185,13 @@ export default function Checkout() {
       // Không tự tạo T01–T36 ở trình duyệt: chỉ bàn do order-service trả về mới được
       // dùng để tạo đơn, nhờ đó menu/checkout/đặt bàn luôn dùng cùng một dữ liệu.
       const table = await api.get(`/tables/lookup/${encodeURIComponent(normalizedCode)}`);
+      if (tableLookupSeq.current !== requestId) return; // đã có lượt tra cứu mới hơn, bỏ kết quả cũ
       setTableInfo(table);
       setTableCode(table.code);
       setVerifiedTableCode(table.code);
       try {
         const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
+        if (tableLookupSeq.current !== requestId) return;
         if (session.active) {
           setActiveTableOrder(session);
           setPromoPreview(null);
@@ -190,14 +199,16 @@ export default function Checkout() {
           setRedeemPoints(0);
         }
       } catch {
+        if (tableLookupSeq.current !== requestId) return;
         // Không thể biết bàn có bill mở hay không thì không được giả định là đơn mới,
         // vì có thể tạo nhầm bill thứ hai cho cùng một bàn.
         setTableError('Chưa kiểm tra được hóa đơn đang mở của bàn. Vui lòng thử lại.');
       }
     } catch (lookupError) {
+      if (tableLookupSeq.current !== requestId) return;
       setTableError(lookupError.message || 'Không tìm thấy hoặc không tải được thông tin bàn');
     } finally {
-      setTableVerification(false);
+      if (tableLookupSeq.current === requestId) setTableVerification(false);
     }
   };
 
@@ -433,7 +444,7 @@ export default function Checkout() {
               {tableInfo && (
                 <p className="ok">
                   {activeTableOrder
-                    ? `${tableInfo.name} đang có hóa đơn #${activeTableOrder.orderCode} chưa chốt.`
+                    ? `${tableInfo.name} đang có đơn #${activeTableOrder.orderCode} chưa thanh toán — món bạn chọn sẽ được cộng vào đơn này.`
                     : `Đã chọn ${tableInfo.name} (${tableInfo.status === 'AVAILABLE' ? 'còn trống' : 'đang có khách'})`}
                 </p>
               )}
@@ -581,7 +592,7 @@ export default function Checkout() {
           <div className="payment-methods">
             {activeTableOrder ? (
               <><div className="payment-methods-heading"><span>Hóa đơn đang mở</span><small>Chưa thanh toán</small></div>
-              <div className="payment-note"><small>Bàn {tableInfo?.code} có hóa đơn #{activeTableOrder.orderCode}. Món mới được thêm vào cùng bill; những món đã phục vụ giữ nguyên, quầy chỉ nhận lượt món mới.</small></div></>
+              <div className="payment-note"><small>Bàn {tableInfo?.code} đang có đơn #{activeTableOrder.orderCode} chưa thanh toán. Món gọi thêm lần này sẽ được cộng chung vào đơn đó — bạn chỉ cần thanh toán một lần khi rời quán.</small></div></>
             ) : (
               <><div className="payment-methods-heading"><span>Phương thức thanh toán</span><small>Chọn một hình thức</small></div>
               <div>

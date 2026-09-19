@@ -4,43 +4,69 @@ import vn.namthang.ai.api.dto.DashboardDtos.DashboardResponse;
 import vn.namthang.ai.api.dto.DashboardDtos.ProductRank;
 import vn.namthang.ai.client.CatalogClient;
 import vn.namthang.ai.client.CatalogClient.ProductInfo;
+import vn.namthang.ai.client.CatalogClient.PromotionInfo;
+import vn.namthang.ai.client.LoyaltyClient;
 import vn.namthang.ai.embedding.EmbeddingService;
 import vn.namthang.ai.repo.KnowledgeChunkRepository;
 import vn.namthang.ai.repo.KnowledgeChunkRepository.SearchResult;
+import vn.namthang.ai.security.CurrentUser;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Tương đương bản gốc (vn.namthang.service.AiService) nhưng chat() nay là RAG THẬT:
- * embed câu hỏi -> tìm top-K đoạn liên quan nhất trong knowledge_chunks bằng vector cosine
- * (KnowledgeChunkRepository.searchSimilar, do KnowledgeSyncService lập chỉ mục định kỳ) ->
- * CHỈ đưa các đoạn đó vào system prompt cho LLM — khác bản gốc luôn nhét TOÀN BỘ menu vào
- * mọi câu hỏi (không có bước "truy hồi"/retrieval nào cả, chỉ là nhúng ngữ cảnh cố định).
- * recommend() giữ nguyên là bộ lọc quy tắc trên dữ liệu thật (không cần vector search vì đây
- * là lọc có cấu trúc theo tiêu chí, không phải tìm kiếm ngữ nghĩa tự do). managerInsight()
- * giữ nguyên 100% phép tính bản gốc — không dùng LLM, không dùng RAG (đúng như bản gốc).
+ * Tương đương bản gốc (vn.namthang.service.AiService) nhưng chat() nay là TRỢ LÝ CÓ HÀNH ĐỘNG
+ * THẬT (agentic, dùng Anthropic tool-calling) thay vì chỉ trả lời chữ:
+ *
+ * - Trước đây: chat() chỉ gọi LLM 1 lượt (không có tool), và khi LLM không dùng được (chưa cấu
+ *   hình / retrieval rỗng) thì rơi xuống ruleBasedReply() so khớp TỪ KHOÁ CỨNG — hỏi lệch cách
+ *   diễn đạt một chút (vd "ít ngọt" thay vì "không đường") là không nhận ra, và không thể "làm"
+ *   được gì cả (chỉ trả lời chữ).
+ * - Nay: khi đã cấu hình ANTHROPIC_API_KEY, runAgenticChat() đưa cho Claude một bộ CÔNG CỤ
+ *   (tools) để tự quyết định khi nào cần tra cứu dữ liệu thật thay vì tự bịa — search_menu (tìm
+ *   món), compare_menu_items (so sánh món), check_discount_code (tra mã giảm giá thật từ
+ *   catalog-service), check_loyalty_points (tra điểm thật từ loyalty-service qua LoyaltyClient),
+ *   và add_to_cart (thêm món thật vào giỏ hàng của khách — trả về "action" để FRONTEND thực thi
+ *   trên CartContext, vì giỏ hàng chỉ tồn tại phía trình duyệt, ai-service không có DB giỏ hàng).
+ *   Model tự hiểu ý khách bằng ngôn ngữ tự nhiên thay vì so khớp chuỗi cứng, nên đỡ "cứng ngắc"
+ *   hơn nhiều — đồng thời KHÔNG thể bịa dữ liệu vì mọi con số/tên món đều phải qua tool đọc thật
+ *   từ catalog/loyalty-service. ruleBasedReply()/recommend() vẫn được GIỮ NGUYÊN làm phương án dự
+ *   phòng khi chưa cấu hình API key hoặc khi gọi LLM thất bại hoàn toàn — không bao giờ để khách
+ *   "không được trả lời". managerInsight() giữ nguyên 100% phép tính bản gốc — không dùng LLM.
  */
 @Service
 public class RagService {
   private static final Pattern PRICE_PATTERN =
       Pattern.compile("(\\d{2,3})([.,]?\\d{3})?\\s*(k|nghìn|ngàn|đ|d|vnd)", Pattern.CASE_INSENSITIVE);
+  private static final int MAX_TOOL_ROUNDS = 3;
+  private static final int MAX_SUGGESTIONS = 3;
 
   private final CatalogClient catalog;
+  private final LoyaltyClient loyaltyClient;
   private final EmbeddingService embeddings;
   private final KnowledgeChunkRepository chunks;
   private final AnthropicClient llm;
   private final int retrievalTopK;
+  private final ObjectMapper mapper = new ObjectMapper();
 
-  public RagService(CatalogClient catalog, EmbeddingService embeddings, KnowledgeChunkRepository chunks,
-      AnthropicClient llm, @Value("${ai.retrieval-top-k:6}") int retrievalTopK) {
+  public RagService(CatalogClient catalog, LoyaltyClient loyaltyClient, EmbeddingService embeddings,
+      KnowledgeChunkRepository chunks, AnthropicClient llm, @Value("${ai.retrieval-top-k:6}") int retrievalTopK) {
     this.catalog = catalog;
+    this.loyaltyClient = loyaltyClient;
     this.embeddings = embeddings;
     this.chunks = chunks;
     this.llm = llm;
@@ -48,6 +74,12 @@ public class RagService {
   }
 
   public record Recommendation(List<ProductInfo> suggestions, String message) {}
+
+  /** Một hành động THẬT mà trợ lý đã thực hiện thay khách — frontend đọc actions này để thực thi
+   * trên giao diện (vd gọi CartContext.addItem thật) chứ ai-service không tự có giỏ hàng. */
+  public record CartAction(String type, Long productId, String productName, int quantity) {}
+
+  public record ChatOutcome(String reply, List<ProductInfo> suggestions, List<CartAction> actions) {}
 
   public Recommendation recommend(String query) {
     String text = query == null ? "" : query.toLowerCase(Locale.ROOT);
@@ -83,24 +115,285 @@ public class RagService {
     return new Recommendation(top, msg.toString());
   }
 
-  public String chat(String message, DashboardResponse dashboard) {
+  /** Điểm vào chính của trợ lý chat — user null nếu khách chưa đăng nhập (vẫn trả lời được, chỉ
+   * riêng check_loyalty_points là cần đăng nhập). */
+  public ChatOutcome chat(String message, DashboardResponse dashboard, CurrentUser user) {
     List<SearchResult> retrieved = List.of();
     try {
       float[] queryEmbedding = embeddings.embedQuery(message);
       retrieved = chunks.searchSimilar(queryEmbedding, retrievalTopK);
     } catch (Exception ignored) {
-      // knowledge_chunks có thể rỗng lúc mới khởi động (chưa kịp đồng bộ lần đầu) -> rơi xuống rule-based bên dưới.
+      // knowledge_chunks có thể rỗng lúc mới khởi động (chưa kịp đồng bộ lần đầu) -> vẫn thử LLM
+      // (agentic chat không PHỤ THUỘC vào retrieval — chỉ dùng làm ngữ cảnh nền tham khảo thêm).
     }
 
-    if (llm.isConfigured() && !retrieved.isEmpty()) {
-      String answer = llm.ask(buildSystemPrompt(retrieved, dashboard), message);
-      if (answer != null) return answer.trim();
+    if (llm.isConfigured()) {
+      ChatOutcome outcome = runAgenticChat(message, dashboard, user, retrieved);
+      if (outcome != null) return outcome;
     }
 
-    return ruleBasedReply(message, dashboard);
+    String reply = ruleBasedReply(message, dashboard);
+    List<ProductInfo> suggestions = isInfoOnlyQuestion(message) ? List.of() : recommend(message).suggestions();
+    return new ChatOutcome(reply, suggestions, List.of());
   }
 
-  /** Bộ trả lời quy tắc — dùng khi chưa cấu hình ANTHROPIC_API_KEY hoặc gọi LLM lỗi, giữ hành vi đúng như bản gốc để không bao giờ "không trả lời được". */
+  /**
+   * Vòng lặp tool-calling thật với Claude: gửi tin nhắn + danh sách tools, nếu model trả về
+   * tool_use thì THỰC THI tool bằng dữ liệu thật (catalog/loyalty-service), gửi kết quả lại
+   * (tool_result) rồi gọi tiếp — lặp tối đa MAX_TOOL_ROUNDS lượt gọi API để chặn trần độ trễ
+   * (frontend timeout 45s). Trả về null nếu LLM lỗi hoàn toàn hoặc không có nội dung nào dùng
+   * được — khi đó chat() sẽ tự rơi xuống ruleBasedReply().
+   */
+  private ChatOutcome runAgenticChat(String message, DashboardResponse dashboard, CurrentUser user, List<SearchResult> retrieved) {
+    List<Map<String, Object>> messages = new ArrayList<>();
+    messages.add(Map.of("role", "user", "content", message == null ? "" : message));
+
+    List<ProductInfo> suggestions = new ArrayList<>();
+    List<CartAction> actions = new ArrayList<>();
+    String systemPrompt = buildAgentSystemPrompt(retrieved, dashboard, user);
+    List<Map<String, Object>> tools = buildTools();
+
+    for (int call = 1; call <= MAX_TOOL_ROUNDS; call++) {
+      JsonNode resp = llm.call(systemPrompt, messages, tools);
+      if (resp == null) return null;
+      JsonNode contentArr = resp.path("content");
+
+      StringBuilder text = new StringBuilder();
+      List<Map<String, Object>> assistantContent = new ArrayList<>();
+      List<Map<String, Object>> toolResults = new ArrayList<>();
+
+      if (contentArr.isArray()) {
+        for (JsonNode block : contentArr) {
+          String type = block.path("type").asText("");
+          if ("text".equals(type)) {
+            String t = block.path("text").asText("");
+            text.append(t);
+            assistantContent.add(Map.of("type", "text", "text", t));
+          } else if ("tool_use".equals(type)) {
+            String toolName = block.path("name").asText("");
+            String toolId = block.path("id").asText("");
+            Map<String, Object> input = mapper.convertValue(block.path("input"), new TypeReference<Map<String, Object>>() {});
+            if (input == null) input = Map.of();
+            assistantContent.add(Map.of("type", "tool_use", "id", toolId, "name", toolName, "input", input));
+            String resultText = executeTool(toolName, input, user, suggestions, actions);
+            toolResults.add(Map.of("type", "tool_result", "tool_use_id", toolId, "content", resultText));
+          }
+        }
+      }
+
+      if (toolResults.isEmpty() || call == MAX_TOOL_ROUNDS) {
+        String finalText = text.toString().trim();
+        if (finalText.isEmpty()) {
+          if (toolResults.isEmpty()) return null;
+          // Model dùng hết lượt gọi tool cho phép mà chưa kịp trả lời bằng chữ — vẫn có dữ liệu
+          // thật (suggestions/actions) để hiện cho khách, kèm 1 câu trả lời trung tính.
+          finalText = "Mình đã kiểm tra thông tin thật từ hệ thống, bạn xem chi tiết bên dưới nhé.";
+        }
+        return new ChatOutcome(finalText, capSuggestions(suggestions), actions);
+      }
+
+      messages.add(Map.of("role", "assistant", "content", assistantContent));
+      messages.add(Map.of("role", "user", "content", toolResults));
+    }
+    return null;
+  }
+
+  private List<ProductInfo> capSuggestions(List<ProductInfo> suggestions) {
+    return suggestions.stream().distinct().limit(MAX_SUGGESTIONS).toList();
+  }
+
+  private String executeTool(String name, Map<String, Object> input, CurrentUser user,
+      List<ProductInfo> suggestions, List<CartAction> actions) {
+    try {
+      return switch (name) {
+        case "search_menu" -> toolSearchMenu(input, suggestions);
+        case "compare_menu_items" -> toolCompareMenuItems(input, suggestions);
+        case "check_discount_code" -> toolCheckDiscountCode(input);
+        case "check_loyalty_points" -> toolCheckLoyaltyPoints(user);
+        case "add_to_cart" -> toolAddToCart(input, actions);
+        default -> "Không hỗ trợ công cụ này.";
+      };
+    } catch (Exception e) {
+      return "Không thể lấy dữ liệu lúc này (hệ thống có thể đang tạm gián đoạn) — hãy báo khách thử lại sau, đừng tự bịa số liệu.";
+    }
+  }
+
+  private String toolSearchMenu(Map<String, Object> input, List<ProductInfo> suggestions) {
+    String query = String.valueOf(input.getOrDefault("query", ""));
+    BigDecimal maxPrice = asBigDecimal(input.get("maxPrice"));
+    List<String> tokens = Arrays.stream(query.toLowerCase(Locale.ROOT).split("[\\s,]+"))
+        .filter(t -> t.length() > 1).toList();
+
+    List<ProductInfo> available = catalog.allProducts().stream()
+        .filter(ProductInfo::available)
+        .filter(p -> maxPrice == null || p.basePrice().compareTo(maxPrice) <= 0)
+        .toList();
+
+    // Khớp theo số từ khoá trùng (tên/mô tả/danh mục), món khớp nhiều hơn xếp trước; nếu không
+    // từ khoá nào khớp món nào (hoặc khách không cho từ khoá cụ thể) thì vẫn trả về danh sách đang
+    // phục vụ (sắp theo giá) thay vì rỗng, để model luôn có dữ liệu thật để chọn/gợi ý tiếp.
+    List<ProductInfo> matched = available.stream()
+        .filter(p -> matchScore(p, tokens) > 0)
+        .sorted(Comparator.comparingInt((ProductInfo p) -> -matchScore(p, tokens)).thenComparing(ProductInfo::basePrice))
+        .toList();
+
+    List<ProductInfo> top = (matched.isEmpty() ? available.stream().sorted(Comparator.comparing(ProductInfo::basePrice)).toList() : matched)
+        .stream().limit(8).toList();
+
+    addSuggestions(suggestions, top);
+
+    if (top.isEmpty()) return "Không có món nào khớp và menu hiện cũng không có món nào đang phục vụ.";
+    StringBuilder sb = new StringBuilder("Món thật trong menu, mỗi dòng là: id | tên | giá | danh mục | mô tả:\n");
+    for (ProductInfo p : top) {
+      sb.append(p.id()).append(" | ").append(p.name()).append(" | ").append(formatVnd(p.basePrice())).append(" | ")
+          .append(p.category() != null ? p.category().name() : "").append(" | ")
+          .append(p.description() == null ? "" : p.description()).append("\n");
+    }
+    return sb.toString();
+  }
+
+  private String toolCompareMenuItems(Map<String, Object> input, List<ProductInfo> suggestions) {
+    List<String> names = new ArrayList<>();
+    Object namesRaw = input.get("names");
+    if (namesRaw instanceof List<?> list) {
+      for (Object o : list) if (o != null) names.add(String.valueOf(o));
+    }
+    if (names.isEmpty()) return "Không có tên món nào để so sánh — hãy hỏi lại khách muốn so sánh món nào.";
+
+    List<ProductInfo> all = catalog.allProducts();
+    StringBuilder sb = new StringBuilder("Dữ liệu thật để so sánh, mỗi dòng: tên | giá | danh mục | mô tả | tình trạng:\n");
+    int found = 0;
+    List<ProductInfo> matched = new ArrayList<>();
+    for (String name : names.stream().limit(4).toList()) {
+      ProductInfo match = findBestMatch(all, name);
+      if (match == null) {
+        sb.append("- Không tìm thấy món \"").append(name).append("\" trong menu.\n");
+        continue;
+      }
+      found++;
+      matched.add(match);
+      sb.append(match.name()).append(" | ").append(formatVnd(match.basePrice())).append(" | ")
+          .append(match.category() != null ? match.category().name() : "").append(" | ")
+          .append(match.description() == null ? "" : match.description()).append(" | ")
+          .append(match.available() ? "còn phục vụ" : "tạm hết hàng").append("\n");
+    }
+    addSuggestions(suggestions, matched);
+    if (found == 0) return sb.append("Không tìm thấy món nào trong số khách hỏi — báo khách kiểm tra lại tên món.").toString();
+    return sb.toString();
+  }
+
+  private String toolCheckDiscountCode(Map<String, Object> input) {
+    String code = input.get("code") == null ? "" : String.valueOf(input.get("code")).trim();
+    List<PromotionInfo> promos = catalog.activePromotions();
+    Instant now = Instant.now();
+    List<PromotionInfo> valid = promos.stream().filter(p -> p.expiresAt() == null || p.expiresAt().isAfter(now)).toList();
+
+    if (!code.isBlank()) {
+      Optional<PromotionInfo> match = valid.stream().filter(p -> p.code() != null && p.code().equalsIgnoreCase(code)).findFirst();
+      if (match.isEmpty()) return "Mã \"" + code + "\" không tồn tại hoặc đã hết hạn — báo thật với khách, đừng bịa điều kiện cho mã này.";
+      PromotionInfo p = match.get();
+      StringBuilder sb = new StringBuilder("Mã ").append(p.code()).append(": ").append(p.description())
+          .append(" — loại ").append(p.type()).append(", giá trị ").append(p.value());
+      if (p.minOrderTotal() != null && p.minOrderTotal().compareTo(BigDecimal.ZERO) > 0) {
+        sb.append(", áp dụng cho đơn từ ").append(formatVnd(p.minOrderTotal()));
+      }
+      if (p.expiresAt() != null) sb.append(", hết hạn lúc ").append(p.expiresAt());
+      return sb.toString();
+    }
+
+    if (valid.isEmpty()) return "Hiện quán chưa có mã khuyến mãi nào đang hoạt động — báo thật với khách, đừng bịa mã.";
+    StringBuilder sb = new StringBuilder("Các mã khuyến mãi thật đang hoạt động, mỗi dòng: mã | mô tả | loại | giá trị:\n");
+    for (PromotionInfo p : valid) {
+      sb.append(p.code()).append(" | ").append(p.description()).append(" | ").append(p.type()).append(" | ").append(p.value()).append("\n");
+    }
+    return sb.toString();
+  }
+
+  private String toolCheckLoyaltyPoints(CurrentUser user) {
+    if (user == null || user.id() == null) {
+      return "Khách chưa đăng nhập nên không tra được điểm — mời khách đăng nhập tài khoản Năm Tháng rồi hỏi lại.";
+    }
+    try {
+      int points = loyaltyClient.balanceOf(user.id());
+      return "Khách hiện có " + points + " điểm tích luỹ Năm Tháng. Khách có thể xem chi tiết đổi ưu đãi trong mục \"Điểm Năm Tháng\".";
+    } catch (Exception e) {
+      return "Không thể kết nối tới hệ thống điểm tích luỹ lúc này (có thể đang tạm gián đoạn) — báo khách thử lại sau hoặc xem trực tiếp trong mục Điểm Năm Tháng trên web, đừng tự đoán số điểm.";
+    }
+  }
+
+  private String toolAddToCart(Map<String, Object> input, List<CartAction> actions) {
+    Long productId = asLong(input.get("productId"));
+    if (productId == null) {
+      return "Thiếu id món hợp lệ — hãy gọi search_menu trước để lấy đúng id món thật rồi mới thêm giỏ hàng.";
+    }
+    int quantity = 1;
+    Long qty = asLong(input.get("quantity"));
+    if (qty != null) quantity = (int) Math.max(1, Math.min(qty, 20));
+
+    ProductInfo product = catalog.allProducts().stream().filter(p -> p.id().equals(productId)).findFirst().orElse(null);
+    if (product == null || !product.available()) {
+      return "Không tìm thấy món có id " + productId + " đang phục vụ — đừng thêm vào giỏ hàng, báo thật với khách là món này hiện không có.";
+    }
+    actions.add(new CartAction("ADD_TO_CART", product.id(), product.name(), quantity));
+    return "Đã thêm " + quantity + " " + product.name() + " (size mặc định) vào giỏ hàng thật của khách trên web — khách có thể mở giỏ hàng để đổi size/topping nếu muốn.";
+  }
+
+  private void addSuggestions(List<ProductInfo> suggestions, List<ProductInfo> candidates) {
+    for (ProductInfo p : candidates) {
+      if (suggestions.size() >= MAX_SUGGESTIONS) return;
+      if (!suggestions.contains(p)) suggestions.add(p);
+    }
+  }
+
+  private int matchScore(ProductInfo p, List<String> tokens) {
+    if (tokens.isEmpty()) return 0;
+    String haystack = (p.name() + " " + (p.description() == null ? "" : p.description()) + " "
+        + (p.category() != null && p.category().name() != null ? p.category().name() : "")).toLowerCase(Locale.ROOT);
+    int score = 0;
+    for (String t : tokens) if (haystack.contains(t)) score++;
+    return score;
+  }
+
+  private ProductInfo findBestMatch(List<ProductInfo> products, String name) {
+    String q = name.toLowerCase(Locale.ROOT).trim();
+    return products.stream().filter(p -> p.name().toLowerCase(Locale.ROOT).equals(q)).findFirst()
+        .or(() -> products.stream()
+            .filter(p -> p.name().toLowerCase(Locale.ROOT).contains(q) || q.contains(p.name().toLowerCase(Locale.ROOT)))
+            .findFirst())
+        .orElse(null);
+  }
+
+  private BigDecimal asBigDecimal(Object raw) {
+    if (raw instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+    if (raw instanceof String s && !s.isBlank()) {
+      try {
+        return new BigDecimal(s.trim());
+      } catch (NumberFormatException ignored) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private Long asLong(Object raw) {
+    if (raw instanceof Number n) return n.longValue();
+    if (raw instanceof String s && !s.isBlank()) {
+      try {
+        return Long.parseLong(s.trim());
+      } catch (NumberFormatException ignored) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private boolean isInfoOnlyQuestion(String message) {
+    String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
+    return text.contains("giờ mở cửa") || text.contains("mấy giờ") || text.contains("địa chỉ")
+        || text.contains("ở đâu") || text.contains("wifi");
+  }
+
+  /** Bộ trả lời quy tắc — dùng khi chưa cấu hình ANTHROPIC_API_KEY hoặc gọi LLM lỗi hoàn toàn, giữ hành vi đúng như bản gốc để không bao giờ "không trả lời được". */
   private String ruleBasedReply(String message, DashboardResponse dashboard) {
     String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
 
@@ -147,26 +440,83 @@ public class RagService {
     return sb.toString();
   }
 
-  /** Ngữ cảnh (RAG) truyền cho LLM — CHỈ chứa các đoạn được truy hồi (retrieved), không phải toàn bộ knowledge base. */
-  private String buildSystemPrompt(List<SearchResult> retrieved, DashboardResponse dashboard) {
-    StringBuilder context = new StringBuilder();
-    for (SearchResult r : retrieved) {
-      context.append("- ").append(r.content()).append("\n");
+  /** System prompt cho chế độ agentic (tool-calling) — mô tả vai trò, giọng văn, và BẮT BUỘC dùng
+   * tool thay vì tự bịa dữ liệu. Ngữ cảnh RAG (retrieved) chỉ là thông tin NỀN tham khảo thêm
+   * (chính sách, câu chuyện thương hiệu...), không thay thế cho việc tra cứu tool khi cần số liệu
+   * chính xác (món/giá/mã giảm giá/điểm). */
+  private String buildAgentSystemPrompt(List<SearchResult> retrieved, DashboardResponse dashboard, CurrentUser user) {
+    StringBuilder sb = new StringBuilder();
+    sb.append("Bạn là trợ lý AI của quán cà phê Năm Tháng, trò chuyện trực tiếp với khách trên website. ")
+        .append("Trả lời ngắn gọn (2-4 câu), thân thiện, tự nhiên như người thật, bằng tiếng Việt, không dùng markdown hay gạch đầu dòng.\n\n")
+        .append("Bạn có các công cụ (tools) để lấy DỮ LIỆU THẬT từ hệ thống của quán — LUÔN dùng tool thay vì tự đoán khi khách hỏi về: ")
+        .append("món ăn/thức uống cụ thể hoặc xin gợi ý (search_menu), so sánh giữa các món (compare_menu_items), ")
+        .append("mã giảm giá/khuyến mãi (check_discount_code), điểm tích luỹ của khách (check_loyalty_points), ")
+        .append("hoặc khi khách muốn thêm món vào giỏ hàng ngay trong lúc trò chuyện (add_to_cart). ")
+        .append("TUYỆT ĐỐI không tự bịa tên món, giá, mã giảm giá hay số điểm — nếu tool báo không tìm thấy thì nói thật là không có, đừng đoán.\n\n")
+        .append("Chỉ gọi add_to_cart khi khách đã nói rõ muốn thêm/đặt một món CỤ THỂ (đã biết đúng id thật qua search_menu trước đó), ")
+        .append("không tự ý thêm khi khách còn đang phân vân hoặc chỉ hỏi thăm chung chung. Sau khi thêm, xác nhận ngắn gọn với khách rồi thôi, không lặp lại toàn bộ thông tin món.\n\n");
+
+    if (user != null && user.id() != null) {
+      sb.append("Khách đang trò chuyện ĐÃ đăng nhập nên dùng check_loyalty_points và add_to_cart bình thường.\n\n");
+    } else {
+      sb.append("Khách đang trò chuyện CHƯA đăng nhập — vẫn xem menu/so sánh/mã giảm giá và thêm giỏ hàng bình thường được, ")
+          .append("nhưng nếu khách hỏi điểm tích luỹ thì mời khách đăng nhập trước.\n\n");
     }
 
-    StringBuilder sb = new StringBuilder();
-    sb.append("Bạn là trợ lý AI của quán cà phê Năm Tháng. Trả lời ngắn gọn (2-4 câu), thân thiện, ")
-        .append("bằng tiếng Việt. CHỈ dùng thông tin dưới đây (được truy hồi từ cơ sở dữ liệu thật của ")
-        .append("quán), TUYỆT ĐỐI không tự bịa món, giá, hoặc thông tin không có trong danh sách. Nếu ")
-        .append("thông tin không đủ để trả lời, hãy nói rõ là chưa có thông tin thay vì đoán.\n\n")
-        .append("Thông tin liên quan:\n").append(context);
+    StringBuilder context = new StringBuilder();
+    for (SearchResult r : retrieved) context.append("- ").append(r.content()).append("\n");
+    if (!context.isEmpty()) {
+      sb.append("Thông tin nền tham khảo thêm (KHÔNG phải danh sách món đầy đủ hay chính xác về giá — chỉ dùng tool để tra món/giá/mã/điểm chính xác):\n")
+          .append(context).append("\n");
+    }
 
     if (dashboard != null && !dashboard.topProducts().isEmpty()) {
-      sb.append("\nMón bán chạy gần đây: ")
+      sb.append("Món bán chạy gần đây: ")
           .append(String.join(", ", dashboard.topProducts().stream().map(ProductRank::productName).toList()))
-          .append(".");
+          .append(".\n");
     }
     return sb.toString();
+  }
+
+  private List<Map<String, Object>> buildTools() {
+    return List.of(
+        Map.of(
+            "name", "search_menu",
+            "description", "Tìm món trong thực đơn THẬT của quán theo mô tả tự do của khách (tên món, khẩu vị, danh mục, mức giá...). Luôn dùng tool này khi khách hỏi về món cụ thể, xin gợi ý, hỏi giá, hoặc hỏi \"có món gì\" — không tự bịa tên món hay giá.",
+            "input_schema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "query", Map.of("type", "string", "description", "Từ khoá tìm kiếm bằng tiếng Việt: tên món, khẩu vị, hoặc danh mục (vd: 'trà đào', 'ít ngọt', 'cà phê', 'bánh ngọt')"),
+                    "maxPrice", Map.of("type", "number", "description", "Giá tối đa tính bằng VNĐ, bỏ trống nếu khách không giới hạn giá")),
+                "required", List.of("query"))),
+        Map.of(
+            "name", "compare_menu_items",
+            "description", "Lấy dữ liệu THẬT (giá, mô tả, danh mục, còn phục vụ hay không) của 2-4 món cụ thể để so sánh chính xác cho khách — dùng khi khách hỏi so sánh giữa các món.",
+            "input_schema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "names", Map.of("type", "array", "items", Map.of("type", "string"), "description", "Tên các món cần so sánh, tối đa 4 món")),
+                "required", List.of("names"))),
+        Map.of(
+            "name", "check_discount_code",
+            "description", "Kiểm tra mã giảm giá còn hiệu lực không, điều kiện áp dụng và mức giảm — dùng khi khách hỏi về một mã cụ thể hoặc hỏi quán có khuyến mãi gì.",
+            "input_schema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "code", Map.of("type", "string", "description", "Mã giảm giá khách nhắc tới; để trống nếu khách chỉ hỏi chung quán có khuyến mãi gì")))),
+        Map.of(
+            "name", "check_loyalty_points",
+            "description", "Tra điểm thành viên Năm Tháng hiện tại của khách đang trò chuyện. Chỉ dùng được khi khách đã đăng nhập.",
+            "input_schema", Map.of("type", "object", "properties", Map.of())),
+        Map.of(
+            "name", "add_to_cart",
+            "description", "Thêm một món CÓ THẬT trong thực đơn (đã xác định đúng id qua search_menu) vào giỏ hàng của khách ngay trong lúc trò chuyện. Chỉ gọi khi khách đã nói rõ muốn thêm/đặt một món cụ thể.",
+            "input_schema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "productId", Map.of("type", "integer", "description", "id thật của món, lấy từ kết quả search_menu"),
+                    "quantity", Map.of("type", "integer", "description", "Số lượng muốn thêm, mặc định 1")),
+                "required", List.of("productId"))));
   }
 
   private boolean categoryIs(ProductInfo p, String name) {

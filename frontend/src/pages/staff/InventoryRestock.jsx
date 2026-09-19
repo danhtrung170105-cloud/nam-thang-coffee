@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Package, PackagePlus, Search, X } from 'lucide-react';
+import { AlertTriangle, LoaderCircle, Package, PackagePlus, Search, X } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
@@ -22,6 +22,7 @@ export default function InventoryRestock() {
   const [query, setQuery] = useState('');
   const [restockTarget, setRestockTarget] = useState(null);
   const [restockForm, setRestockForm] = useState({ amount: '', note: '' });
+  const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
 
   const load = () => {
@@ -67,6 +68,7 @@ export default function InventoryRestock() {
       push('Nhập số lượng lớn hơn 0', 'error');
       return;
     }
+    setSubmitting(true);
     try {
       await api.patch(`/inventory/ingredients/${restockTarget.id}/stock`, { amount, note: restockForm.note.trim() || null });
       push(`Đã nhập thêm ${amount} ${restockTarget.unit} ${restockTarget.name}`, 'success');
@@ -74,6 +76,8 @@ export default function InventoryRestock() {
       load();
     } catch (err) {
       push(err.message || 'Không thể nhập kho', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -123,13 +127,13 @@ export default function InventoryRestock() {
                 <b>{i.stock} <small>{i.unit}</small></b>
                 <span>{i.reorderLevel} <small>{i.unit}</small></span>
                 <span className={low ? 'inventory-status low' : 'inventory-status'}>{low ? <><AlertTriangle size={13} /> Sắp hết</> : 'Ổn định'}</span>
-                <span className="inventory-actions"><button className="btn soft" onClick={() => openRestock(i)}><PackagePlus size={14} /> Nhập kho</button></span>
+                <span className="inventory-actions"><button className="btn soft" onClick={() => openRestock(i)} disabled={submitting}><PackagePlus size={14} /> Nhập kho</button></span>
               </div>;
             })}
           </div>
         </div>
       )}
-      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="staff-restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} /></label><button className="btn dark" onClick={submit}><PackagePlus size={14} /> Xác nhận nhập kho</button></div></section></div>}
+      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="staff-restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} /></label><button className="btn dark" onClick={submit} disabled={submitting}>{submitting ? <LoaderCircle className="spin" size={14} /> : <PackagePlus size={14} />} {submitting ? 'Đang xử lý…' : 'Xác nhận nhập kho'}</button></div></section></div>}
     </StaffShell>
   );
 }

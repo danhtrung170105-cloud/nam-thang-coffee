@@ -59,7 +59,11 @@ public class UserController {
         .toList();
   }
 
+  // MỚI (trang Quản lý khách hàng): cho phép Quản lý (không chỉ Chủ quán) xem danh sách khách
+  // hàng — đây là thao tác CHỈ ĐỌC, còn khoá/mở tài khoản và các thay đổi khác vẫn giữ nguyên
+  // hasRole('OWNER') ở class-level phía trên (ghi đè method-level chỉ áp dụng cho đúng hàm này).
   @GetMapping("/customers")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public List<UserView> customers() {
     List<User> customers = users.findByRole(Role.CUSTOMER);
     Map<String, Integer> balances = loyalty.balancesOf(customers.stream().map(u -> u.id).toList());

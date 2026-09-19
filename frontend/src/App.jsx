@@ -37,6 +37,7 @@ import TableManagement from './pages/manager/TableManagement';
 import InventoryManagement from './pages/manager/InventoryManagement';
 import PromotionManagement from './pages/manager/PromotionManagement';
 import StaffManagement from './pages/manager/StaffManagement';
+import CustomerManagement from './pages/manager/CustomerManagement';
 import MemoryModeration from './pages/manager/MemoryModeration';
 
 export default function App() {
@@ -186,6 +187,14 @@ export default function App() {
         element={
             <ProtectedRoute roles={['OWNER']}>
             <StaffManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/quan-ly/khach-hang"
+        element={
+          <ProtectedRoute roles={['MANAGER', 'OWNER']}>
+            <CustomerManagement />
           </ProtectedRoute>
         }
       />

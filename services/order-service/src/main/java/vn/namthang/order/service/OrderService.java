@@ -200,7 +200,12 @@ public class OrderService {
       if (req.tableCode() == null || req.tableCode().isBlank()) {
         throw new IllegalArgumentException("Vui lòng nhập mã bàn cho đơn uống tại quán");
       }
-      DiningTable selectedTable = tables.findByCode(req.tableCode())
+      // FIX (race điều kiện): khóa hàng của bàn (SELECT ... FOR UPDATE, xem
+      // DiningTableRepository.findByCodeForUpdate) trong suốt transaction tạo đơn này. Nếu 2
+      // khách/nhân viên cùng bấm tạo đơn cho CÙNG 1 bàn gần như đồng thời, request thứ hai phải
+      // đợi request thứ nhất commit xong (bàn đã có đơn) rồi mới được đọc tiếp — tránh trường hợp
+      // cả hai cùng đọc thấy "bàn chưa có đơn" và cùng tạo được 2 đơn trên 1 bàn.
+      DiningTable selectedTable = tables.findByCodeForUpdate(req.tableCode())
           .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + req.tableCode()));
       table = selectedTable;
 
@@ -308,11 +313,26 @@ public class OrderService {
     return order;
   }
 
-  /** A served item does not close the table's bill. New items reopen only the kitchen queue. */
+  /**
+   * Món gọi thêm luôn mở một đợt CONFIRMED độc lập, bất kể đợt cũ đang ở giai đoạn nào
+   * (đang pha, đã sẵn sàng, hay đã phục vụ) — để pha chế có thể bắt đầu pha món mới ngay,
+   * không phải chờ hay đụng vào các món đợt trước đang xử lý.
+   *
+   * TRƯỚC ĐÂY: chỉ reset order.status khi order đã SERVED. Nếu khách gọi thêm món lúc đơn
+   * đang PREPARING hoặc READY (đợt 1 chưa phục vụ xong), order.status vẫn giữ nguyên
+   * PREPARING/READY trong khi món mới có itemStatus = CONFIRMED. Vì transition() so khớp
+   * theo order.status (không phải theo itemStatus của từng món), pha chế bấm "Bắt đầu pha
+   * chế" cho món mới sẽ bị chặn với lỗi "Không thể chuyển đơn từ PREPARING sang PREPARING" —
+   * món gọi thêm bị kẹt, không pha được, cho tới khi đợt 1 phục vụ xong. Giờ luôn reset về
+   * CONFIRMED bất kể đợt trước đang ở đâu; món đợt trước giữ nguyên itemStatus của nó nên
+   * không bị pha lại hay phục vụ lại.
+   */
   private void reopenBillForAddOns(CafeOrder order) {
-    if (order.status != OrderStatus.SERVED) return;
+    boolean wasServed = order.status == OrderStatus.SERVED;
+    boolean midFlight = order.status == OrderStatus.PREPARING || order.status == OrderStatus.READY;
+    if (!wasServed && !midFlight) return;
     order.status = OrderStatus.CONFIRMED;
-    if (order.table != null) {
+    if (wasServed && order.table != null) {
       order.table.status = TableStatus.OCCUPIED;
       tables.save(order.table);
       events.tableChanged(order.table);

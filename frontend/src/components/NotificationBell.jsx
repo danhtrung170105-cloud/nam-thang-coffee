@@ -72,12 +72,12 @@ export default function NotificationBell() {
             </Link>
           ))}
           {lowStock.map((i) => (
-            <div key={`i-${i.id}`} className="notif-item">
+            <Link to="/kho" key={`i-${i.id}`} className="notif-item" onClick={() => setOpen(false)}>
               <AlertTriangle size={14} />
               <span>
-                {i.name} sắp hết ({i.stock} {i.unit})
+                {i.name} sắp hết ({i.stock} {i.unit}) — xem kho nguyên liệu
               </span>
-            </div>
+            </Link>
           ))}
           {dueReservations.map((r) => (
             <Link to="/thu-ngan/ban" key={`r-${r.code}`} className="notif-item" onClick={() => setOpen(false)}>

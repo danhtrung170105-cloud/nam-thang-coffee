@@ -8,6 +8,7 @@ import vn.namthang.order.security.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -90,6 +91,11 @@ public class TableReservationController {
         .toList();
   }
 
+  // FIX (race điều kiện đặt bàn): bọc @Transactional + khóa hàng của bàn (xem
+  // DiningTableRepository.findByCodeForUpdate/findByIdForUpdate qua validTableFor) để 2 khách
+  // cùng đặt trùng bàn/khung giờ gần như đồng thời không thể cùng đọc "chưa có ai đặt" trước khi
+  // cả hai lưu xong — request thứ hai luôn phải đợi request thứ nhất commit rồi đọc lại đúng.
+  @Transactional
   @PostMapping
   public Response create(@RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
     validate(body);
@@ -117,6 +123,7 @@ public class TableReservationController {
     return dto(findOwnedByCustomer(code, principal));
   }
 
+  @Transactional
   @PatchMapping("/{code}")
   public Response update(@PathVariable String code, @RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
     TableReservation r = editableOwnedByCustomer(code, principal);
@@ -215,12 +222,17 @@ public class TableReservationController {
    * đủ chỗ, cho khung giờ đó và trả về để khách xác nhận chuyển bàn qua /switch-table. Chỉ
    * khi không tìm được bàn nào phù hợp mới từ chối gia hạn.
    */
+  @Transactional
   @PostMapping("/{code}/extend")
   public ExtendResult extend(@PathVariable String code, @AuthenticationPrincipal CurrentUser principal) {
     TableReservation r = findOwnedByCustomer(code, principal);
     if (r.status != BookingStatus.USING) {
       throw ApiException.conflict("Chỉ có thể gia hạn khi đang sử dụng bàn");
     }
+    // Khóa hàng của bàn để việc kiểm tra "bàn hiện tại còn trống cho khung giờ gia hạn" và
+    // ghi kết quả là nguyên tử — tránh chồng lấn với 1 lượt đặt/gia hạn/chuyển bàn khác đang
+    // xử lý song song trên đúng bàn này.
+    tables.findByIdForUpdate(r.table.id);
     LocalDateTime oldEnd = r.endTime;
     LocalDateTime newEnd = oldEnd.plusHours(EXTENSION_HOURS);
     boolean currentTableFree = reservations.findOverlapping(r.table.id, oldEnd, newEnd, ACTIVE).stream()
@@ -251,6 +263,7 @@ public class TableReservationController {
    * khi commit — tránh 2 khách cùng được gợi ý 1 bàn rồi cùng xác nhận. Bàn cũ chuyển sang
    * CLEANING (đã dùng xong, cần dọn cho lượt đặt kế tiếp), bàn mới chuyển sang OCCUPIED.
    */
+  @Transactional
   @PostMapping("/{code}/switch-table")
   public ExtendResult switchTable(@PathVariable String code, @RequestParam Long tableId, @AuthenticationPrincipal CurrentUser principal) {
     TableReservation r = findOwnedByCustomer(code, principal);
@@ -317,8 +330,10 @@ public class TableReservationController {
     return principal.id();
   }
 
+  // Luôn khóa hàng của bàn (SELECT ... FOR UPDATE) khi validTableFor được gọi từ trong 1
+  // phương thức @Transactional (create/update/switchTable) — xem ghi chú ở đầu các hàm đó.
   private DiningTable validTableFor(Long tableId, int guests, boolean isCurrentReservationTable) {
-    DiningTable table = tables.findById(tableId)
+    DiningTable table = tables.findByIdForUpdate(tableId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy bàn"));
     if (table.status == TableStatus.UNAVAILABLE && !isCurrentReservationTable) {
       throw ApiException.conflict("Bàn này hiện không thể sử dụng");
