@@ -9,6 +9,7 @@ import Loading from '../../components/Loading';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../lib/useLanguage';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
 import './menu-modern.css';
 
@@ -18,6 +19,7 @@ export default function Menu() {
   const searchQuery = searchParams.get('q') || '';
   const navigate = useNavigate();
   const { tableCode, setTableCode, setFulfillment } = useCart();
+  const { user } = useAuth();
   const { push } = useToast();
 
   // Hiển thị menu dự phòng ngay lập tức. API thật chỉ chạy nền để thay dữ liệu khi
@@ -48,7 +50,9 @@ export default function Menu() {
   // Khi mở thẳng Thực đơn, đồng bộ ngay với đặt chỗ đang hiệu lực thay vì hiển thị mã
   // bàn cũ của phiên trình duyệt. Trang đặt bàn cũng thực hiện cùng quy tắc này.
   useEffect(() => {
-    const reservationCode = localStorage.getItem('namthang.reservation');
+    if (!user?.id) return undefined;
+    const storageKey = `namthang.reservation.${user.id}`;
+    const reservationCode = localStorage.getItem(storageKey);
     if (!reservationCode) return undefined;
     let active = true;
     api.get(`/reservations/${encodeURIComponent(reservationCode)}`)
@@ -61,10 +65,10 @@ export default function Menu() {
       })
       .catch(() => {
         // Mã đặt chỗ cũ/đã bị xóa không được phép tiếp tục điều khiển phiên gọi món.
-        localStorage.removeItem('namthang.reservation');
+        localStorage.removeItem(storageKey);
       });
     return () => { active = false; };
-  }, [setFulfillment, setTableCode]);
+  }, [setFulfillment, setTableCode, user?.id]);
 
   useEffect(() => {
     let active = true;

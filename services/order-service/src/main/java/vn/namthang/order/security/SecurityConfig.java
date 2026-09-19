@@ -59,7 +59,6 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.POST, "/api/orders/*/items").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/orders/add-items-to-table").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/orders/track/**").permitAll()
-            .requestMatchers("/api/reservations/**").permitAll()
             .anyRequest().authenticated())
         .exceptionHandling(e -> e
             .authenticationEntryPoint(unauthorizedEntryPoint())

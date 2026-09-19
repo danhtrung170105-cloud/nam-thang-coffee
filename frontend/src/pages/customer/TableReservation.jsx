@@ -3,6 +3,8 @@ import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
 import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import './table-reservation.css';
 import './table-reservation-polish.css';
 import './table-reservation-floorplan.css';
@@ -95,6 +97,8 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, editi
 
 export default function TableReservation() {
   const { push } = useToast();
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const { tableCode, setTableCode, setFulfillment } = useCart();
   const [tables, setTables] = useState([]);
   const [floor, setFloor] = useState(1);
@@ -109,24 +113,30 @@ export default function TableReservation() {
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
   const editFormRef = useRef(null);
+  const reservationStorageKey = user ? `namthang.reservation.${user.id}` : null;
 
   const loadTables = () =>
+    !user ? Promise.resolve() :
     api
       .get('/tables/available')
       .then((list) => setTables(Array.isArray(list) ? list : []))
       .catch(() => setTables([]));
 
   const loadReservation = (code) =>
+    !user ? Promise.resolve() :
     api
       .get(`/reservations/${code}`)
       .then(setReservation)
       .catch(() => {
+        if (reservationStorageKey) localStorage.removeItem(reservationStorageKey);
+        // Mã cũ từng dùng chung mọi tài khoản trên cùng trình duyệt; bỏ nó để không
+        // bao giờ khiến khách mới thấy nhầm lượt đặt của người trước.
         localStorage.removeItem('namthang.reservation');
         setReservation(null);
       });
 
   const loadCandidates = () => {
-    if (!form.date || !form.time || !form.durationHours || !form.guests) return;
+    if (!user || !form.date || !form.time || !form.durationHours || !form.guests) return;
     api
       .get('/reservations/search-tables', { date: form.date, time: form.time, durationHours: form.durationHours, guests: form.guests })
       .then((list) => setCandidateIds(new Set((list || []).map((t) => t.id))))
@@ -134,27 +144,30 @@ export default function TableReservation() {
   };
 
   useEffect(() => {
+    if (!user) return;
     loadTables();
-    const code = localStorage.getItem('namthang.reservation');
+    const code = localStorage.getItem(reservationStorageKey);
     if (code) loadReservation(code);
-  }, []);
+  }, [user, reservationStorageKey]);
 
   // Mã bàn trong menu không phải dữ liệu riêng: khi khách có một đặt chỗ đang hiệu lực,
   // đặt chỗ là nguồn sự thật. Ghi đè mã cũ còn trong localStorage (ví dụ T02) bằng đúng
   // bàn đã đặt (ví dụ T15), để gọi món và đặt bàn không thể hiển thị hai bàn khác nhau.
   useEffect(() => {
-    if (!reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
+    if (!user || !reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
     const code = reservationTableCode(reservation);
     if (code && code !== tableCode) {
       setTableCode(code);
       setFulfillment({ orderType: 'DINE_IN' });
     }
-  }, [reservation, setFulfillment, setTableCode, tableCode]);
+  }, [reservation, setFulfillment, setTableCode, tableCode, user]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(loadCandidates, [form.date, form.time, form.durationHours, form.guests]);
+  // Khi vừa đăng nhập, phải tải lại danh sách bàn cho chính tài khoản này; không giữ
+  // candidate của phiên khách vãng lai hoặc của tài khoản vừa đăng xuất.
+  useEffect(loadCandidates, [form.date, form.time, form.durationHours, form.guests, user]);
 
   const refreshAll = () => {
+    if (!user) return;
     loadTables();
     loadCandidates();
     if (reservation?.code) loadReservation(reservation.code);
@@ -224,6 +237,10 @@ export default function TableReservation() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (!user) {
+      navigate('/dang-nhap', { state: { from: { pathname: '/dat-ban' } } });
+      return;
+    }
     if (!selected || submitting) return;
     setSubmitting(true);
     try {
@@ -233,7 +250,7 @@ export default function TableReservation() {
           ? await api.patch(`/reservations/${activeReservation.code}`, body)
           : await api.post('/reservations', body);
       setReservation(result);
-      localStorage.setItem('namthang.reservation', result.code);
+      localStorage.setItem(reservationStorageKey, result.code);
       push(activeReservation ? 'Lưu thay đổi thành công' : `Đặt bàn thành công. Mã đặt bàn: ${result.code}`, 'success');
       setSelected(null);
       setEditing(false);
@@ -277,7 +294,7 @@ export default function TableReservation() {
     try {
       const result = await api.del(`/reservations/${activeReservation.code}`);
       setReservation(result);
-      localStorage.removeItem('namthang.reservation');
+      localStorage.removeItem(reservationStorageKey);
       setSelected(null);
       setEditing(false);
       loadTables();
@@ -335,6 +352,20 @@ export default function TableReservation() {
   };
 
   const declineSwitch = () => setSwitchPrompt(null);
+
+  if (authLoading) return null;
+  if (!user) {
+    return (
+      <main className="reservation-page">
+        <section className="reservation-login-required">
+          <span>ĐẶT BÀN THÀNH VIÊN</span>
+          <h1>Đăng nhập để đặt bàn</h1>
+          <p>Đặt bàn chỉ dành cho khách có tài khoản. Điều này giúp bạn quản lý, sửa hoặc hủy đúng lượt đặt của mình.</p>
+          <button className="btn dark" onClick={() => navigate('/dang-nhap', { state: { from: { pathname: '/dat-ban' } } })}>Đăng nhập để tiếp tục</button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="reservation-page">

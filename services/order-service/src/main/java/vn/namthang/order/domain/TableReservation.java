@@ -17,6 +17,8 @@ public class TableReservation {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
   @Column(unique = true, nullable = false) public String code;
   @ManyToOne(optional = false, fetch = FetchType.EAGER) public DiningTable table;
+  /** Tài khoản sở hữu lượt đặt; không dùng mã lưu trên trình duyệt làm quyền truy cập. */
+  @Column(name = "customer_id") public Long customerId;
   @Column(nullable = false) public String customerName;
   @Column(nullable = false) public String phone;
   public String visitDate;

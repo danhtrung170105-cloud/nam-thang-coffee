@@ -4,8 +4,10 @@ import vn.namthang.order.domain.*;
 import vn.namthang.order.exception.ApiException;
 import vn.namthang.order.kafka.OrderEventsProducer;
 import vn.namthang.order.repo.*;
+import vn.namthang.order.security.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -89,7 +91,7 @@ public class TableReservationController {
   }
 
   @PostMapping
-  public Response create(@RequestBody Request body) {
+  public Response create(@RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
     validate(body);
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
@@ -98,6 +100,7 @@ public class TableReservationController {
     ensureNoConflict(table.id, start, end, null);
     TableReservation r = new TableReservation();
     r.code = newCode();
+    r.customerId = requireSignedIn(principal);
     r.table = table;
     apply(r, body, start, end, duration);
     r.status = BookingStatus.CONFIRMED;
@@ -110,13 +113,13 @@ public class TableReservationController {
   }
 
   @GetMapping("/{code}")
-  public Response one(@PathVariable String code) {
-    return dto(find(code));
+  public Response one(@PathVariable String code, @AuthenticationPrincipal CurrentUser principal) {
+    return dto(findOwnedByCustomer(code, principal));
   }
 
   @PatchMapping("/{code}")
-  public Response update(@PathVariable String code, @RequestBody Request body) {
-    TableReservation r = editable(code);
+  public Response update(@PathVariable String code, @RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
+    TableReservation r = editableOwnedByCustomer(code, principal);
     validate(body);
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
@@ -138,8 +141,8 @@ public class TableReservationController {
   }
 
   @DeleteMapping("/{code}")
-  public Response cancel(@PathVariable String code) {
-    TableReservation r = find(code);
+  public Response cancel(@PathVariable String code, @AuthenticationPrincipal CurrentUser principal) {
+    TableReservation r = findOwnedByCustomer(code, principal);
     if (r.status == BookingStatus.CANCELLED) throw new ApiException(HttpStatus.CONFLICT, "Đặt bàn này đã được hủy");
     if (r.status == BookingStatus.USING || r.status == BookingStatus.COMPLETED) {
       throw ApiException.conflict("Không thể hủy khi đã bắt đầu sử dụng bàn");
@@ -213,8 +216,8 @@ public class TableReservationController {
    * khi không tìm được bàn nào phù hợp mới từ chối gia hạn.
    */
   @PostMapping("/{code}/extend")
-  public ExtendResult extend(@PathVariable String code) {
-    TableReservation r = find(code);
+  public ExtendResult extend(@PathVariable String code, @AuthenticationPrincipal CurrentUser principal) {
+    TableReservation r = findOwnedByCustomer(code, principal);
     if (r.status != BookingStatus.USING) {
       throw ApiException.conflict("Chỉ có thể gia hạn khi đang sử dụng bàn");
     }
@@ -249,8 +252,8 @@ public class TableReservationController {
    * CLEANING (đã dùng xong, cần dọn cho lượt đặt kế tiếp), bàn mới chuyển sang OCCUPIED.
    */
   @PostMapping("/{code}/switch-table")
-  public ExtendResult switchTable(@PathVariable String code, @RequestParam Long tableId) {
-    TableReservation r = find(code);
+  public ExtendResult switchTable(@PathVariable String code, @RequestParam Long tableId, @AuthenticationPrincipal CurrentUser principal) {
+    TableReservation r = findOwnedByCustomer(code, principal);
     if (r.status != BookingStatus.USING) {
       throw ApiException.conflict("Chỉ có thể chuyển bàn khi đang sử dụng bàn");
     }
@@ -288,6 +291,30 @@ public class TableReservationController {
       throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ có thể sửa đặt bàn khi đang ở trạng thái đã xác nhận, chưa check-in");
     }
     return r;
+  }
+
+  private TableReservation editableOwnedByCustomer(String code, CurrentUser principal) {
+    TableReservation r = findOwnedByCustomer(code, principal);
+    if (r.status != BookingStatus.CONFIRMED) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ có thể sửa đặt bàn khi đang ở trạng thái đã xác nhận, chưa check-in");
+    }
+    return r;
+  }
+
+  private TableReservation findOwnedByCustomer(String code, CurrentUser principal) {
+    TableReservation r = find(code);
+    Long userId = requireSignedIn(principal);
+    if (r.customerId == null || !r.customerId.equals(userId)) {
+      throw new ApiException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem hoặc chỉnh sửa lượt đặt bàn này");
+    }
+    return r;
+  }
+
+  private Long requireSignedIn(CurrentUser principal) {
+    if (principal == null || principal.id() == null) {
+      throw ApiException.unauthorized("Vui lòng đăng nhập để đặt bàn");
+    }
+    return principal.id();
   }
 
   private DiningTable validTableFor(Long tableId, int guests, boolean isCurrentReservationTable) {
