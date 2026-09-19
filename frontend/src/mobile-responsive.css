@@ -54,7 +54,16 @@
   .account-menu-trigger > span { display: block; min-width: 0; }
   .account-menu-trigger b { display: block; max-width: 70px; overflow: hidden; font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
   .account-menu-trigger small { display: none; }
-  .account-dropdown { position: fixed; top: 74px; right: 14px; left: 14px; width: auto; }
+.account-dropdown { position: fixed; top: 74px; right: 14px; left: 14px; width: auto; }
+
+@media (max-width: 720px) {
+  .loyalty-program { padding: 30px 16px 48px; }
+  .loyalty-program-hero { padding: 30px 25px; border-radius: 18px; }
+  .loyalty-program-content { grid-template-columns: 1fr; }
+  .loyalty-program-content > div, .loyalty-program-history { padding: 21px; }
+  .loyalty-program-rewards article { grid-template-columns: 25px 1fr; }
+  .loyalty-program-rewards article .btn { grid-column: 1 / -1; justify-content: center; width: 100%; }
+}
   .customer-head .customer-bag { width: 42px; height: 42px; margin-left: 0; }
 
   main { min-width: 0; padding-right: 14px; padding-left: 14px; }

@@ -21,6 +21,8 @@ import java.math.RoundingMode;
 @Service
 public class LoyaltyService {
   private static final BigDecimal POINT_UNIT = BigDecimal.valueOf(10_000);
+  /** Quà chào mừng một lần cho mỗi tài khoản chưa từng có số dư điểm. */
+  public static final int WELCOME_POINTS = 50;
   public static final int POINTS_PER_DISCOUNT_UNIT = 100;
   public static final BigDecimal DISCOUNT_PER_100_POINTS = BigDecimal.valueOf(10_000);
 
@@ -32,8 +34,9 @@ public class LoyaltyService {
     this.balances = balances;
   }
 
+  @Transactional
   public int balanceOf(Long userId) {
-    return balances.findById(userId).map(b -> b.points).orElse(0);
+    return balances.findById(userId).map(b -> b.points).orElseGet(() -> createWelcomeBalance(userId));
   }
 
   @Transactional
@@ -75,5 +78,18 @@ public class LoyaltyService {
     tx.reason = reason;
     tx.orderId = orderId;
     transactions.save(tx);
+  }
+
+  private int createWelcomeBalance(Long userId) {
+    LoyaltyBalance balance = new LoyaltyBalance(userId);
+    balance.points = WELCOME_POINTS;
+    balances.save(balance);
+
+    LoyaltyTransaction welcome = new LoyaltyTransaction();
+    welcome.userId = userId;
+    welcome.points = WELCOME_POINTS;
+    welcome.reason = LoyaltyReason.WELCOME_BONUS;
+    transactions.save(welcome);
+    return WELCOME_POINTS;
   }
 }

@@ -132,6 +132,7 @@ export default function CustomerHeader() {
               {accountOpen && <div className="account-dropdown">
                 <div className="account-dropdown-user"><span>{user.fullName?.trim().split(/\s+/).slice(-2).map((name) => name[0]).join('').toUpperCase()}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div>
                 <button onClick={() => { navigate('/tai-khoan'); setAccountOpen(false); }}><Settings size={16} /> Thông tin &amp; cài đặt</button>
+                <button onClick={() => { navigate('/diem-nam-thang'); setAccountOpen(false); }}><Gift size={16} /> Điểm Năm Tháng{loyaltyPoints !== null ? ` · ${loyaltyPoints.toLocaleString('vi-VN')} điểm` : ''}</button>
                 {STAFF_HOME[user.role] && <button onClick={() => { navigate(STAFF_HOME[user.role]); setAccountOpen(false); }}><LayoutDashboard size={16} /> {user.role === 'OWNER' ? 'Trở về trang quản trị' : user.role === 'MANAGER' ? 'Trở về trang quản lý' : 'Trở về trang làm việc'}</button>}
                 <button className="account-dropdown-logout" onClick={() => { setAccountOpen(false); logout(); navigate('/'); }}><LogOut size={16} /> Đăng xuất</button>
               </div>}

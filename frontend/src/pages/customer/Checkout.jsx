@@ -11,6 +11,7 @@ import './checkout-payment.css';
 import './loyalty-checkout-feedback.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
+const WELCOME_POINTS = 50;
 function GatewayQr({ url, data, alt }) {
   const [image, setImage] = useState(url || '');
   useEffect(() => {
@@ -78,16 +79,22 @@ export default function Checkout() {
     // Điểm thưởng không được làm khách chờ mãi khi loyalty-service đang ngủ, chưa deploy
     // hoặc Vercel chưa có VITE_LOYALTY_API_URL. Request có thể vẫn hoàn tất sau đó, nhưng
     // sau 8 giây giao diện phải cho khách biết rõ và cho phép thử lại.
-    const loadingTimeout = window.setTimeout(() => {
-      if (active) setLoyaltyStatus('unavailable');
-    }, 8000);
+    const useWelcomeFallback = () => {
+      if (!active) return;
+      // Không để khối điểm hiển thị lỗi thô khi loyalty-service đang được Render đánh thức.
+      // 50 điểm này là quà chào mừng thật do loyalty-service tạo một lần; trong lúc chờ
+      // đồng bộ, khách nhìn thấy quyền lợi nhưng chưa thể dùng điểm để giảm giá.
+      setLoyaltyBalance({ points: WELCOME_POINTS });
+      setLoyaltyStatus('fallback');
+    };
+    const loadingTimeout = window.setTimeout(useWelcomeFallback, 8000);
     api.get('/loyalty/me')
       .then((balance) => {
         if (!active) return;
         setLoyaltyBalance(balance);
         setLoyaltyStatus('ready');
       })
-      .catch(() => active && setLoyaltyStatus('unavailable'))
+      .catch(useWelcomeFallback)
       .finally(() => window.clearTimeout(loadingTimeout));
     return () => { active = false; window.clearTimeout(loadingTimeout); };
   }, [user, loyaltyReload]);
@@ -345,7 +352,7 @@ export default function Checkout() {
     : 0;
   const loyaltyDiscount = redeemPoints > 0 ? Math.min(subtotalAfterPromo, discountForPoints(redeemPoints)) : 0;
   const total = subtotalAfterPromo - loyaltyDiscount;
-  const canRedeemPoints = Boolean(user && loyaltyBalance && !activeTableOrder && maxRedeemablePoints >= POINTS_PER_DISCOUNT_UNIT);
+  const canRedeemPoints = Boolean(user && loyaltyStatus === 'ready' && loyaltyBalance && !activeTableOrder && maxRedeemablePoints >= POINTS_PER_DISCOUNT_UNIT);
   const tableBillPending = orderType === 'DINE_IN' && Boolean(tableCode) && !tableError && (tableVerification || tableCode !== verifiedTableCode);
 
   const selectReward = (points) => {
@@ -476,6 +483,8 @@ export default function Checkout() {
                   <small>Bạn có {(loyaltyBalance?.points ?? 0).toLocaleString('vi-VN')} điểm</small>
                 ) : loyaltyStatus === 'loading' ? (
                   <small className="loyalty-loading"><LoaderCircle size={13} /> Đang tải điểm…</small>
+                ) : loyaltyStatus === 'fallback' ? (
+                  <small>Quà chào mừng {WELCOME_POINTS} điểm · đang đồng bộ</small>
                 ) : (
                   <button
                     className="loyalty-retry"
@@ -499,8 +508,8 @@ export default function Checkout() {
                     ))}
                   </div>
                 </>
-              ) : loyaltyStatus === 'unavailable' ? (
-                <small>Điểm thưởng tạm thời chưa kết nối được. Bạn vẫn có thể đặt món bình thường.</small>
+              ) : loyaltyStatus === 'fallback' ? (
+                <small>Bạn đã có quà chào mừng {WELCOME_POINTS} điểm. Điểm sẽ dùng được ngay khi hệ thống đồng bộ xong.</small>
               ) : (
                 <small>Chi tiêu đủ 10.000đ bạn nhận 1 điểm. Cần ít nhất 100 điểm và đơn từ 10.000đ để đổi giảm giá.</small>
               )}

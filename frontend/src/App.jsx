@@ -14,6 +14,7 @@ import Checkout from './pages/customer/Checkout';
 import OrderTracking from './pages/customer/OrderTracking';
 import MyOrders from './pages/customer/MyOrders';
 import Account from './pages/customer/Account';
+import LoyaltyProgram from './pages/customer/LoyaltyProgram';
 import AiAssistant from './pages/customer/AiAssistant';
 import TableEntry from './pages/customer/TableEntry';
 import NamThangStory from './pages/customer/NamThangStory';
@@ -83,6 +84,14 @@ export default function App() {
           element={
             <ProtectedRoute roles={['CUSTOMER', 'STAFF', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
               <Account />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/diem-nam-thang"
+          element={
+            <ProtectedRoute roles={['CUSTOMER', 'STAFF', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
+              <LoyaltyProgram />
             </ProtectedRoute>
           }
         />
