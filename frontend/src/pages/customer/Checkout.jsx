@@ -35,6 +35,8 @@ export default function Checkout() {
   const [tableInfo, setTableInfo] = useState(null);
   const [activeTableOrder, setActiveTableOrder] = useState(null);
   const [tableError, setTableError] = useState('');
+  const [tableVerification, setTableVerification] = useState(false);
+  const [verifiedTableCode, setVerifiedTableCode] = useState(null);
   const [note, setNote] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const [promoPreview, setPromoPreview] = useState(null);
@@ -118,7 +120,12 @@ export default function Checkout() {
     setTableError('');
     setTableInfo(null);
     setActiveTableOrder(null);
-    if (!code) return;
+    setVerifiedTableCode(null);
+    if (!code) {
+      setTableVerification(false);
+      return;
+    }
+    setTableVerification(true);
     const normalizedCode = code.trim().toUpperCase();
     try {
       // Không tự tạo T01–T36 ở trình duyệt: chỉ bàn do order-service trả về mới được
@@ -126,8 +133,9 @@ export default function Checkout() {
       const table = await api.get(`/tables/lookup/${encodeURIComponent(normalizedCode)}`);
       setTableInfo(table);
       setTableCode(table.code);
+      setVerifiedTableCode(table.code);
       try {
-      const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
+        const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
         if (session.active) {
           setActiveTableOrder(session);
           setPromoPreview(null);
@@ -135,21 +143,25 @@ export default function Checkout() {
           setRedeemPoints(0);
         }
       } catch {
-        // Bàn đã xác thực được; lỗi tải bill đang mở không được biến thành lỗi "không tìm thấy bàn".
+        // Không thể biết bàn có bill mở hay không thì không được giả định là đơn mới,
+        // vì có thể tạo nhầm bill thứ hai cho cùng một bàn.
+        setTableError('Chưa kiểm tra được hóa đơn đang mở của bàn. Vui lòng thử lại.');
       }
     } catch (lookupError) {
       setTableError(lookupError.message || 'Không tìm thấy hoặc không tải được thông tin bàn');
+    } finally {
+      setTableVerification(false);
     }
   };
 
   // A table selected during this visit is already stored in the cart session.
   // Restore it automatically when the customer returns to order more items.
   useEffect(() => {
-    if (orderType === 'DINE_IN' && tableCode && !tableInfo) {
+    if (orderType === 'DINE_IN' && tableCode && tableCode !== verifiedTableCode) {
       setTableInput(tableCode);
       lookupTable(tableCode);
     }
-  }, [orderType, tableCode]); // lookupTable only uses current state setters
+  }, [orderType, tableCode, verifiedTableCode]); // lookupTable only uses current state setters
 
   const applyPromo = async () => {
     setPromoError('');
@@ -334,6 +346,7 @@ export default function Checkout() {
   const loyaltyDiscount = redeemPoints > 0 ? Math.min(subtotalAfterPromo, discountForPoints(redeemPoints)) : 0;
   const total = subtotalAfterPromo - loyaltyDiscount;
   const canRedeemPoints = Boolean(user && loyaltyBalance && !activeTableOrder && maxRedeemablePoints >= POINTS_PER_DISCOUNT_UNIT);
+  const tableBillPending = orderType === 'DINE_IN' && Boolean(tableCode) && !tableError && (tableVerification || tableCode !== verifiedTableCode);
 
   const selectReward = (points) => {
     if (points > maxRedeemablePoints) return;
@@ -437,7 +450,7 @@ export default function Checkout() {
       </div>
 
       <aside>
-        <div className="cart checkout-summary">
+        <div className={`cart checkout-summary${tableBillPending ? ' is-verifying-table' : ''}`}>
           <div className="cart-title">
             <div><span>ĐƠN HÀNG CỦA BẠN</span><h3>Tổng thanh toán</h3></div>
             <div className="checkout-summary-count">{items.reduce((sum, item) => sum + item.quantity, 0)} món</div>
@@ -540,10 +553,17 @@ export default function Checkout() {
           </div>
           {error && <div className="form-error">{error}</div>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
-          <button className="primary" aria-busy={submitting} disabled={submitting || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
+          <button className="primary" aria-busy={submitting} disabled={submitting || tableBillPending || (orderType === 'DINE_IN' && (!tableInfo || Boolean(tableError))) || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
             {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
             {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : activeTableOrder ? `Gọi thêm món vào đơn #${activeTableOrder.orderCode}` : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
           </button>
+          {tableBillPending && (
+            <div className="checkout-table-verification" role="status">
+              <LoaderCircle size={24} />
+              <b>Đang kiểm tra hóa đơn của Bàn {tableCode}…</b>
+              <small>Vui lòng chờ trong giây lát. Sau đó hệ thống sẽ hiển thị đúng luồng tạo đơn mới hoặc gọi thêm món.</small>
+            </div>
+          )}
         </div>
       </aside>
       {qrPayment && (
