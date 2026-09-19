@@ -57,6 +57,7 @@ export default function Checkout() {
     // when an order is submitted. Its slow cold start must not be presented as
     // an unavailable order-service or prevent the customer from trying again.
     api.warmCatalogService().catch(() => {});
+    api.warmPaymentService().catch(() => {});
     api.warmOrderService()
       .then(() => active && setOrderServiceStatus('ready'))
       .catch(() => active && setOrderServiceStatus('unavailable'));
@@ -168,6 +169,9 @@ export default function Checkout() {
   };
 
   const openVnPay = async (order) => {
+    // Nếu Render vừa đánh thức payment-service, đợi endpoint nhẹ hoàn tất rồi mới tạo
+    // URL VNPay. Nhờ vậy lần bấm đầu tiên không tạo một đơn chờ thanh toán vô ích.
+    await api.warmPaymentService();
     const { paymentUrl } = await api.post(`/payments/vnpay/create/${order.id}`);
     if (!paymentUrl) throw new Error('VNPay chưa trả về đường dẫn thanh toán');
     setPendingGatewayPayment(null);

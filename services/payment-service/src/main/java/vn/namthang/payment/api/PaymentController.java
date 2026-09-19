@@ -37,6 +37,16 @@ public class PaymentController {
 
   public record PaymentUrlResponse(String paymentUrl) {}
 
+  /**
+   * Endpoint nhẹ để frontend đánh thức payment-service ngay khi khách vào checkout.
+   * Không tạo giao dịch, không đọc đơn và không gọi cổng thanh toán; nhờ đó thao tác bấm
+   * VNPay đầu tiên không phải chịu thời gian cold-start của Render.
+   */
+  @GetMapping("/warm")
+  public Map<String, String> warm() {
+    return Map.of("status", "ready");
+  }
+
   /** Khách bấm "Thanh toán VNPay" ở trang xác nhận đơn -> lấy link rồi redirect sang VNPay. */
   @PostMapping("/vnpay/create/{orderId}")
   public PaymentUrlResponse createVnPayUrl(@PathVariable Long orderId, HttpServletRequest request) {

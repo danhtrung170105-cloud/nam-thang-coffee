@@ -78,6 +78,7 @@ let refreshPromise = null;
 let orderWarmPromise = null;
 let catalogWarmPromise = null;
 let identityWarmPromise = null;
+let paymentWarmPromise = null;
 
 function baseUrlFor(path) {
   if (/^\/(auth|users|customer-memories)(?:\/|$)/.test(path)) return IDENTITY_BASE_URL;
@@ -227,6 +228,18 @@ export const api = {
       });
     }
     return identityWarmPromise;
+  },
+  // Thanh toán là bước nhạy cảm: làm nóng service ngay khi vào checkout, trước khi khách
+  // tạo đơn. Không tạo giao dịch hay gọi cổng thanh toán tại đây.
+  warmPaymentService: () => {
+    if (!paymentWarmPromise) {
+      let warming;
+      warming = request('/payments/warm', { auth: false }).finally(() => {
+        if (paymentWarmPromise === warming) paymentWarmPromise = null;
+      });
+      paymentWarmPromise = warming;
+    }
+    return paymentWarmPromise;
   },
 };
 
