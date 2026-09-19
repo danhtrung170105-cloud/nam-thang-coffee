@@ -45,7 +45,9 @@ export default function StaffManagement() {
     try {
       await api.patch(`/users/${u.id}/active`, null, { active: !u.active });
       setSelectedMember((current) => current && String(current.id) === String(u.id) ? { ...current, active: !u.active } : current);
-      push(`${u.fullName} đã ${u.active ? 'được khóa' : 'được mở lại'} tài khoản.`, 'success');
+      push(u.active
+        ? `${u.fullName} đã bị khóa và sẽ tự đăng xuất khỏi hệ thống.`
+        : `${u.fullName} đã được mở lại tài khoản.`, 'success');
       load();
     } catch (err) {
       push(err.message || 'Không thể thay đổi trạng thái tài khoản.', 'error');

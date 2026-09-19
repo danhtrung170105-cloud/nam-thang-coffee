@@ -95,6 +95,9 @@ public class AuthController {
   public AuthResponse me(@AuthenticationPrincipal CurrentUser principal) {
     if (principal == null) throw ApiException.unauthorized("Chưa đăng nhập");
     User user = users.findById(principal.id()).orElseThrow(() -> new NoSuchElementException("Không tìm thấy tài khoản"));
+    // JWT access token có thời hạn ngắn, nhưng không được cho phép người vừa bị khoá
+    // tiếp tục dùng giao diện trong khoảng thời gian còn lại của token đó.
+    if (!user.active) throw ApiException.unauthorized("Tài khoản đã bị khoá");
     return toResponse(user);
   }
 

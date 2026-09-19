@@ -28,6 +28,28 @@ export function AuthProvider({ children }) {
     loadMe();
   }, [loadMe]);
 
+  // Chủ quán có thể khoá nhân sự khi họ vẫn đang mở trang quản trị. Xác thực lại
+  // định kỳ để phiên đó tự bị đăng xuất ngay sau khi trạng thái tài khoản đổi,
+  // thay vì để giao diện tiếp tục hiển thị như đang đăng nhập đến khi JWT hết hạn.
+  useEffect(() => {
+    if (!user || !getToken()) return undefined;
+    const verifyAccountIsActive = async () => {
+      try {
+        await api.get('/auth/me');
+      } catch (error) {
+        // Chỉ tự đăng xuất khi identity-service đã khẳng định phiên không còn hợp lệ.
+        // Lỗi mạng tạm thời không được làm nhân viên bị văng khỏi màn hình.
+        if (error?.status === 401 || error?.status === 403) {
+          setToken(null);
+          setRefreshToken(null);
+          setUser(null);
+        }
+      }
+    };
+    const timer = window.setInterval(verifyAccountIsActive, 10_000);
+    return () => window.clearInterval(timer);
+  }, [user]);
+
   useEffect(() => {
     const expireSession = () => {
       setToken(null);

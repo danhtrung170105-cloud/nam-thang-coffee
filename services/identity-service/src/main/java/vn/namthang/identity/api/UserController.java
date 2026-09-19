@@ -11,6 +11,7 @@ import vn.namthang.identity.exception.ApiException;
 import vn.namthang.identity.repo.UserRepository;
 import vn.namthang.identity.service.LoyaltyClient;
 import vn.namthang.identity.security.CurrentUser;
+import vn.namthang.identity.security.RefreshTokenService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,12 +33,15 @@ public class UserController {
   private final PasswordEncoder encoder;
   private final LoyaltyClient loyalty;
   private final StaffAuditLogRepository auditLogs;
+  private final RefreshTokenService refreshTokens;
 
-  public UserController(UserRepository users, PasswordEncoder encoder, LoyaltyClient loyalty, StaffAuditLogRepository auditLogs) {
+  public UserController(UserRepository users, PasswordEncoder encoder, LoyaltyClient loyalty,
+      StaffAuditLogRepository auditLogs, RefreshTokenService refreshTokens) {
     this.users = users;
     this.encoder = encoder;
     this.loyalty = loyalty;
     this.auditLogs = auditLogs;
+    this.refreshTokens = refreshTokens;
   }
 
   @GetMapping("/staff")
@@ -89,6 +93,7 @@ public class UserController {
     User user = users.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy tài khoản"));
     user.active = active;
     User saved = users.save(user);
+    if (!active) refreshTokens.revokeAllForUser(saved.id);
     log(principal, saved, active ? "ACTIVATE" : "DEACTIVATE", active ? "Mở lại tài khoản" : "Khoá tài khoản");
     return view(saved, loyalty.balanceOf(user.id));
   }
@@ -116,6 +121,7 @@ public class UserController {
       throw ApiException.conflict("Chỉ có thể xoá tài khoản nhân sự tại đây");
     }
     log(principal, user, "DELETE", "Xoá tài khoản khỏi hệ thống");
+    refreshTokens.revokeAllForUser(user.id);
     users.delete(user);
   }
 

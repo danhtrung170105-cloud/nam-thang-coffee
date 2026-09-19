@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Set;
 
 /**
  * Refresh token đối lập với access token JWT ngắn hạn: một chuỗi ngẫu nhiên 256-bit
@@ -54,6 +55,25 @@ public class RefreshTokenService {
 
   public void revoke(String token) {
     if (token != null && !token.isBlank()) redis.delete(PREFIX + token);
+  }
+
+  /**
+   * Thu hồi toàn bộ phiên có thể làm mới của một tài khoản. Dùng khi Chủ quán khoá
+   * hoặc xoá nhân sự để họ không thể lấy access token mới từ một phiên cũ.
+   *
+   * Redis chỉ lưu token ngẫu nhiên làm key, vì vậy cần đối chiếu value (userId).
+   * Số refresh token của ứng dụng nhỏ; không dùng KEYS ở luồng đăng nhập thông thường.
+   */
+  public void revokeAllForUser(Long userId) {
+    if (userId == null) return;
+    Set<String> keys = redis.keys(PREFIX + "*");
+    if (keys == null || keys.isEmpty()) return;
+    String expectedUserId = String.valueOf(userId);
+    for (String key : keys) {
+      if (expectedUserId.equals(redis.opsForValue().get(key))) {
+        redis.delete(key);
+      }
+    }
   }
 
   private String randomToken() {
