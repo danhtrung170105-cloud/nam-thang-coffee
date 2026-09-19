@@ -1,0 +1,1 @@
+.reservation-form{position:relative}.reservation-form.is-submitting>*:not(.reservation-submit-loading){opacity:.42;pointer-events:none}.reservation-submit-loading{position:absolute;z-index:3;inset:0;display:grid;place-items:center;border-radius:22px;background:rgba(255,253,250,.58);color:#593e2f;font-size:14px;font-weight:850;backdrop-filter:blur(2px)}
