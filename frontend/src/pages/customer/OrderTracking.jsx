@@ -52,7 +52,7 @@ export default function OrderTracking() {
           <h2>Đơn #{order.code}</h2>
         </div>
         <Link className="link-btn" to="/menu">
-          Đặt thêm món
+          {paid ? 'Gọi thêm món (đơn mới)' : 'Đặt thêm món'}
         </Link>
       </div>
 

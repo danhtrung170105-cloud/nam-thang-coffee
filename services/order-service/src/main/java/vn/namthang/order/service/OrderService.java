@@ -212,7 +212,10 @@ public class OrderService {
       // Trước đây orders.findAll().stream().filter(...) tải TOÀN BỘ đơn hàng (kèm items
       // EAGER) chỉ để kiểm tra 1 bàn có đơn đang mở không — thay bằng truy vấn có điều
       // kiện WHERE ở DB, tránh quét toàn bảng mỗi lần tạo đơn.
-      CafeOrder existingActive = orders.findFirstByTable_IdAndStatusIn(selectedTable.id, ACTIVE_STATUSES).orElse(null);
+      // Bill đã trả xong vẫn có thể đang được pha chế/phục vụ, nhưng không còn là bill
+      // mở: khách gọi thêm phải tạo một đơn mới và thanh toán riêng, không được cộng miễn phí.
+      CafeOrder existingActive = orders.findFirstByTable_IdAndPaymentStatusAndStatusIn(
+          selectedTable.id, PaymentStatus.PENDING, ACTIVE_STATUSES).orElse(null);
       if (existingActive != null) {
         throw ApiException.conflict("Bàn " + table.code + " đang có đơn #" + existingActive.code
             + " chưa hoàn tất. Hãy gọi thêm món vào đơn hiện tại.");
@@ -282,7 +285,13 @@ public class OrderService {
   public CafeOrder addItems(Long orderId, List<ItemRequest> items) {
     CafeOrder order = get(orderId);
     if (!ACTIVE_STATUSES.contains(order.status)) {
-      throw new IllegalStateException("Đơn đã thanh toán hoặc kết thúc, không thể gọi thêm món");
+      throw new IllegalStateException("Đơn đã kết thúc, không thể gọi thêm món");
+    }
+    if (order.paymentStatus == PaymentStatus.PAID) {
+      throw ApiException.conflict("Hóa đơn này đã thanh toán. Vui lòng tạo đơn mới và thanh toán cho món gọi thêm.");
+    }
+    if (ONLINE_PAYMENT_METHODS.contains(order.paymentMethod)) {
+      throw ApiException.conflict("Hóa đơn đang chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.");
     }
     appendItems(order, items);
     recompute(order);
@@ -303,8 +312,12 @@ public class OrderService {
     }
     DiningTable table = tables.findByCode(tableCode.trim())
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + tableCode));
-    CafeOrder order = orders.findFirstByTable_IdAndStatusIn(table.id, ACTIVE_STATUSES)
+    CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndStatusIn(
+        table.id, PaymentStatus.PENDING, ACTIVE_STATUSES)
         .orElseThrow(() -> new IllegalStateException("Bàn " + table.code + " chưa có đơn đang phục vụ"));
+    if (ONLINE_PAYMENT_METHODS.contains(order.paymentMethod)) {
+      throw ApiException.conflict("Bàn đang chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.");
+    }
     appendItems(order, items);
     recompute(order);
     reopenBillForAddOns(order);

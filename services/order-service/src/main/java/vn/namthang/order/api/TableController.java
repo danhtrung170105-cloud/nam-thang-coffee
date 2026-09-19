@@ -3,6 +3,7 @@ package vn.namthang.order.api;
 import vn.namthang.order.domain.DiningTable;
 import vn.namthang.order.domain.CafeOrder;
 import vn.namthang.order.domain.OrderStatus;
+import vn.namthang.order.domain.PaymentStatus;
 import vn.namthang.order.domain.TableStatus;
 import vn.namthang.order.repo.DiningTableRepository;
 import vn.namthang.order.repo.OrderRepository;
@@ -30,7 +31,7 @@ public class TableController {
   }
 
   public record AvailableTable(Long id, String code, String name, int capacity, int floor, TableStatus status) {}
-  public record ActiveOrder(boolean active, String orderCode) {}
+  public record ActiveOrder(boolean active, String orderCode, String paymentMethod) {}
 
   @GetMapping("/available")
   public List<AvailableTable> available() {
@@ -44,10 +45,13 @@ public class TableController {
   public ActiveOrder activeOrder(@PathVariable String code) {
     DiningTable table = repo.findByCode(code)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + code));
-    CafeOrder order = orders.findFirstByTable_IdAndStatusIn(table.id,
+    // "Đơn đang mở" để gọi thêm chỉ là bill TIỀN MẶT chưa thanh toán. Đơn online
+    // đang chờ cổng hoặc đơn đã PAID tuyệt đối không được cộng món miễn phí vào đó.
+    CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndStatusIn(table.id, PaymentStatus.PENDING,
         List.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED))
         .orElse(null);
-    return new ActiveOrder(order != null, order == null ? null : order.code);
+    return new ActiveOrder(order != null, order == null ? null : order.code,
+        order == null || order.paymentMethod == null ? null : order.paymentMethod.name());
   }
 
   @GetMapping

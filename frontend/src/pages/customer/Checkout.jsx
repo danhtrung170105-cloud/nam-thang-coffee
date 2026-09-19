@@ -193,6 +193,10 @@ export default function Checkout() {
         const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
         if (tableLookupSeq.current !== requestId) return;
         if (session.active) {
+          if (['VNPAY', 'MOMO', 'ZALOPAY'].includes(session.paymentMethod)) {
+            setTableError(`Bàn ${table.name} đang có đơn #${session.orderCode} chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.`);
+            return;
+          }
           setActiveTableOrder(session);
           setPromoPreview(null);
           setPromoError('');

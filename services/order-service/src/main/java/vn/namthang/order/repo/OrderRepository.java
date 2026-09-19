@@ -36,6 +36,9 @@ public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
 
   Optional<CafeOrder> findFirstByTable_IdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
 
+  Optional<CafeOrder> findFirstByTable_IdAndPaymentStatusAndStatusIn(
+      Long tableId, PaymentStatus paymentStatus, Collection<OrderStatus> statuses);
+
   List<CafeOrder> findByPaymentStatusAndPaymentMethodInAndStatusAndCreatedAtBefore(
       PaymentStatus paymentStatus, Collection<PaymentMethod> paymentMethods, OrderStatus status, Instant cutoff);
 }
