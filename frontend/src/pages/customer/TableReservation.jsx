@@ -374,6 +374,12 @@ export default function TableReservation() {
 
   const edit = (mode = 'details') => {
     if (!activeReservation || (!activeReservation.canModify && !(activeDineInOrder && mode === 'table'))) return;
+    if (mode === 'table' && changingTable) {
+      setEditing(false);
+      setChangingTable(false);
+      setSelected(null);
+      return;
+    }
     const table = tables.find((item) => item.id === activeReservation.tableId) || {
       id: activeReservation.tableId,
       name: activeReservation.tableName,
@@ -381,6 +387,7 @@ export default function TableReservation() {
       floor: activeReservation.floor,
       status: 'AVAILABLE',
     };
+    setEditingContact(false);
     setEditing(true);
     setChangingTable(mode === 'table');
     setSelected(table);
@@ -398,6 +405,13 @@ export default function TableReservation() {
 
   const startContactEdit = () => {
     if (!activeReservation) return;
+    if (editingContact) {
+      setEditingContact(false);
+      return;
+    }
+    setEditing(false);
+    setChangingTable(false);
+    setSelected(null);
     setForm((current) => ({
       ...current,
       name: activeReservation.name || '',
@@ -539,6 +553,7 @@ export default function TableReservation() {
             {activeDineInOrder ? (
               <div>
                 <button onClick={startContactEdit}>Sửa thông tin</button>
+                <button onClick={() => edit('table')}>Đổi vị trí</button>
                 <button onClick={cancel} disabled={cancelling}>
                   {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
                 </button>
@@ -704,14 +719,16 @@ export default function TableReservation() {
                   : `Thời gian sử dụng: ${form.time} – ${previewEnd}. Nếu quá 15 phút chưa đến, thu ngân sẽ liên hệ và xác nhận hủy chỗ.`}
               </p>
             </div>
-            <label>
-              Họ và tên
-              <input required value={form.name} onChange={change('name')} />
-            </label>
-            <label>
-              Số điện thoại
-              <input required value={form.phone} onChange={change('phone')} />
-            </label>
+            {!changingTable && <>
+              <label>
+                Họ và tên
+                <input required value={form.name} onChange={change('name')} />
+              </label>
+              <label>
+                Số điện thoại
+                <input required value={form.phone} onChange={change('phone')} />
+              </label>
+            </>}
             {activeReservation && !changingTable && (
               <>
                 <div className="reservation-row reservation-edit-schedule">
@@ -743,10 +760,10 @@ export default function TableReservation() {
                 <p className="reservation-time-preview">Thời gian sử dụng mới: <b>{form.time} – {previewEnd}</b></p>
               </>
             )}
-            <label>
+            {!changingTable && <label>
               Nhắn quán
               <textarea rows="3" value={form.note} onChange={change('note')} />
-            </label>
+            </label>}
             <button className="primary" disabled={submitting} aria-busy={submitting}>
               {submitting
                 ? (activeReservation ? 'Đang lưu thay đổi…' : 'Đang gửi yêu cầu…')
