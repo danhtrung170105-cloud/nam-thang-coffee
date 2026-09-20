@@ -1,10 +1,13 @@
 import { ArrowUp, ArrowUpRight, Bot, Mail, MessageCircle, Music, Phone, Send, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { ambientTrackCredit, isAmbientPlaying, toggleAmbientSound } from '../lib/ambientSound';
+import { productImage } from '../lib/productImage';
 import './floating-actions.css';
 
 export default function FloatingActions() {
+  const navigate = useNavigate();
   const [showTop, setShowTop] = useState(false);
   const [open, setOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -40,7 +43,9 @@ export default function FloatingActions() {
     setAiLoading(true);
     try {
       const response = await api.post('/ai/chat', { message });
-      setAiMessages((current) => [...current, { role: 'ai', text: response.reply }]);
+      setAiMessages((current) => [...current, {
+        role: 'ai', text: response.reply, suggestions: response.suggestions || [],
+      }]);
     } catch {
       setAiMessages((current) => [...current, { role: 'ai', text: 'Trợ lý đang bận một chút. Bạn thử lại sau nhé.' }]);
     } finally {
@@ -56,7 +61,15 @@ export default function FloatingActions() {
         {!aiMessages.length && <div className="ai-mini-empty"><span><Sparkles size={20} /></span><b>Hôm nay bạn muốn uống gì?</b><p>Nói về khẩu vị, tâm trạng hoặc khoảng giá — mình sẽ gợi ý món phù hợp.</p></div>}
         {aiMessages.map((item, index) => <div className={`ai-mini-message ${item.role}`} key={`${item.role}-${index}`}>
           {item.role === 'ai' && <span className="ai-mini-avatar" aria-hidden="true"><Bot size={14} /></span>}
-          <p>{item.text}</p>
+          <div>
+            <p>{item.text}</p>
+            {item.suggestions?.length > 0 && <div className="ai-mini-products">
+              {item.suggestions.map((product) => <button type="button" key={product.id} onClick={() => navigate(`/menu/${product.id}`)}>
+                <img src={productImage(product)} alt="" />
+                <span><b>{product.name}</b><small>{Number(product.basePrice || 0).toLocaleString('vi-VN')}đ</small></span>
+              </button>)}
+            </div>}
+          </div>
         </div>)}
         {aiLoading && <div className="ai-mini-typing"><i /><i /><i /></div>}
       </div>
