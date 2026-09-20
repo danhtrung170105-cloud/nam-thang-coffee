@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Plus, Search } from 'lucide-react';
+import { AlertTriangle, LoaderCircle, Plus, Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import StatusPill from '../../components/StatusPill';
 import Loading from '../../components/Loading';
@@ -33,6 +33,7 @@ export default function WaiterTables() {
   const [reservations, setReservations] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
+  const [busyAction, setBusyAction] = useState(null);
   const { push } = useToast();
   const navigate = useNavigate();
 
@@ -92,72 +93,74 @@ export default function WaiterTables() {
     return list.filter((t) => t.code.toLowerCase().includes(term) || t.name.toLowerCase().includes(term));
   }, [tables, query]);
 
-  const serve = async (orderId) => {
+  const runAction = async (actionKey, action) => {
+    if (busyAction) return;
+    setBusyAction(actionKey);
+    try {
+      await action();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const serve = async (orderId) => runAction(`serve:${orderId}`, async () => {
     try {
       await api.patch(`/orders/${orderId}/status`, null, { value: 'SERVED' });
       push('Đã đánh dấu phục vụ xong', 'success');
-      load();
+      await load();
     } catch (err) {
       push(err.message || 'Không thể cập nhật', 'error');
     }
-  };
+  });
 
   const freeTable = async (table) => {
-    try {
-      await api.patch(`/tables/${table.id}/status`, null, { value: 'AVAILABLE' });
-      push(`${table.name} đã sẵn sàng nhận khách mới`, 'success');
-      load();
-    } catch (err) {
-      push(err.message || 'Không thể cập nhật bàn', 'error');
-    }
+    if (!window.confirm(`Đặt lại ${table.name} về trạng thái trống? Hóa đơn hiện có sẽ được giữ nguyên để tiếp tục theo dõi/thanh toán.`)) return;
+    return runAction(`reset:${table.id}`, async () => {
+      try {
+        await api.patch(`/tables/${table.id}/status`, null, { value: 'AVAILABLE' });
+        push(`${table.name} đã sẵn sàng nhận khách mới`, 'success');
+        await load();
+      } catch (err) {
+        push(err.message || 'Không thể cập nhật bàn', 'error');
+      }
+    });
   };
 
-  const checkInReservation = async (reservation) => {
+  const checkInReservation = async (reservation) => runAction(`check-in:${reservation.code}`, async () => {
     try {
       await api.post(`/reservations/${reservation.code}/check-in`);
       push(`Đã check-in khách ${reservation.name}`, 'success');
-      load();
+      await load();
     } catch (err) {
       push(err.message || 'Không thể check-in', 'error');
     }
-  };
+  });
 
   const noShowReservation = async (reservation) => {
     if (!window.confirm(`Xác nhận hủy đặt bàn ${reservation.tableName} vì khách ${reservation.name} không đến?`)) return;
-    try {
-      await api.post(`/reservations/${reservation.code}/no-show`);
-      push('Đã hủy đặt bàn do khách không đến', 'success');
-      load();
-    } catch (err) {
-      push(err.message || 'Không thể cập nhật', 'error');
-    }
+    return runAction(`no-show:${reservation.code}`, async () => {
+      try {
+        await api.post(`/reservations/${reservation.code}/no-show`);
+        push('Đã hủy đặt bàn do khách không đến', 'success');
+        await load();
+      } catch (err) {
+        push(err.message || 'Không thể cập nhật', 'error');
+      }
+    });
   };
 
   const completeReservation = async (reservation, order) => {
-    if (order) {
-      push(`Bàn đang có đơn #${order.code}. Hãy xử lý đơn trước khi giải phóng bàn.`, 'error');
-      return;
-    }
-    if (!window.confirm(`Xác nhận khách ${reservation.name} đã rời sớm? Bàn sẽ được chuyển sang trống để nhận khách mới ngay.`)) return;
-    try {
-      await api.post(`/reservations/${reservation.code}/complete`);
-      await api.patch(`/tables/${reservation.tableId}/status`, null, { value: 'AVAILABLE' });
-      push('Đã kết thúc lượt dùng bàn và mở bàn cho khách mới', 'success');
-      load();
-    } catch (err) {
-      push(err.message || 'Không thể hoàn tất', 'error');
-    }
-  };
-
-  const cancelUnstartedOrderAndFreeTable = async (order) => {
-    if (!window.confirm(`Xác nhận hủy đơn #${order.code}? Các món chưa pha sẽ bị hủy và bàn được chuyển sang trống ngay.`)) return;
-    try {
-      await api.patch(`/orders/${order.id}/status`, null, { value: 'CANCELLED' });
-      push(`Đã hủy đơn #${order.code} và giải phóng bàn`, 'success');
-      load();
-    } catch (err) {
-      push(err.message || 'Không thể hủy đơn', 'error');
-    }
+    if (!window.confirm(`Đặt lại ${reservation.tableName} về trạng thái trống?${order ? ` Hóa đơn #${order.code} vẫn được giữ để tiếp tục theo dõi/thanh toán.` : ''}`)) return;
+    return runAction(`complete:${reservation.code}`, async () => {
+      try {
+        await api.post(`/reservations/${reservation.code}/complete`);
+        await api.patch(`/tables/${reservation.tableId}/status`, null, { value: 'AVAILABLE' });
+        push('Đã kết thúc lượt dùng bàn và mở bàn cho khách mới', 'success');
+        await load();
+      } catch (err) {
+        push(err.message || 'Không thể hoàn tất', 'error');
+      }
+    });
   };
 
   return (
@@ -190,6 +193,12 @@ export default function WaiterTables() {
           {filteredTables.map((t) => {
             const order = activeOrderByTable[t.code];
             const reservation = reservationByTableId[t.id];
+            const resettingTable = busyAction === `reset:${t.id}`;
+            const servingOrder = order && busyAction === `serve:${order.id}`;
+            const checkingIn = reservation && busyAction === `check-in:${reservation.code}`;
+            const markingNoShow = reservation && busyAction === `no-show:${reservation.code}`;
+            const completingReservation = reservation && busyAction === `complete:${reservation.code}`;
+            const isAnyActionBusy = Boolean(busyAction);
             const reminderDue = reservation?.status === 'USING' && reservation.reminderSent;
             const arrivalAttentionDue = reservation?.status === 'CONFIRMED' && reservation.arrivalAttentionSent;
             return (
@@ -211,12 +220,12 @@ export default function WaiterTables() {
                       Đặt bàn {reservation.time} · {reservation.name} · {reservation.guests} khách
                     </p>
                     <div className="table-reservation-actions">
-                      <button className="btn dark" onClick={() => checkInReservation(reservation)}>
-                        Khách đã đến
+                      <button className="btn dark" disabled={isAnyActionBusy} onClick={() => checkInReservation(reservation)}>
+                        {checkingIn && <LoaderCircle className="spin" size={14} />} {checkingIn ? 'Đang check-in…' : 'Khách đã đến'}
                       </button>
                       {arrivalAttentionDue && (
-                        <button className="btn" onClick={() => noShowReservation(reservation)}>
-                          Hủy do không đến
+                        <button className="btn" disabled={isAnyActionBusy} onClick={() => noShowReservation(reservation)}>
+                          {markingNoShow && <LoaderCircle className="spin" size={14} />} {markingNoShow ? 'Đang cập nhật…' : 'Hủy do không đến'}
                         </button>
                       )}
                     </div>
@@ -233,8 +242,8 @@ export default function WaiterTables() {
                     <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
                       {reservation.name} đang dùng bàn đến {formatHHmm(reservation.endTime)}
                     </p>
-                    <button className="btn dark" style={{ width: '100%' }} onClick={() => completeReservation(reservation, order)}>
-                      Khách đã rời — Hoàn tất
+                    <button className="btn dark" style={{ width: '100%' }} disabled={isAnyActionBusy} onClick={() => completeReservation(reservation, order)}>
+                      {completingReservation && <LoaderCircle className="spin" size={14} />} {completingReservation ? 'Đang đặt lại…' : 'Đặt lại bàn'}
                     </button>
                   </div>
                 )}
@@ -249,8 +258,8 @@ export default function WaiterTables() {
                       <StatusPill status={order.status} />
                     </div>
                     {order.status === 'READY' && (
-                      <button className="btn dark" style={{ width: '100%', marginTop: 8 }} onClick={() => serve(order.id)}>
-                        Đã phục vụ
+                      <button className="btn dark" style={{ width: '100%', marginTop: 8 }} disabled={isAnyActionBusy} onClick={() => serve(order.id)}>
+                        {servingOrder && <LoaderCircle className="spin" size={14} />} {servingOrder ? 'Đang cập nhật…' : 'Đã phục vụ'}
                       </button>
                     )}
                     {order.status === 'SERVED' && (
@@ -258,16 +267,9 @@ export default function WaiterTables() {
                         Đang chờ thu ngân thanh toán. Sau khi hoàn tất, bàn sẽ chuyển sang “Đang dọn dẹp” để đặt lại.
                       </p>
                     )}
-                    {order.status !== 'SERVED' && (
-                      <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-                        Đơn đang được xử lý — chưa thể đặt lại bàn.
-                      </p>
-                    )}
-                    {order.status === 'CONFIRMED' && (
-                      <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => cancelUnstartedOrderAndFreeTable(order)}>
-                        Khách rời sớm — hủy đơn & đặt lại bàn
-                      </button>
-                    )}
+                    <button className="btn" style={{ width: '100%', marginTop: 8 }} disabled={isAnyActionBusy} onClick={() => freeTable(t)}>
+                      {resettingTable && <LoaderCircle className="spin" size={14} />} {resettingTable ? 'Đang đặt lại…' : 'Đặt lại bàn'}
+                    </button>
                     <button className="link-btn" style={{ display: 'block', marginTop: 8, fontSize: 12 }} onClick={() => navigate(`/don-hang/${order.code}`)}>
                       Xem chi tiết đơn
                     </button>
@@ -277,8 +279,8 @@ export default function WaiterTables() {
                     <Plus size={14} /> Tạo đơn hộ khách
                   </button>
                 ) : !reservation ? (
-                  <button className="btn" style={{ width: '100%' }} onClick={() => freeTable(t)}>
-                    {t.status === 'CLEANING' ? 'Đặt lại bàn — sẵn sàng đón khách' : 'Đặt lại trạng thái trống'}
+                  <button className="btn" style={{ width: '100%' }} disabled={isAnyActionBusy} onClick={() => freeTable(t)}>
+                    {resettingTable && <LoaderCircle className="spin" size={14} />} {resettingTable ? 'Đang đặt lại…' : 'Đặt lại bàn'}
                   </button>
                 ) : null}
               </div>

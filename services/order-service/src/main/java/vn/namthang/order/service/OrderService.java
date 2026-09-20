@@ -216,13 +216,15 @@ public class OrderService {
       // bấm pha (PREPARING trở đi), khách phải tạo bill mới để chọn thanh toán riêng.
       CafeOrder mergeableBill = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodAndStatusInOrderByCreatedAtDesc(
           selectedTable.id, PaymentStatus.PENDING, PaymentMethod.CASH, List.of(OrderStatus.CONFIRMED)).orElse(null);
-      if (mergeableBill != null) {
+      // Nhân viên có thể chủ động đặt lại bàn khi khách rời sớm. Bill cũ vẫn giữ để
+      // thu ngân thanh toán, nhưng không được kéo món của lượt khách mới vào bill đó.
+      if (mergeableBill != null && selectedTable.status != TableStatus.AVAILABLE) {
         throw ApiException.conflict("Bàn " + table.code + " đang có đơn #" + mergeableBill.code
             + " chưa bắt đầu pha. Hãy gọi thêm món vào đơn hiện tại.");
       }
       CafeOrder pendingOnlineBill = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodInAndStatusIn(
           selectedTable.id, PaymentStatus.PENDING, ONLINE_PAYMENT_METHODS, ACTIVE_STATUSES).orElse(null);
-      if (pendingOnlineBill != null) {
+      if (pendingOnlineBill != null && selectedTable.status != TableStatus.AVAILABLE) {
         throw ApiException.conflict("Bàn " + table.code + " đang chờ thanh toán online cho đơn #"
             + pendingOnlineBill.code + ". Vui lòng hoàn tất hoặc hủy giao dịch trước.");
       }

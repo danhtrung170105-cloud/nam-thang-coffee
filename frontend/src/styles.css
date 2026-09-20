@@ -377,6 +377,8 @@ table.data-table tr:last-child td { border-bottom: 0; }
 .btn.dark { background: var(--brown); color: #fff; }
 .btn.danger { background: #f9d9d9; color: #a3382f; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.spin { animation: app-spin .75s linear infinite; }
+@keyframes app-spin { to { transform: rotate(360deg); } }
 .pill-input { display: inline-flex; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 10px; flex-wrap: wrap; }
 
