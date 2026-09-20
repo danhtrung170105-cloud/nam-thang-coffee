@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CircleAlert, Loader2, ReceiptText, ShoppingBag, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import './payment-return.css';
 
 /**
  * Trang khách được VNPay chuyển hướng trình duyệt về sau khi thanh toán. Chỉ để hiển thị UI —
@@ -62,37 +63,42 @@ export default function VnPayReturn() {
   }, [state, orderCode, navigate]);
 
   return (
-    <div className="menu-layout" style={{ justifyItems: 'center', textAlign: 'center', padding: '60px 16px' }}>
-      <div className="panel" style={{ maxWidth: 420 }}>
+    <main className={`payment-return-page ${state}`}>
+      <section className="payment-return-card">
+        <div className="payment-return-brand"><ReceiptText size={18} /><span>NĂM THÁNG COFFEE</span></div>
         {state === 'loading' && (
-          <>
-            <Loader2 className="spin" size={36} />
-            <h2 style={{ marginTop: 12 }}>Đang kiểm tra thanh toán...</h2>
-          </>
+          <div className="payment-return-loading"><Loader2 className="spin" size={32} /><h1>Đang kiểm tra giao dịch</h1><p>Vui lòng giữ nguyên trang trong giây lát.</p></div>
         )}
         {state === 'success' && (
-          <>
-            <CheckCircle2 size={36} color="#2e7d32" />
-            <h2 style={{ marginTop: 12 }}>Thanh toán VNPay thành công</h2>
-            <p className="muted">Cảm ơn bạn! Đang mở hóa đơn và theo dõi đơn cho bạn.</p>
+          <div className="payment-return-content">
+            <span className="payment-return-icon success"><CheckCircle2 size={34} /></span>
+            <span className="payment-return-kicker">GIAO DỊCH ĐÃ XÁC NHẬN</span>
+            <h1>Thanh toán thành công</h1>
+            <p>VNPay đã xác nhận giao dịch. Quán đang chuẩn bị đơn của bạn.</p>
             {orderCode && (
-              <Link className="btn dark" style={{ marginTop: 16, display: 'inline-flex' }} to={`/don-hang/${orderCode}`}>
-                Xem hóa đơn ngay
+              <div className="payment-return-order"><span>Mã đơn hàng</span><b>#{orderCode}</b></div>
+            )}
+            {orderCode && (
+              <Link className="payment-return-primary" to={`/don-hang/${orderCode}`}>
+                Xem hóa đơn <ArrowRight size={17} />
               </Link>
             )}
-          </>
+          </div>
         )}
         {state === 'fail' && (
-          <>
-            <XCircle size={36} color="#c62828" />
-            <h2 style={{ marginTop: 12 }}>Thanh toán chưa thành công</h2>
-            <p className="muted">Giao dịch bị huỷ hoặc thất bại. Đơn đã hủy và các món đã được trả về giỏ hàng.</p>
-            <Link className="btn" style={{ marginTop: 16, display: 'inline-flex' }} to="/gio-hang">
-              Quay lại giỏ hàng
+          <div className="payment-return-content">
+            <span className="payment-return-icon fail"><XCircle size={34} /></span>
+            <span className="payment-return-kicker">GIAO DỊCH CHƯA HOÀN TẤT</span>
+            <h1>Thanh toán chưa thành công</h1>
+            <p>Giao dịch đã bị hủy hoặc chưa được xác nhận. Các món của bạn vẫn được giữ trong giỏ hàng.</p>
+            {orderCode && <div className="payment-return-order"><span>Mã giao dịch</span><b>#{orderCode}</b></div>}
+            <div className="payment-return-help"><CircleAlert size={16} /><span>Bạn có thể chọn lại phương thức thanh toán ở bước tiếp theo.</span></div>
+            <Link className="payment-return-primary" to="/gio-hang">
+              <ShoppingBag size={17} /> Quay lại giỏ hàng
             </Link>
-          </>
+          </div>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
