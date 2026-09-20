@@ -30,23 +30,24 @@ import java.util.regex.Pattern;
 
 /**
  * Tương đương bản gốc (vn.namthang.service.AiService) nhưng chat() nay là TRỢ LÝ CÓ HÀNH ĐỘNG
- * THẬT (agentic, dùng Anthropic tool-calling) thay vì chỉ trả lời chữ:
+ * THẬT (agentic, dùng Gemini function-calling) thay vì chỉ trả lời chữ:
  *
  * - Trước đây: chat() chỉ gọi LLM 1 lượt (không có tool), và khi LLM không dùng được (chưa cấu
  *   hình / retrieval rỗng) thì rơi xuống ruleBasedReply() so khớp TỪ KHOÁ CỨNG — hỏi lệch cách
  *   diễn đạt một chút (vd "ít ngọt" thay vì "không đường") là không nhận ra, và không thể "làm"
  *   được gì cả (chỉ trả lời chữ).
- * - Nay: khi đã cấu hình ANTHROPIC_API_KEY, runAgenticChat() đưa cho Claude một bộ CÔNG CỤ
- *   (tools) để tự quyết định khi nào cần tra cứu dữ liệu thật thay vì tự bịa — search_menu (tìm
- *   món), compare_menu_items (so sánh món), check_discount_code (tra mã giảm giá thật từ
- *   catalog-service), check_loyalty_points (tra điểm thật từ loyalty-service qua LoyaltyClient),
- *   và add_to_cart (thêm món thật vào giỏ hàng của khách — trả về "action" để FRONTEND thực thi
- *   trên CartContext, vì giỏ hàng chỉ tồn tại phía trình duyệt, ai-service không có DB giỏ hàng).
- *   Model tự hiểu ý khách bằng ngôn ngữ tự nhiên thay vì so khớp chuỗi cứng, nên đỡ "cứng ngắc"
- *   hơn nhiều — đồng thời KHÔNG thể bịa dữ liệu vì mọi con số/tên món đều phải qua tool đọc thật
- *   từ catalog/loyalty-service. ruleBasedReply()/recommend() vẫn được GIỮ NGUYÊN làm phương án dự
- *   phòng khi chưa cấu hình API key hoặc khi gọi LLM thất bại hoàn toàn — không bao giờ để khách
- *   "không được trả lời". managerInsight() giữ nguyên 100% phép tính bản gốc — không dùng LLM.
+ * - Nay: khi đã cấu hình GEMINI_API_KEY, runAgenticChat() đưa cho Gemini một bộ CÔNG CỤ
+ *   (functionDeclarations) để tự quyết định khi nào cần tra cứu dữ liệu thật thay vì tự bịa —
+ *   search_menu (tìm món), compare_menu_items (so sánh món), check_discount_code (tra mã giảm
+ *   giá thật từ catalog-service), check_loyalty_points (tra điểm thật từ loyalty-service qua
+ *   LoyaltyClient), và add_to_cart (thêm món thật vào giỏ hàng của khách — trả về "action" để
+ *   FRONTEND thực thi trên CartContext, vì giỏ hàng chỉ tồn tại phía trình duyệt, ai-service
+ *   không có DB giỏ hàng). Model tự hiểu ý khách bằng ngôn ngữ tự nhiên thay vì so khớp chuỗi
+ *   cứng, nên đỡ "cứng ngắc" hơn nhiều — đồng thời KHÔNG thể bịa dữ liệu vì mọi con số/tên món
+ *   đều phải qua tool đọc thật từ catalog/loyalty-service. ruleBasedReply()/recommend() vẫn được
+ *   GIỮ NGUYÊN làm phương án dự phòng khi chưa cấu hình API key hoặc khi gọi LLM thất bại hoàn
+ *   toàn — không bao giờ để khách "không được trả lời". managerInsight() giữ nguyên 100% phép
+ *   tính bản gốc — không dùng LLM.
  */
 @Service
 public class RagService {
@@ -59,12 +60,12 @@ public class RagService {
   private final LoyaltyClient loyaltyClient;
   private final EmbeddingService embeddings;
   private final KnowledgeChunkRepository chunks;
-  private final AnthropicClient llm;
+  private final GeminiClient llm;
   private final int retrievalTopK;
   private final ObjectMapper mapper = new ObjectMapper();
 
   public RagService(CatalogClient catalog, LoyaltyClient loyaltyClient, EmbeddingService embeddings,
-      KnowledgeChunkRepository chunks, AnthropicClient llm, @Value("${ai.retrieval-top-k:6}") int retrievalTopK) {
+      KnowledgeChunkRepository chunks, GeminiClient llm, @Value("${ai.retrieval-top-k:6}") int retrievalTopK) {
     this.catalog = catalog;
     this.loyaltyClient = loyaltyClient;
     this.embeddings = embeddings;
@@ -138,15 +139,21 @@ public class RagService {
   }
 
   /**
-   * Vòng lặp tool-calling thật với Claude: gửi tin nhắn + danh sách tools, nếu model trả về
-   * tool_use thì THỰC THI tool bằng dữ liệu thật (catalog/loyalty-service), gửi kết quả lại
-   * (tool_result) rồi gọi tiếp — lặp tối đa MAX_TOOL_ROUNDS lượt gọi API để chặn trần độ trễ
-   * (frontend timeout 45s). Trả về null nếu LLM lỗi hoàn toàn hoặc không có nội dung nào dùng
-   * được — khi đó chat() sẽ tự rơi xuống ruleBasedReply().
+   * Vòng lặp function-calling thật với Gemini: gửi tin nhắn + danh sách tools (functionDeclarations),
+   * nếu model trả về functionCall thì THỰC THI tool bằng dữ liệu thật (catalog/loyalty-service),
+   * gửi kết quả lại (functionResponse) rồi gọi tiếp — lặp tối đa MAX_TOOL_ROUNDS lượt gọi API để
+   * chặn trần độ trễ (frontend timeout 45s). Trả về null nếu LLM lỗi hoàn toàn hoặc không có nội
+   * dung nào dùng được — khi đó chat() sẽ tự rơi xuống ruleBasedReply().
+   *
+   * Định dạng hội thoại Gemini khác Anthropic: mỗi lượt là {"role": "user"|"model", "parts": [...]},
+   * "parts" là mảng {"text": "..."} và/hoặc {"functionCall": {"name","args"}} (lượt model) hoặc
+   * {"functionResponse": {"name","response"}} (lượt user trả kết quả tool) — không có "tool_use_id"
+   * như Anthropic, khớp theo tên tool trong cùng lượt là đủ vì Gemini không cho gọi trùng tên tool
+   * 2 lần trong 1 lượt.
    */
   private ChatOutcome runAgenticChat(String message, DashboardResponse dashboard, CurrentUser user, List<SearchResult> retrieved) {
-    List<Map<String, Object>> messages = new ArrayList<>();
-    messages.add(Map.of("role", "user", "content", message == null ? "" : message));
+    List<Map<String, Object>> contents = new ArrayList<>();
+    contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", message == null ? "" : message))));
 
     List<ProductInfo> suggestions = new ArrayList<>();
     List<CartAction> actions = new ArrayList<>();
@@ -154,37 +161,37 @@ public class RagService {
     List<Map<String, Object>> tools = buildTools();
 
     for (int call = 1; call <= MAX_TOOL_ROUNDS; call++) {
-      JsonNode resp = llm.call(systemPrompt, messages, tools);
+      JsonNode resp = llm.call(systemPrompt, contents, tools);
       if (resp == null) return null;
-      JsonNode contentArr = resp.path("content");
+      JsonNode candidate = resp.path("candidates").path(0);
+      JsonNode partsArr = candidate.path("content").path("parts");
 
       StringBuilder text = new StringBuilder();
-      List<Map<String, Object>> assistantContent = new ArrayList<>();
-      List<Map<String, Object>> toolResults = new ArrayList<>();
+      List<Map<String, Object>> modelParts = new ArrayList<>();
+      List<Map<String, Object>> functionResponseParts = new ArrayList<>();
 
-      if (contentArr.isArray()) {
-        for (JsonNode block : contentArr) {
-          String type = block.path("type").asText("");
-          if ("text".equals(type)) {
-            String t = block.path("text").asText("");
+      if (partsArr.isArray()) {
+        for (JsonNode part : partsArr) {
+          if (part.has("text")) {
+            String t = part.path("text").asText("");
             text.append(t);
-            assistantContent.add(Map.of("type", "text", "text", t));
-          } else if ("tool_use".equals(type)) {
-            String toolName = block.path("name").asText("");
-            String toolId = block.path("id").asText("");
-            Map<String, Object> input = mapper.convertValue(block.path("input"), new TypeReference<Map<String, Object>>() {});
+            modelParts.add(Map.of("text", t));
+          } else if (part.has("functionCall")) {
+            JsonNode fc = part.path("functionCall");
+            String toolName = fc.path("name").asText("");
+            Map<String, Object> input = mapper.convertValue(fc.path("args"), new TypeReference<Map<String, Object>>() {});
             if (input == null) input = Map.of();
-            assistantContent.add(Map.of("type", "tool_use", "id", toolId, "name", toolName, "input", input));
+            modelParts.add(Map.of("functionCall", Map.of("name", toolName, "args", input)));
             String resultText = executeTool(toolName, input, user, suggestions, actions);
-            toolResults.add(Map.of("type", "tool_result", "tool_use_id", toolId, "content", resultText));
+            functionResponseParts.add(Map.of("functionResponse", Map.of("name", toolName, "response", Map.of("result", resultText))));
           }
         }
       }
 
-      if (toolResults.isEmpty() || call == MAX_TOOL_ROUNDS) {
+      if (functionResponseParts.isEmpty() || call == MAX_TOOL_ROUNDS) {
         String finalText = text.toString().trim();
         if (finalText.isEmpty()) {
-          if (toolResults.isEmpty()) return null;
+          if (functionResponseParts.isEmpty()) return null;
           // Model dùng hết lượt gọi tool cho phép mà chưa kịp trả lời bằng chữ — vẫn có dữ liệu
           // thật (suggestions/actions) để hiện cho khách, kèm 1 câu trả lời trung tính.
           finalText = "Mình đã kiểm tra thông tin thật từ hệ thống, bạn xem chi tiết bên dưới nhé.";
@@ -192,8 +199,8 @@ public class RagService {
         return new ChatOutcome(finalText, capSuggestions(suggestions), actions);
       }
 
-      messages.add(Map.of("role", "assistant", "content", assistantContent));
-      messages.add(Map.of("role", "user", "content", toolResults));
+      contents.add(Map.of("role", "model", "parts", modelParts));
+      contents.add(Map.of("role", "user", "parts", functionResponseParts));
     }
     return null;
   }
@@ -393,7 +400,7 @@ public class RagService {
         || text.contains("ở đâu") || text.contains("wifi");
   }
 
-  /** Bộ trả lời quy tắc — dùng khi chưa cấu hình ANTHROPIC_API_KEY hoặc gọi LLM lỗi hoàn toàn, giữ hành vi đúng như bản gốc để không bao giờ "không trả lời được". */
+  /** Bộ trả lời quy tắc — dùng khi chưa cấu hình GEMINI_API_KEY hoặc gọi LLM lỗi hoàn toàn, giữ hành vi đúng như bản gốc để không bao giờ "không trả lời được". */
   private String ruleBasedReply(String message, DashboardResponse dashboard) {
     String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
 
@@ -478,45 +485,48 @@ public class RagService {
     return sb.toString();
   }
 
+  /** Định dạng tool của Gemini khác Anthropic: bọc trong "functionDeclarations", và kiểu dữ liệu
+   * trong "parameters" viết HOA (OBJECT/STRING/NUMBER/INTEGER/ARRAY) thay vì chữ thường như
+   * JSON Schema thường thấy — nội dung mô tả từng tool giữ nguyên. */
   private List<Map<String, Object>> buildTools() {
-    return List.of(
+    return List.of(Map.of("functionDeclarations", List.of(
         Map.of(
             "name", "search_menu",
             "description", "Tìm món trong thực đơn THẬT của quán theo mô tả tự do của khách (tên món, khẩu vị, danh mục, mức giá...). Luôn dùng tool này khi khách hỏi về món cụ thể, xin gợi ý, hỏi giá, hoặc hỏi \"có món gì\" — không tự bịa tên món hay giá.",
-            "input_schema", Map.of(
-                "type", "object",
+            "parameters", Map.of(
+                "type", "OBJECT",
                 "properties", Map.of(
-                    "query", Map.of("type", "string", "description", "Từ khoá tìm kiếm bằng tiếng Việt: tên món, khẩu vị, hoặc danh mục (vd: 'trà đào', 'ít ngọt', 'cà phê', 'bánh ngọt')"),
-                    "maxPrice", Map.of("type", "number", "description", "Giá tối đa tính bằng VNĐ, bỏ trống nếu khách không giới hạn giá")),
+                    "query", Map.of("type", "STRING", "description", "Từ khoá tìm kiếm bằng tiếng Việt: tên món, khẩu vị, hoặc danh mục (vd: 'trà đào', 'ít ngọt', 'cà phê', 'bánh ngọt')"),
+                    "maxPrice", Map.of("type", "NUMBER", "description", "Giá tối đa tính bằng VNĐ, bỏ trống nếu khách không giới hạn giá")),
                 "required", List.of("query"))),
         Map.of(
             "name", "compare_menu_items",
             "description", "Lấy dữ liệu THẬT (giá, mô tả, danh mục, còn phục vụ hay không) của 2-4 món cụ thể để so sánh chính xác cho khách — dùng khi khách hỏi so sánh giữa các món.",
-            "input_schema", Map.of(
-                "type", "object",
+            "parameters", Map.of(
+                "type", "OBJECT",
                 "properties", Map.of(
-                    "names", Map.of("type", "array", "items", Map.of("type", "string"), "description", "Tên các món cần so sánh, tối đa 4 món")),
+                    "names", Map.of("type", "ARRAY", "items", Map.of("type", "STRING"), "description", "Tên các món cần so sánh, tối đa 4 món")),
                 "required", List.of("names"))),
         Map.of(
             "name", "check_discount_code",
             "description", "Kiểm tra mã giảm giá còn hiệu lực không, điều kiện áp dụng và mức giảm — dùng khi khách hỏi về một mã cụ thể hoặc hỏi quán có khuyến mãi gì.",
-            "input_schema", Map.of(
-                "type", "object",
+            "parameters", Map.of(
+                "type", "OBJECT",
                 "properties", Map.of(
-                    "code", Map.of("type", "string", "description", "Mã giảm giá khách nhắc tới; để trống nếu khách chỉ hỏi chung quán có khuyến mãi gì")))),
+                    "code", Map.of("type", "STRING", "description", "Mã giảm giá khách nhắc tới; để trống nếu khách chỉ hỏi chung quán có khuyến mãi gì")))),
         Map.of(
             "name", "check_loyalty_points",
             "description", "Tra điểm thành viên Năm Tháng hiện tại của khách đang trò chuyện. Chỉ dùng được khi khách đã đăng nhập.",
-            "input_schema", Map.of("type", "object", "properties", Map.of())),
+            "parameters", Map.of("type", "OBJECT", "properties", Map.of())),
         Map.of(
             "name", "add_to_cart",
             "description", "Thêm một món CÓ THẬT trong thực đơn (đã xác định đúng id qua search_menu) vào giỏ hàng của khách ngay trong lúc trò chuyện. Chỉ gọi khi khách đã nói rõ muốn thêm/đặt một món cụ thể.",
-            "input_schema", Map.of(
-                "type", "object",
+            "parameters", Map.of(
+                "type", "OBJECT",
                 "properties", Map.of(
-                    "productId", Map.of("type", "integer", "description", "id thật của món, lấy từ kết quả search_menu"),
-                    "quantity", Map.of("type", "integer", "description", "Số lượng muốn thêm, mặc định 1")),
-                "required", List.of("productId"))));
+                    "productId", Map.of("type", "INTEGER", "description", "id thật của món, lấy từ kết quả search_menu"),
+                    "quantity", Map.of("type", "INTEGER", "description", "Số lượng muốn thêm, mặc định 1")),
+                "required", List.of("productId"))))));
   }
 
   private boolean categoryIs(ProductInfo p, String name) {
