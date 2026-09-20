@@ -222,7 +222,9 @@ public class RagService {
           // thật (suggestions/actions) để hiện cho khách, kèm 1 câu trả lời trung tính.
           finalText = "Mình đã kiểm tra thông tin thật từ hệ thống, bạn xem chi tiết bên dưới nhé.";
         }
-        return new ChatOutcome(finalText, capSuggestions(suggestions), actions);
+        // Model có thể gọi search_menu với từ khoá rất rộng rồi trả lời cụ thể về "bánh".
+        // Thẻ sản phẩm phải khớp cả câu hỏi lẫn câu trả lời cuối, không được lẫn cà phê.
+        return new ChatOutcome(finalText, capSuggestions(suggestions, message + " " + finalText), actions);
       }
 
       contents.add(Map.of("role", "model", "parts", modelParts));
@@ -231,8 +233,22 @@ public class RagService {
     return null;
   }
 
-  private List<ProductInfo> capSuggestions(List<ProductInfo> suggestions) {
-    return suggestions.stream().distinct().limit(MAX_SUGGESTIONS).toList();
+  private List<ProductInfo> capSuggestions(List<ProductInfo> suggestions, String context) {
+    String text = context == null ? "" : context.toLowerCase(Locale.ROOT);
+    boolean asksPastry = text.contains("bánh") || text.contains("croissant") || text.contains("flan")
+        || text.contains("kẹo") || text.contains("ăn vặt");
+    boolean asksCoffee = text.contains("cà phê") || text.contains("cafe") || text.contains("coffee")
+        || text.contains("tỉnh táo") || text.contains("deadline") || text.contains("buồn ngủ");
+
+    List<ProductInfo> filtered = suggestions.stream().distinct()
+        .filter(p -> !asksPastry || isPastry(p))
+        .filter(p -> !asksCoffee || isCoffee(p))
+        .limit(MAX_SUGGESTIONS)
+        .toList();
+
+    // Không thay bằng toàn bộ menu khi đã có ý định rõ ràng. Nếu quán không bán loại món
+    // đó, UI không hiện thẻ sai loại; câu trả lời của trợ lý mới là nơi giải thích cho khách.
+    return filtered;
   }
 
   private String executeTool(String name, Map<String, Object> input, CurrentUser user,
