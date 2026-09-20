@@ -5,7 +5,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
-import { formatDateTime, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL } from '../../lib/format';
+import { formatDateTime, isTodayVN, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
 
@@ -89,6 +89,12 @@ export default function BaristaQueue() {
       // One table bill may contain drinks that were served earlier and a new round
       // of drinks. Only show the current kitchen items so older drinks are never remade.
       Object.keys(g).forEach((status) => {
+        // MỚI (Sẵn sàng phục vụ chỉ hiện trong ngày): cột này trước đây giữ nguyên đơn
+        // READY vô thời hạn — đơn nào lỡ không ai bấm phục vụ sẽ nằm lì nhiều ngày, làm
+        // rối bảng pha chế. Đơn tại bàn giờ tự động chuyển sang phục vụ ngay khi pha xong
+        // (xem OrderService.transition), nên còn nằm ở đây quá 1 ngày nghĩa là đơn tồn
+        // đọng — không cần pha chế quan tâm nữa, chỉ hiện đơn hôm nay để bảng luôn gọn.
+        if (status === 'READY' && !isTodayVN(o.createdAt)) return;
         const kitchenItems = (o.items || []).filter((item) => item.itemStatus === status);
         if (kitchenItems.length > 0) g[status].push({ ...o, items: kitchenItems });
       });

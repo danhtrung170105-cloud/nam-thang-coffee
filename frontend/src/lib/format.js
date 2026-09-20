@@ -9,6 +9,22 @@ export function formatDateTime(value) {
   return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 }
 
+// So sánh theo NGÀY giờ Việt Nam (Asia/Ho_Chi_Minh), không dùng giờ/múi giờ máy khách —
+// tránh lệch ngày nếu máy nhân viên đặt sai múi giờ. Dùng để lọc "Sẵn sàng phục vụ" ở
+// khu pha chế chỉ hiện đơn của hôm nay, không để đơn tồn đọng nhiều ngày làm rối màn hình.
+const VN_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+export function isTodayVN(value) {
+  if (!value) return false;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return false;
+  return VN_DATE_FORMATTER.format(d) === VN_DATE_FORMATTER.format(new Date());
+}
+
 export const STATUS_LABEL = {
   CREATED: 'Vừa tạo',
   CONFIRMED: 'Đã xác nhận',

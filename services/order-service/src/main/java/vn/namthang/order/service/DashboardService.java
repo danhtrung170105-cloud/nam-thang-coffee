@@ -68,8 +68,16 @@ public class DashboardService {
         .map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
     BigDecimal revenueTotal = completed.stream().map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
     long ordersToday = all.stream().filter(o -> o.createdAt.isAfter(todayStart.toInstant())).count();
+    // FIX 2 (theo yêu cầu): "ĐƠN ĐANG XỬ LÝ" trước đây đếm MỌI đơn chưa COMPLETED/CANCELLED —
+    // gồm cả đơn đã pha xong (READY) hoặc đã phục vụ (SERVED) nhưng lỡ không ai xử lý tiếp
+    // trong nhiều ngày, khiến con số này luôn kẹt cao dù bếp không còn việc gì để làm. Chỉ số
+    // này nên phản ánh đúng "bếp còn đang xử lý bao nhiêu đơn" — tức đơn chưa pha xong (CREATED/
+    // CONFIRMED = chờ pha, PREPARING = đang pha). Đơn đã READY/SERVED là việc của phục vụ/thu
+    // ngân, không còn thuộc trách nhiệm bếp, nên không tính vào đây nữa (xem thêm BaristaQueue.jsx
+    // — cột "Sẵn sàng phục vụ" cũng chỉ hiện đơn trong ngày với cùng lý do).
     long activeOrders = all.stream()
-        .filter(o -> !Set.of(OrderStatus.COMPLETED, OrderStatus.CANCELLED).contains(o.status)).count();
+        .filter(o -> Set.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING).contains(o.status))
+        .count();
 
     Summary summary = new Summary(
         revenueToday, revenueTotal, ordersToday, all.size(), activeOrders,
