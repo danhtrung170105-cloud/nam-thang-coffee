@@ -3,7 +3,6 @@ package vn.namthang.payment.api;
 import jakarta.servlet.http.HttpServletRequest;
 import vn.namthang.payment.service.OrderClient;
 import vn.namthang.payment.service.OrderClient.OrderInfo;
-import vn.namthang.payment.service.MomoService;
 import vn.namthang.payment.service.ZaloPayService;
 import vn.namthang.payment.service.VnPayService;
 import org.springframework.web.bind.annotation.*;
@@ -24,13 +23,11 @@ import java.util.Map;
 @CrossOrigin(origins = "*")
 public class PaymentController {
   private final VnPayService vnPay;
-  private final MomoService momo;
   private final ZaloPayService zaloPay;
   private final OrderClient orders;
 
-  public PaymentController(VnPayService vnPay, MomoService momo, ZaloPayService zaloPay, OrderClient orders) {
+  public PaymentController(VnPayService vnPay, ZaloPayService zaloPay, OrderClient orders) {
     this.vnPay = vnPay;
-    this.momo = momo;
     this.zaloPay = zaloPay;
     this.orders = orders;
   }
@@ -56,40 +53,6 @@ public class PaymentController {
     if (ip == null || ip.isBlank()) ip = request.getRemoteAddr();
     String url = vnPay.buildPaymentUrl(order.code(), order.total(), ip);
     return new PaymentUrlResponse(url);
-  }
-
-  public record MomoPaymentResponse(String orderCode, BigDecimal amount, String momoOrderId, String payUrl, String qrCodeUrl,
-                                    String deeplink, String message) {}
-
-  /** Create a MoMo wallet transaction and return the vendor-provided QR URL to the browser. */
-  @PostMapping("/momo/create/{orderId}")
-  public MomoPaymentResponse createMomoPayment(@PathVariable Long orderId) {
-    OrderInfo order = orders.getOrder(orderId);
-    requireSelectedGateway(order, "MOMO");
-    MomoService.CreatedPayment payment = momo.create(order.code(), order.total());
-    return new MomoPaymentResponse(payment.orderCode(), order.total(), payment.momoOrderId(), payment.payUrl(),
-        payment.qrCodeUrl(), payment.deeplink(), payment.message());
-  }
-
-  /** Public webhook: no JWT is expected from MoMo, so its HMAC and the expected amount are mandatory. */
-  @PostMapping("/momo/ipn")
-  public org.springframework.http.ResponseEntity<Void> momoIpn(@RequestBody Map<String, Object> body) {
-    try {
-      if (!momo.verifyIpn(body)) return org.springframework.http.ResponseEntity.badRequest().build();
-      if (momo.succeeded(body)) {
-        String orderCode = momo.orderCodeFrom(body);
-        BigDecimal amount = momo.amountFrom(body);
-        OrderInfo order = orders.getOrderByCode(orderCode);
-        if (order.total().compareTo(amount) != 0) return org.springframework.http.ResponseEntity.badRequest().build();
-        orders.markPaidGateway(order.code(), "MOMO", amount);
-      } else {
-        orders.cancelUnpaidGatewayOrder(momo.orderCodeFrom(body));
-      }
-      // MoMo retries delivery on non-2xx; a valid failed/cancelled payment is still acknowledged.
-      return org.springframework.http.ResponseEntity.noContent().build();
-    } catch (RuntimeException ex) {
-      return org.springframework.http.ResponseEntity.status(502).build();
-    }
   }
 
   public record ZaloPayPaymentResponse(String orderCode, BigDecimal amount, String appTransId, String payUrl,
@@ -209,7 +172,6 @@ public class PaymentController {
 
   private String displayMethod(String method) {
     if ("VNPAY".equalsIgnoreCase(method)) return "VNPay";
-    if ("MOMO".equalsIgnoreCase(method)) return "MoMo";
     if ("ZALOPAY".equalsIgnoreCase(method)) return "ZaloPay";
     return method == null ? "phương thức khác" : method;
   }

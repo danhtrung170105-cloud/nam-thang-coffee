@@ -145,7 +145,7 @@ export default function Checkout() {
     return () => { active = false; window.clearTimeout(loadingTimeout); };
   }, [user, loyaltyReload]);
 
-  // MoMo confirms the payment server-to-server (IPN). Poll the order only while the
+  // ZaloPay confirms the payment server-to-server. Poll the order only while the
   // QR dialog is open so a customer gets an immediate receipt even if they scanned
   // with another device; the browser never marks an order paid on its own.
   useEffect(() => {
@@ -193,7 +193,7 @@ export default function Checkout() {
         const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
         if (tableLookupSeq.current !== requestId) return;
         if (session.active) {
-          if (['VNPAY', 'MOMO', 'ZALOPAY'].includes(session.paymentMethod)) {
+          if (['VNPAY', 'ZALOPAY'].includes(session.paymentMethod)) {
             setTableError(`Bàn ${table.name} đang có đơn #${session.orderCode} chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.`);
             return;
           }
@@ -357,23 +357,6 @@ export default function Checkout() {
         } catch (payErr) {
           await cancelUnpaidOnlineOrder(order);
           setError('Không thể mở VNPay. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
-          return;
-        }
-      }
-
-      if (paymentMethod === 'MOMO') {
-        try {
-          const payment = await api.post(`/payments/momo/create/${order.id}`);
-          if (!payment.qrCodeUrl && !payment.payUrl) {
-            throw new Error('MoMo chưa trả về mã QR cho giao dịch này');
-          }
-          rememberPendingOnlineCart(order);
-          clear();
-          setQrPayment({ ...payment, provider: 'MoMo' });
-          return;
-        } catch (payErr) {
-          await cancelUnpaidOnlineOrder(order);
-          setError('Không thể mở MoMo. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
           return;
         }
       }
@@ -602,13 +585,11 @@ export default function Checkout() {
               <div>
                 <button type="button" disabled={submitting} className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
                 <button type="button" disabled={submitting} className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
-                <button type="button" disabled={submitting} className={paymentMethod === 'MOMO' ? 'selected' : ''} onClick={() => setPaymentMethod('MOMO')}><WalletCards size={19} /><span>MoMo</span>{paymentMethod === 'MOMO' && <Check size={13} />}</button>
                 <button type="button" disabled={submitting} className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
               </div>
               <div className="payment-note">
                 {paymentMethod === 'CASH' && <small>{orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}{orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}{orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}</small>}
                 {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
-                {paymentMethod === 'MOMO' && <small>Mã QR MoMo sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi MoMo xác nhận giao dịch.</small>}
                 {paymentMethod === 'ZALOPAY' && <small>Mã QR ZaloPay sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi ZaloPay xác nhận giao dịch.</small>}
               </div></>
             )}

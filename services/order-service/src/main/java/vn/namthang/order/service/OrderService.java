@@ -45,7 +45,7 @@ public class OrderService {
   private static final Set<OrderStatus> ACTIVE_STATUSES =
       EnumSet.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED);
   private static final Set<PaymentMethod> ONLINE_PAYMENT_METHODS =
-      EnumSet.of(PaymentMethod.VNPAY, PaymentMethod.MOMO, PaymentMethod.ZALOPAY);
+      EnumSet.of(PaymentMethod.VNPAY, PaymentMethod.ZALOPAY);
   private static final Duration ONLINE_PAYMENT_TIMEOUT = Duration.ofMinutes(15);
 
   private static final Map<OrderStatus, Map<OrderStatus, Set<Role>>> TRANSITIONS = new EnumMap<>(OrderStatus.class);
