@@ -516,10 +516,10 @@ export default function TableReservation() {
 
   return (
     <main className="reservation-page">
-      {activeDineInOrder ? (
-        <CurrentDineInCard order={activeDineInOrder} tableCode={tableCode} />
-      ) : activeReservation && !changingTable ? (
+      {activeReservation && !changingTable ? (
         <CurrentReservationCard reservation={activeReservation} />
+      ) : activeDineInOrder ? (
+        <CurrentDineInCard order={activeDineInOrder} tableCode={tableCode} />
       ) : (
         <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} currentOrderTableCode={tableCode?.toUpperCase()} canSelect={showTablePicker} onSelect={select} />
       )}
@@ -533,7 +533,6 @@ export default function TableReservation() {
             <span className="reservation-status-line">Trạng thái: {BOOKING_STATUS_LABEL[activeReservation.status] || activeReservation.status}</span>
             {activeDineInOrder ? (
               <div>
-                <small>Bàn đang được sử dụng nên không thể đổi vị trí hoặc khung giờ. Bạn vẫn có thể chỉnh sửa thông tin liên hệ và ghi chú cho quán.</small>
                 <button onClick={startContactEdit}>Sửa thông tin</button>
               </div>
             ) : activeReservation.canModify ? (
