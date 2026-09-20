@@ -133,13 +133,30 @@ export default function WaiterTables() {
     }
   };
 
-  const completeReservation = async (reservation) => {
+  const completeReservation = async (reservation, order) => {
+    if (order) {
+      push(`Bàn đang có đơn #${order.code}. Hãy xử lý đơn trước khi giải phóng bàn.`, 'error');
+      return;
+    }
+    if (!window.confirm(`Xác nhận khách ${reservation.name} đã rời sớm? Bàn sẽ được chuyển sang trống để nhận khách mới ngay.`)) return;
     try {
       await api.post(`/reservations/${reservation.code}/complete`);
-      push('Đã hoàn tất lượt dùng bàn, chuyển sang dọn dẹp', 'success');
+      await api.patch(`/tables/${reservation.tableId}/status`, null, { value: 'AVAILABLE' });
+      push('Đã kết thúc lượt dùng bàn và mở bàn cho khách mới', 'success');
       load();
     } catch (err) {
       push(err.message || 'Không thể hoàn tất', 'error');
+    }
+  };
+
+  const cancelUnstartedOrderAndFreeTable = async (order) => {
+    if (!window.confirm(`Xác nhận hủy đơn #${order.code}? Các món chưa pha sẽ bị hủy và bàn được chuyển sang trống ngay.`)) return;
+    try {
+      await api.patch(`/orders/${order.id}/status`, null, { value: 'CANCELLED' });
+      push(`Đã hủy đơn #${order.code} và giải phóng bàn`, 'success');
+      load();
+    } catch (err) {
+      push(err.message || 'Không thể hủy đơn', 'error');
     }
   };
 
@@ -216,7 +233,7 @@ export default function WaiterTables() {
                     <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
                       {reservation.name} đang dùng bàn đến {formatHHmm(reservation.endTime)}
                     </p>
-                    <button className="btn dark" style={{ width: '100%' }} onClick={() => completeReservation(reservation)}>
+                    <button className="btn dark" style={{ width: '100%' }} onClick={() => completeReservation(reservation, order)}>
                       Khách đã rời — Hoàn tất
                     </button>
                   </div>
@@ -245,6 +262,11 @@ export default function WaiterTables() {
                       <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
                         Đơn đang được xử lý — chưa thể đặt lại bàn.
                       </p>
+                    )}
+                    {order.status === 'CONFIRMED' && (
+                      <button className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => cancelUnstartedOrderAndFreeTable(order)}>
+                        Khách rời sớm — hủy đơn & đặt lại bàn
+                      </button>
                     )}
                     <button className="link-btn" style={{ display: 'block', marginTop: 8, fontSize: 12 }} onClick={() => navigate(`/don-hang/${order.code}`)}>
                       Xem chi tiết đơn
