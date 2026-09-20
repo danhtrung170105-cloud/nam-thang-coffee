@@ -133,7 +133,7 @@ public class RagService {
   public ChatOutcome chat(String message, DashboardResponse dashboard, CurrentUser user) {
     if (isOutsideCafeScope(message)) {
       return new ChatOutcome(
-          "Ôi, mình chỉ là trợ lý nhỏ của Năm Tháng Coffee thôi nên chưa viết code được. Nhưng nếu bạn đang cần một ly tỉnh táo để code tiếp, hỏi mình món phù hợp nhé — hoặc mình có thể hỗ trợ thực đơn, đặt bàn, đơn hàng và ưu đãi.",
+          "Ôi, mình chỉ là trợ lý nhỏ của Năm Tháng Coffee thôi nên chưa thể viết code được. Nhưng nếu bạn đang cần một ly tỉnh táo để code tiếp, mình có thể gợi ý món phù hợp nhé — hoặc hỗ trợ thực đơn, đặt bàn, đơn hàng và ưu đãi.",
           List.of(), List.of());
     }
     List<SearchResult> retrieved = List.of();
