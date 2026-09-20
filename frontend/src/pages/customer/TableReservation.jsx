@@ -537,7 +537,9 @@ export default function TableReservation() {
 
   return (
     <main className="reservation-page">
-      {activeReservation && !changingTable ? (
+      {changingTable ? (
+        <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} currentOrderTableCode={tableCode?.toUpperCase()} canSelect={showTablePicker} onSelect={select} />
+      ) : activeReservation ? (
         <CurrentReservationCard reservation={activeReservation} />
       ) : activeDineInOrder ? (
         <CurrentDineInCard order={activeDineInOrder} tableCode={tableCode} />
