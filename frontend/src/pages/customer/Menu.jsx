@@ -16,6 +16,12 @@ import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../
 import '../../components/order-flow-steps.css';
 import './menu-modern.css';
 
+const ACTIVE_DINE_IN_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
+const normalizeTableCode = (value) => {
+  const digits = String(value || '').match(/\d+/)?.[0];
+  return digits ? `T${digits.padStart(2, '0')}` : null;
+};
+
 export default function Menu() {
   const english = useLanguage() === 'en';
   const [searchParams] = useSearchParams();
@@ -56,26 +62,52 @@ export default function Menu() {
     if (!user?.id) return undefined;
     const storageKey = `namthang.reservation.${user.id}`;
     let active = true;
-    api.get('/reservations/mine/active')
-      .then((reservation) => {
-        if (!active || !reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
-        const reservedTableCode = reservation.tableCode || reservation.tableName?.match(/T\d+/i)?.[0]?.toUpperCase();
-        if (!reservedTableCode) return;
-        setTableCode(reservedTableCode);
-        setFulfillment({ orderType: 'DINE_IN' });
-      })
-      .catch(() => {
-        // Khi server tạm thời không phản hồi, dùng mã cũ như phương án dự phòng duy nhất.
+
+    // Một mã bàn chỉ được giữ khi nó còn có lịch hẹn hiệu lực hoặc đúng đơn tại quán đang
+    // mở. Nhờ vậy hủy T03 không để T03 kẹt lại trên Thực đơn/giỏ hàng.
+    const syncTableContext = async () => {
+      const [reservationResult, ordersResult] = await Promise.allSettled([
+        api.get('/reservations/mine/active'),
+        api.get('/orders/mine'),
+      ]);
+      if (!active) return;
+
+      let reservation = reservationResult.status === 'fulfilled' ? reservationResult.value : null;
+      if (!reservation && reservationResult.status === 'rejected') {
         const reservationCode = localStorage.getItem(storageKey);
-        if (!reservationCode) return;
-        api.get(`/reservations/${encodeURIComponent(reservationCode)}`).then((reservation) => {
-          if (!active || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation?.status)) return;
-          const code = reservation.tableCode || reservation.tableName?.match(/T\d+/i)?.[0]?.toUpperCase();
-          if (code) setTableCode(code);
-        }).catch(() => localStorage.removeItem(storageKey));
-      });
+        if (reservationCode) {
+          try {
+            reservation = await api.get(`/reservations/${encodeURIComponent(reservationCode)}`);
+          } catch {
+            localStorage.removeItem(storageKey);
+          }
+        }
+      }
+      if (!active) return;
+
+      const activeReservation = reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)
+        ? reservation
+        : null;
+      if (activeReservation) {
+        const reservedTableCode = activeReservation.tableCode || activeReservation.tableName?.match(/T\d+/i)?.[0]?.toUpperCase();
+        if (reservedTableCode) {
+          setTableCode(reservedTableCode);
+          setFulfillment({ orderType: 'DINE_IN' });
+        }
+        return;
+      }
+
+      const currentCode = normalizeTableCode(tableCode);
+      const currentDineInOrder = ordersResult.status === 'fulfilled' && (ordersResult.value || []).find((order) =>
+        order.orderType === 'DINE_IN' &&
+        ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status) &&
+        normalizeTableCode(order.table?.code || order.table?.name) === currentCode
+      );
+      if (!currentDineInOrder) setTableCode(null);
+    };
+    syncTableContext();
     return () => { active = false; };
-  }, [setFulfillment, setTableCode, user?.id]);
+  }, [setFulfillment, setTableCode, tableCode, user?.id]);
 
   useEffect(() => {
     let active = true;
