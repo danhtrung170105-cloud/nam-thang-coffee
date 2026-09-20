@@ -89,7 +89,19 @@ public class RagService {
     boolean wantsPastry = text.contains("bánh") || text.contains("croissant") || text.contains("flan") || text.contains("ăn nhẹ");
     boolean wantsEnergy = text.contains("tỉnh táo") || text.contains("tỉnh") || text.contains("deadline")
         || text.contains("mệt") || text.contains("buồn ngủ");
-    List<ProductInfo> available = catalog.allProducts().stream().filter(ProductInfo::available).toList();
+    List<ProductInfo> allProducts = catalog.allProducts();
+    List<ProductInfo> available = allProducts.stream().filter(ProductInfo::available).toList();
+    List<String> queryTokens = Arrays.stream(text.split("[\\s,]+"))
+        .filter(token -> token.length() > 1).toList();
+    ProductInfo unavailableMatch = allProducts.stream()
+        .filter(product -> !product.available())
+        .filter(product -> matchScore(product, queryTokens) >= 2)
+        .max(Comparator.comparingInt(product -> matchScore(product, queryTokens)))
+        .orElse(null);
+    if (unavailableMatch != null) {
+      return new Recommendation(List.of(), unavailableMatch.name()
+          + " hiện tạm hết hàng do quán đang thiếu nguyên liệu. Bạn muốn mình gợi ý một món khác đang sẵn sàng không?");
+    }
 
     List<ProductInfo> candidates = available.stream()
         // "Tôi muốn chút cafe" phải chỉ nhận gợi ý thuộc cà phê, không lẫn bánh vì rẻ hơn.
@@ -278,15 +290,15 @@ public class RagService {
     List<String> tokens = Arrays.stream(query.toLowerCase(Locale.ROOT).split("[\\s,]+"))
         .filter(t -> t.length() > 1).toList();
 
-    List<ProductInfo> available = catalog.allProducts().stream()
-        .filter(ProductInfo::available)
+    List<ProductInfo> allProducts = catalog.allProducts().stream()
         .filter(p -> maxPrice == null || p.basePrice().compareTo(maxPrice) <= 0)
         .toList();
+    List<ProductInfo> available = allProducts.stream().filter(ProductInfo::available).toList();
 
     // Khớp theo số từ khoá trùng (tên/mô tả/danh mục), món khớp nhiều hơn xếp trước; nếu không
     // từ khoá nào khớp món nào (hoặc khách không cho từ khoá cụ thể) thì vẫn trả về danh sách đang
     // phục vụ (sắp theo giá) thay vì rỗng, để model luôn có dữ liệu thật để chọn/gợi ý tiếp.
-    List<ProductInfo> matched = available.stream()
+    List<ProductInfo> matched = allProducts.stream()
         .filter(p -> matchScore(p, tokens) > 0)
         .sorted(Comparator.comparingInt((ProductInfo p) -> -matchScore(p, tokens)).thenComparing(ProductInfo::basePrice))
         .toList();
@@ -294,13 +306,16 @@ public class RagService {
     List<ProductInfo> top = (matched.isEmpty() ? available.stream().sorted(Comparator.comparing(ProductInfo::basePrice)).toList() : matched)
         .stream().limit(8).toList();
 
-    addSuggestions(suggestions, top);
+    // Món tạm hết vẫn phải gửi cho model biết để trả lời đúng, nhưng không được hiện thẻ
+    // "thêm vào giỏ" cho khách vì khách không thể đặt nó lúc này.
+    addSuggestions(suggestions, top.stream().filter(ProductInfo::available).toList());
 
     if (top.isEmpty()) return "Không có món nào khớp và menu hiện cũng không có món nào đang phục vụ.";
-    StringBuilder sb = new StringBuilder("Món thật trong menu, mỗi dòng là: id | tên | giá | danh mục | mô tả:\n");
+    StringBuilder sb = new StringBuilder("Món thật trong menu, mỗi dòng là: id | tên | giá | danh mục | tình trạng | mô tả:\n");
     for (ProductInfo p : top) {
       sb.append(p.id()).append(" | ").append(p.name()).append(" | ").append(formatVnd(p.basePrice())).append(" | ")
           .append(p.category() != null ? p.category().name() : "").append(" | ")
+          .append(p.available() ? "đang phục vụ" : "TẠM HẾT HÀNG").append(" | ")
           .append(p.description() == null ? "" : p.description()).append("\n");
     }
     return sb.toString();
@@ -331,7 +346,7 @@ public class RagService {
           .append(match.description() == null ? "" : match.description()).append(" | ")
           .append(match.available() ? "còn phục vụ" : "tạm hết hàng").append("\n");
     }
-    addSuggestions(suggestions, matched);
+    addSuggestions(suggestions, matched.stream().filter(ProductInfo::available).toList());
     if (found == 0) return sb.append("Không tìm thấy món nào trong số khách hỏi — báo khách kiểm tra lại tên món.").toString();
     return sb.toString();
   }
@@ -515,7 +530,8 @@ public class RagService {
         .append("món ăn/thức uống cụ thể hoặc xin gợi ý (search_menu), so sánh giữa các món (compare_menu_items), ")
         .append("mã giảm giá/khuyến mãi (check_discount_code), điểm tích luỹ của khách (check_loyalty_points), ")
         .append("hoặc khi khách muốn thêm món vào giỏ hàng ngay trong lúc trò chuyện (add_to_cart). ")
-        .append("TUYỆT ĐỐI không tự bịa tên món, giá, mã giảm giá hay số điểm — nếu tool báo không tìm thấy thì nói thật là không có, đừng đoán.\n\n")
+        .append("TUYỆT ĐỐI không tự bịa tên món, giá, mã giảm giá hay số điểm — nếu tool báo không tìm thấy thì nói thật là không có, đừng đoán. ")
+        .append("Nếu tool ghi TẠM HẾT HÀNG thì nói rõ món có trong menu nhưng đang tạm hết do thiếu nguyên liệu; không nói quán không có món đó, và không gợi ý/thêm món tạm hết vào giỏ.\n\n")
         .append("Chỉ gọi add_to_cart khi khách đã nói rõ muốn thêm/đặt một món CỤ THỂ (đã biết đúng id thật qua search_menu trước đó), ")
         .append("không tự ý thêm khi khách còn đang phân vân hoặc chỉ hỏi thăm chung chung. Sau khi thêm, xác nhận ngắn gọn với khách rồi thôi, không lặp lại toàn bộ thông tin món.\n\n");
 
