@@ -131,6 +131,11 @@ public class RagService {
   /** Điểm vào chính của trợ lý chat — user null nếu khách chưa đăng nhập (vẫn trả lời được, chỉ
    * riêng check_loyalty_points là cần đăng nhập). */
   public ChatOutcome chat(String message, DashboardResponse dashboard, CurrentUser user) {
+    if (isOutsideCafeScope(message)) {
+      return new ChatOutcome(
+          "Mình là trợ lý của Năm Tháng Coffee nên chưa hỗ trợ việc đó. Bạn có thể hỏi mình về thực đơn, món phù hợp khẩu vị, giá, đặt bàn, đơn hàng, khuyến mãi hoặc điểm tích luỹ nhé.",
+          List.of(), List.of());
+    }
     List<SearchResult> retrieved = List.of();
     try {
       float[] queryEmbedding = embeddings.embedQuery(message);
@@ -440,6 +445,15 @@ public class RagService {
     String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
     return text.contains("giờ mở cửa") || text.contains("mấy giờ") || text.contains("địa chỉ")
         || text.contains("ở đâu") || text.contains("wifi");
+  }
+
+  /** Chặn các yêu cầu không liên quan đến quán trước khi gọi model để câu trả lời luôn lịch sự,
+   * đúng phạm vi và không tốn quota AI. */
+  private boolean isOutsideCafeScope(String message) {
+    String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
+    return text.contains("javascript") || text.contains("java code") || text.contains("viết code")
+        || text.contains("lập trình") || text.contains("python") || text.contains("html")
+        || text.contains("css") || text.contains("debug") || text.contains("code cho tôi");
   }
 
   /** Bộ trả lời quy tắc — dùng khi chưa cấu hình GEMINI_API_KEY hoặc gọi LLM lỗi hoàn toàn, giữ hành vi đúng như bản gốc để không bao giờ "không trả lời được". */
