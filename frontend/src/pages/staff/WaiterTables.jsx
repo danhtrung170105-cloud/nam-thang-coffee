@@ -68,8 +68,12 @@ export default function WaiterTables() {
   }, [orders]);
 
   // Đơn mang về/giao hàng không gắn bàn nên không hiện trong sơ đồ bàn — liệt kê riêng để nhân viên không bỏ sót.
+  // FIX (đơn "Uống tại quán" bị lạc vào đây): trước đây lọc theo "!o.table" — nhưng đơn tại
+  // bàn (DINE_IN) sau khi bị "Đặt lại bàn" (release, xem releaseTable()) cũng có table=null,
+  // nên lọt vào đây với nút "Khách đã nhận hàng" sai nghiệp vụ. Đơn DINE_IN không bàn thì
+  // KHÔNG hiện ở đây — theo dõi tiếp qua "Xem chi tiết đơn" hoặc trang Thanh toán.
   const floatingOrders = useMemo(
-    () => (orders || []).filter((o) => !o.table && ACTIVE.has(o.status)),
+    () => (orders || []).filter((o) => o.orderType !== 'DINE_IN' && ACTIVE.has(o.status)),
     [orders]
   );
 
