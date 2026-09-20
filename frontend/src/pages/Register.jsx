@@ -25,12 +25,23 @@ export default function Register() {
 
   const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  const validate = () => {
+    if (!/^[\p{L}]+(?: [\p{L}]+)*$/u.test(form.fullName)) return 'Họ tên cần từ 2 ký tự, chỉ gồm chữ cái và một khoảng trắng giữa các từ.';
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(form.username)) return 'Tên đăng nhập 3–40 ký tự, không có khoảng trắng.';
+    if (!/^\S+@\S+\.\S+$/.test(form.email)) return 'Email không đúng định dạng.';
+    if (!/^(?:\+84|0)(?:3|5|7|8|9)\d{8}$/.test(form.phone)) return 'Số điện thoại Việt Nam không đúng định dạng.';
+    if (form.password.length < 8 || !/[a-z]/.test(form.password) || !/[A-Z]/.test(form.password) || !/\d/.test(form.password)) return 'Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường và số.';
+    return '';
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    const invalid = validate();
+    if (invalid) { setError(invalid); return; }
     setLoading(true);
     try {
-      await register(form);
+      await register({ ...form, email: form.email.trim(), phone: form.phone.trim() });
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'Đăng ký thất bại');
@@ -65,11 +76,11 @@ export default function Register() {
           {error && <div className="form-error">{error}</div>}
           <div className="field">
             <label>{english ? 'Full name' : 'Họ và tên'}</label>
-            <div className="auth-input"><UserRound size={18} /><input value={form.fullName} onChange={update('fullName')} placeholder="Nguyễn Minh Anh" required autoFocus /></div>
+            <div className="auth-input"><UserRound size={18} /><input value={form.fullName} onChange={update('fullName')} placeholder="Nguyễn Minh Anh" required minLength={2} maxLength={80} autoFocus /></div>
           </div>
           <div className="field">
             <label>{english ? 'Username' : 'Tên đăng nhập'}</label>
-            <div className="auth-input"><UserRound size={18} /><input value={form.username} onChange={update('username')} placeholder={english ? 'e.g. minh_anh' : 'Ví dụ: minh_anh'} required minLength={3} maxLength={40} /></div>
+            <div className="auth-input"><UserRound size={18} /><input value={form.username} onChange={update('username')} placeholder={english ? 'e.g. minh_anh' : 'Ví dụ: minh_anh'} required minLength={3} maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,39}" title="Không dùng khoảng trắng" /></div>
           </div>
           <div className="field">
             <label>Email</label>
@@ -77,11 +88,11 @@ export default function Register() {
           </div>
           <div className="field">
             <label>{english ? 'Phone number' : 'Số điện thoại'}</label>
-            <div className="auth-input"><Phone size={18} /><input value={form.phone} onChange={update('phone')} placeholder="0900 000 000" /></div>
+            <div className="auth-input"><Phone size={18} /><input type="tel" value={form.phone} onChange={update('phone')} placeholder="0901234567" required pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" title="Nhập số điện thoại Việt Nam, ví dụ 0901234567" /></div>
           </div>
           <div className="field">
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
-            <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={form.password} onChange={update('password')} placeholder={english ? 'At least 6 characters' : 'Tối thiểu 6 ký tự'} required minLength={6} /></div>
+            <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={form.password} onChange={update('password')} placeholder={english ? '8+ chars, upper/lowercase and number' : '8+ ký tự, chữ hoa, chữ thường và số'} required minLength={8} /></div>
           </div>
           <button className="primary" disabled={loading || warming}>
             {loading ? (english ? 'Creating account...' : 'Đang tạo tài khoản...') : warming ? (english ? 'Preparing secure connection...' : 'Đang kết nối máy chủ...') : <>{english ? 'Create account' : 'Tạo tài khoản'} <ArrowRight size={17} /></>}

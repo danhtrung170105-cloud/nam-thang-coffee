@@ -80,13 +80,15 @@ public class AuthController {
   @PostMapping("/register")
   @ResponseStatus(HttpStatus.CREATED)
   public AuthResponse register(@Valid @RequestBody RegisterRequest body) {
-    String email = body.email().toLowerCase();
+    String email = body.email().trim().toLowerCase();
     if (users.existsByEmail(email)) throw ApiException.conflict("Email đã được sử dụng");
-    String username = body.username().trim().toLowerCase();
+    String username = body.username().toLowerCase();
     if (users.existsByUsernameIgnoreCase(username)) throw ApiException.conflict("Tên đăng nhập đã được sử dụng");
+    String phone = body.phone().trim();
+    if (users.existsByPhone(phone)) throw ApiException.conflict("Số điện thoại đã được sử dụng");
     User user = new User(email, encoder.encode(body.password()), body.fullName(), Role.CUSTOMER);
     user.username = username;
-    user.phone = body.phone();
+    user.phone = phone;
     users.save(user);
     return toResponse(user);
   }

@@ -29,6 +29,8 @@ public class User {
   public String passwordHash;
 
   public String fullName;
+  // Số điện thoại là bắt buộc khi khách tự đăng ký; tài khoản nhân sự cũ có thể chưa có.
+  @Column(unique = true)
   public String phone;
 
   @Enumerated(EnumType.STRING)
