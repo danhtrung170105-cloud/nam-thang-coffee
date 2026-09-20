@@ -74,7 +74,7 @@ export default function Login() {
           {error && <div className="form-error">{error}</div>}
           <div className="field">
             <label>{english ? 'Username or email' : 'Tên đăng nhập hoặc email'}</label>
-            <div className="auth-input"><Mail size={18} /><input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={english ? 'owner or owner@namthang.local' : 'owner hoặc owner@namthang.local'} required autoFocus /></div>
+            <div className="auth-input"><Mail size={18} /><input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={english ? 'Enter your username or email' : 'Nhập tên đăng nhập hoặc email'} required autoFocus /></div>
           </div>
           <div className="field">
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
