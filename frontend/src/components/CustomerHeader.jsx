@@ -120,11 +120,6 @@ export default function CustomerHeader() {
         </button>
         {user ? (
           <>
-            {loyaltyPoints !== null && (
-              <button className="loyalty-pill" onClick={() => navigate('/tai-khoan')} title="Điểm tích luỹ của bạn">
-                <Gift size={13} /><b>{loyaltyPoints.toLocaleString('vi-VN')}</b><small>{language === 'en' ? 'pts' : 'điểm'}</small>
-              </button>
-            )}
             <div className="account-menu">
               <button className="account-menu-trigger" onClick={() => setAccountOpen((open) => !open)} title={user.fullName} aria-label="Mở menu tài khoản" aria-expanded={accountOpen}>
                 <User size={17} /><span><b>{user.fullName || user.username}</b><small>{user.username ? `@${user.username}` : 'Tài khoản'}</small></span>
