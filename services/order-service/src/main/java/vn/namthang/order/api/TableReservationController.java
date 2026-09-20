@@ -206,16 +206,21 @@ public class TableReservationController {
   @DeleteMapping("/{code}")
   public Response cancel(@PathVariable String code, @AuthenticationPrincipal CurrentUser principal) {
     TableReservation r = findOwnedByCustomer(code, principal);
+    boolean wasUsing = r.status == BookingStatus.USING;
     if (r.status == BookingStatus.CANCELLED) throw new ApiException(HttpStatus.CONFLICT, "Đặt bàn này đã được hủy");
-    if (r.status == BookingStatus.USING || r.status == BookingStatus.COMPLETED) {
-      throw ApiException.conflict("Không thể hủy khi đã bắt đầu sử dụng bàn");
+    if (r.status == BookingStatus.COMPLETED) {
+      throw ApiException.conflict("Không thể hủy lượt đặt bàn đã hoàn tất");
     }
     r.status = BookingStatus.CANCELLED;
     r.cancelled = true;
     r.updatedAt = Instant.now();
     reservations.save(r);
-    r.table.status = TableStatus.AVAILABLE;
-    tables.save(r.table);
+    // Nếu khách đang dùng bàn, phiên gọi món vẫn còn mở và đang giữ trạng thái OCCUPIED.
+    // Chỉ hủy lịch hẹn, tuyệt đối không giải phóng nhầm bàn cho khách khác.
+    if (!wasUsing) {
+      r.table.status = TableStatus.AVAILABLE;
+      tables.save(r.table);
+    }
     events.tableChanged(r.table);
     return dto(r);
   }
@@ -347,6 +352,41 @@ public class TableReservationController {
     events.tableChanged(newTable);
     return new ExtendResult("EXTENDED", dto(r), null,
         "Đã chuyển sang bàn " + newTable.code + ". Bạn có thể tiếp tục sử dụng bàn đến " + newEnd.format(HHMM) + ".");
+  }
+
+  /** Đổi vị trí trong khi khách đang phục vụ: chuyển đồng thời lịch hẹn và đơn tại quán,
+   * để thực đơn, đặt bàn và màn hình nhân viên luôn cùng một mã bàn. */
+  @Transactional
+  @PostMapping("/{code}/move-table")
+  public Response moveTable(@PathVariable String code, @RequestParam Long tableId,
+      @AuthenticationPrincipal CurrentUser principal) {
+    TableReservation r = findOwnedByCustomer(code, principal);
+    if (r.status != BookingStatus.USING) {
+      throw ApiException.conflict("Chỉ có thể đổi vị trí khi đang sử dụng bàn");
+    }
+    DiningTable oldTable = r.table;
+    DiningTable newTable = validTableFor(tableId, r.guests);
+    if (newTable.id.equals(oldTable.id)) {
+      throw ApiException.conflict("Vui lòng chọn một bàn khác vị trí hiện tại");
+    }
+    ensureNoConflict(newTable, r.startTime, r.endTime, r.id);
+    CafeOrder activeOrder = orders.findFirstByTable_IdAndStatusIn(oldTable.id, ACTIVE_ORDER_STATUSES)
+        .filter(order -> requireSignedIn(principal).equals(order.customerId)
+            && order.orderType == OrderType.DINE_IN)
+        .orElseThrow(() -> ApiException.conflict("Không tìm thấy phiên gọi món đang mở tại bàn hiện tại"));
+    activeOrder.table = newTable;
+    activeOrder.updatedAt = Instant.now();
+    r.table = newTable;
+    r.updatedAt = Instant.now();
+    oldTable.status = TableStatus.CLEANING;
+    newTable.status = TableStatus.OCCUPIED;
+    orders.save(activeOrder);
+    tables.save(oldTable);
+    tables.save(newTable);
+    reservations.save(r);
+    events.tableChanged(oldTable);
+    events.tableChanged(newTable);
+    return dto(r);
   }
 
   private TableReservation find(String code) {

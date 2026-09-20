@@ -293,7 +293,7 @@ export default function TableReservation() {
   // Sau khi lưu, selected được xóa để form đóng; vẫn phải giữ màu đen cho bàn vừa
   // đặt trong sơ đồ để khách nhìn thấy kết quả cập nhật ngay.
   const selectedTableId = selected?.id ?? activeReservation?.tableId ?? null;
-  const showTablePicker = !activeDineInOrder && (!activeReservation || changingTable);
+  const showTablePicker = !activeReservation || changingTable;
 
   // Sau khi bấm "Sửa đặt bàn", form có thể vừa được React render nên cuộn ở effect
   // để người dùng luôn nhìn thấy phần cần chỉnh ngay, kể cả màn hình điện thoại dài.
@@ -345,13 +345,18 @@ export default function TableReservation() {
     setSubmitting(true);
     try {
       const body = { ...form, tableId: selected.id, durationHours: +form.durationHours, guests: +form.guests, currentTableCode: tableCode || null };
-      const result =
-        activeReservation && activeReservation.canModify
+      const result = activeReservation && activeDineInOrder && changingTable
+        ? await api.post(`/reservations/${activeReservation.code}/move-table`, undefined, { tableId: selected.id })
+        : activeReservation && activeReservation.canModify
           ? await api.patch(`/reservations/${activeReservation.code}`, body)
           : await api.post('/reservations', body);
       setReservation(result);
       localStorage.setItem(reservationStorageKey, result.code);
-      push(activeReservation ? 'Lưu thay đổi thành công' : `Đặt bàn thành công. Mã đặt bàn: ${result.code}`, 'success');
+      if (activeReservation && activeDineInOrder && changingTable) {
+        setTableCode(result.tableCode);
+        setFulfillment({ orderType: 'DINE_IN' });
+      }
+      push(activeReservation ? (changingTable ? 'Đã đổi vị trí bàn' : 'Lưu thay đổi thành công') : `Đặt bàn thành công. Mã đặt bàn: ${result.code}`, 'success');
       setSelected(null);
       setEditing(false);
       setChangingTable(false);
@@ -368,7 +373,7 @@ export default function TableReservation() {
   };
 
   const edit = (mode = 'details') => {
-    if (!activeReservation?.canModify) return;
+    if (!activeReservation || (!activeReservation.canModify && !(activeDineInOrder && mode === 'table'))) return;
     const table = tables.find((item) => item.id === activeReservation.tableId) || {
       id: activeReservation.tableId,
       name: activeReservation.tableName,
@@ -430,7 +435,7 @@ export default function TableReservation() {
       const cancelledTableCode = normalizeTableCode(reservationTableCode(activeReservation));
       await api.del(`/reservations/${activeReservation.code}`);
       setReservation(null);
-      if (normalizeTableCode(tableCode) === cancelledTableCode) setTableCode(null);
+      if (!activeDineInOrder && normalizeTableCode(tableCode) === cancelledTableCode) setTableCode(null);
       localStorage.removeItem(reservationStorageKey);
       setSelected(null);
       setEditing(false);
@@ -534,6 +539,10 @@ export default function TableReservation() {
             {activeDineInOrder ? (
               <div>
                 <button onClick={startContactEdit}>Sửa thông tin</button>
+                <button onClick={() => edit('table')}>Đổi vị trí</button>
+                <button onClick={cancel} disabled={cancelling}>
+                  {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
+                </button>
               </div>
             ) : activeReservation.canModify ? (
               <div>
