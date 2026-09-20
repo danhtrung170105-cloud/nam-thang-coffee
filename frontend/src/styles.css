@@ -154,17 +154,18 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
 
 /* ---------- role app shell ---------- */
 .staff-app { display: flex; min-height: 100vh; background: #f5f6f8; }
-.staff-side { position: fixed; inset: 0 auto 0 0; z-index: 20; width: 250px; box-sizing: border-box; flex: none; overflow-y: auto; background: #29201d; color: #bdb2aa; padding: 28px 14px; display: flex; flex-direction: column; gap: 5px; }
+.staff-side { position: fixed; inset: 0 auto 0 0; z-index: 20; width: 280px; box-sizing: border-box; flex: none; overflow-y: auto; background: #29201d; color: #bdb2aa; padding: 28px 14px; display: flex; flex-direction: column; gap: 5px; }
 .staff-side .brand { color: #f4e9df; font-size: 20px; margin: 0 8px 28px; }
 .staff-side .brand > img { background: #e5bb97; }
 .staff-side .brand small { display: none; }
 .staff-side > p.label { font-size: 10px; color: #8f8076; letter-spacing: 1.3px; font-weight: 700; margin: 14px 10px 8px; }
 .staff-side a, .staff-side button.nav-btn { display: flex; align-items: center; gap: 11px; color: #beb3ab; background: transparent; border-radius: 7px; padding: 11px 10px; text-align: left; width: 100%; transition: background 0.12s ease, color 0.12s ease; }
+.staff-side a span, .staff-side button.nav-btn span { white-space: nowrap; }
 .staff-side a.active, .staff-side button.nav-btn.active, .staff-side a:hover, .staff-side button.nav-btn:hover { background: #4b3830; color: #fff; }
 .staff-side hr { width: 100%; border: 0; border-top: 1px solid #4c3a32; margin: 14px 0; }
 .side-bottom { margin-top: auto; border-top: 1px solid #4c3a32; padding-top: 14px; }
 .side-bottom button { color: #e2a98a; }
-.work-area { width: calc(100% - 250px); max-width: 1400px; margin-left: 250px; padding: 30px 5% 42px; }
+.work-area { width: calc(100% - 280px); max-width: 1400px; margin-left: 280px; padding: 30px 5% 42px; }
 .staff-topbar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 22px; }
 .notif-bell-wrap { position: relative; }
 .notif-bell { position: relative; width: 38px; height: 38px; border-radius: 10px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; color: var(--brown); }
