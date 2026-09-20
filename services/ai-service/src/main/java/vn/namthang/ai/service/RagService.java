@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -183,16 +184,30 @@ public class RagService {
 
       if (partsArr.isArray()) {
         for (JsonNode part : partsArr) {
+          // FIX (lỗi 400 "missing thought_signature"): các model Gemini 3.x có "thinking" bắt
+          // buộc phải nhận lại đúng "thoughtSignature" (metadata riêng của lượt suy luận đó,
+          // nằm CÙNG CẤP với functionCall/text trong 1 part, không phải bên trong functionCall)
+          // ở lượt gọi tiếp theo khi echo lại phần model đã trả lời — thiếu nó Gemini từ chối
+          // thẳng request với lỗi 400 ngay từ function call ĐẦU TIÊN, khiến toàn bộ tool-calling
+          // luôn thất bại và rơi về ruleBasedReply() dù key/model đều đúng. Chỉ cần đọc & gắn lại
+          // y nguyên chuỗi này, không cần hiểu nội dung bên trong nó.
+          String thoughtSignature = part.has("thoughtSignature") ? part.path("thoughtSignature").asText(null) : null;
           if (part.has("text")) {
             String t = part.path("text").asText("");
             text.append(t);
-            modelParts.add(Map.of("text", t));
+            Map<String, Object> textPart = new LinkedHashMap<>();
+            textPart.put("text", t);
+            if (thoughtSignature != null) textPart.put("thoughtSignature", thoughtSignature);
+            modelParts.add(textPart);
           } else if (part.has("functionCall")) {
             JsonNode fc = part.path("functionCall");
             String toolName = fc.path("name").asText("");
             Map<String, Object> input = mapper.convertValue(fc.path("args"), new TypeReference<Map<String, Object>>() {});
             if (input == null) input = Map.of();
-            modelParts.add(Map.of("functionCall", Map.of("name", toolName, "args", input)));
+            Map<String, Object> functionCallPart = new LinkedHashMap<>();
+            functionCallPart.put("functionCall", Map.of("name", toolName, "args", input));
+            if (thoughtSignature != null) functionCallPart.put("thoughtSignature", thoughtSignature);
+            modelParts.add(functionCallPart);
             String resultText = executeTool(toolName, input, user, suggestions, actions);
             functionResponseParts.add(Map.of("functionResponse", Map.of("name", toolName, "response", Map.of("result", resultText))));
           }
