@@ -392,7 +392,9 @@ public class TableReservationController {
     });
     r.table = newTable;
     r.updatedAt = Instant.now();
-    oldTable.status = TableStatus.CLEANING;
+    // Đổi vị trí khi đang gọi món giữ nguyên cùng một phiên, nên bàn cũ được trả lại
+    // ngay. Không dùng CLEANING để vẫn tương thích database cũ chưa có trạng thái này.
+    oldTable.status = TableStatus.AVAILABLE;
     newTable.status = TableStatus.OCCUPIED;
     orders.saveAll(activeOrders);
     tables.save(oldTable);
