@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, MapPin, X } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -41,6 +41,7 @@ export default function Menu() {
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tablePickerLoading, setTablePickerLoading] = useState(false);
   const [switchingTable, setSwitchingTable] = useState(false);
+  const tableContextVersion = useRef(0);
   const [tablesForPicker, setTablesForPicker] = useState([]);
   // MỚI: Quản lý sửa món/danh mục/topping ở nơi khác thì trang này tự tải lại, không cần F5 —
   // xem CatalogEventsProducer (catalog-service) + CatalogInventoryFanoutConsumer (realtime-service).
@@ -63,6 +64,7 @@ export default function Menu() {
     if (!user?.id) return undefined;
     const storageKey = `namthang.reservation.${user.id}`;
     let active = true;
+    const requestVersion = ++tableContextVersion.current;
 
     // Một mã bàn chỉ được giữ khi nó còn có lịch hẹn hiệu lực hoặc đúng đơn tại quán đang
     // mở. Nhờ vậy hủy T03 không để T03 kẹt lại trên Thực đơn/giỏ hàng.
@@ -71,7 +73,7 @@ export default function Menu() {
         api.get('/reservations/mine/active'),
         api.get('/orders/mine'),
       ]);
-      if (!active) return;
+      if (!active || requestVersion !== tableContextVersion.current) return;
 
       let reservation = reservationResult.status === 'fulfilled' ? reservationResult.value : null;
       if (!reservation && reservationResult.status === 'rejected') {
@@ -84,7 +86,7 @@ export default function Menu() {
           }
         }
       }
-      if (!active) return;
+      if (!active || requestVersion !== tableContextVersion.current) return;
 
       const activeReservation = reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)
         ? reservation
@@ -155,6 +157,8 @@ export default function Menu() {
   const changeTable = async (table) => {
     if (switchingTable || table.status !== 'AVAILABLE' || table.code === tableCode) return;
     setSwitchingTable(true);
+    // Hủy hiệu lực mọi request nền đang giữ ảnh chụp cũ của lịch đặt (ví dụ T03).
+    tableContextVersion.current += 1;
     try {
       // Nếu khách có lịch hẹn đang hiệu lực, “Đổi bàn” tại thực đơn cũng là đổi vị trí
       // của lịch đó. Không chỉ thay mã trong giỏ, tránh T08 ở thực đơn nhưng T03 ở đặt bàn.
@@ -163,7 +167,7 @@ export default function Menu() {
         if (!reservation.canModify) {
           throw new Error('Lịch đặt này đã được quán xử lý, vui lòng nhờ nhân viên hỗ trợ đổi bàn.');
         }
-        await api.patch(`/reservations/${reservation.code}`, {
+        const updatedReservation = await api.patch(`/reservations/${reservation.code}`, {
           tableId: table.id,
           name: reservation.name,
           phone: reservation.phone,
@@ -174,6 +178,9 @@ export default function Menu() {
           note: reservation.note || '',
           currentTableCode: tableCode || null,
         });
+        if (normalizeTableCode(updatedReservation?.tableCode || updatedReservation?.tableName) !== normalizeTableCode(table.code)) {
+          throw new Error('Quán chưa xác nhận được bàn mới. Vui lòng thử lại.');
+        }
       }
       setTableCode(table.code);
       setFulfillment({ orderType: 'DINE_IN' });
