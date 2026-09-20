@@ -44,7 +44,7 @@ function formatHHmm(isoLike) {
   return isoLike.slice(11, 16);
 }
 
-function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, editing, onSelect }) {
+function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, canSelect, onSelect }) {
   const meta = floorPlan[floor] || floorPlan[1];
   return (
     <section className="reservation-intro reservation-floorplan">
@@ -66,7 +66,7 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, editi
         <div className={`plan-tables layout-${floor}`} aria-label="Các bàn trên tầng">
           {tables.map((table) => {
             const visuallyAvailable = candidateIds.has(table.id) || table.id === reservation?.tableId;
-            const selectable = (!reservation || editing) && visuallyAvailable;
+            const selectable = canSelect && visuallyAvailable;
             const active = selectedId === table.id;
             return (
               <button
@@ -94,6 +94,21 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, editi
   );
 }
 
+function CurrentReservationCard({ reservation }) {
+  return (
+    <section className="reservation-intro reservation-current-card">
+      <span>LỊCH HẸN CỦA BẠN</span>
+      <h1>{reservation.tableName}</h1>
+      <p>{floorCopy[reservation.floor]?.[0]} · {reservation.guests} khách</p>
+      <div className="reservation-current-time">
+        <b>{reservation.date}</b>
+        <strong>{reservation.time} – {formatHHmm(reservation.endTime)}</strong>
+      </div>
+      <p className="reservation-current-status">{BOOKING_STATUS_LABEL[reservation.status] || reservation.status}</p>
+    </section>
+  );
+}
+
 export default function TableReservation() {
   const { push } = useToast();
   const { user, loading: authLoading } = useAuth();
@@ -111,6 +126,7 @@ export default function TableReservation() {
   const [busy, setBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [changingTable, setChangingTable] = useState(false);
   const editFormRef = useRef(null);
   const reservationStorageKey = user ? `namthang.reservation.${user.id}` : null;
 
@@ -145,8 +161,18 @@ export default function TableReservation() {
   useEffect(() => {
     if (!user) return;
     loadTables();
-    const code = localStorage.getItem(reservationStorageKey);
-    if (code) loadReservation(code);
+    // Lấy từ tài khoản ở server thay vì chỉ dựa vào localStorage: khách đăng nhập ở
+    // thiết bị khác vẫn thấy đúng lịch hẹn/bàn mình đang dùng.
+    api.get('/reservations/mine/active')
+      .then((current) => {
+        setReservation(current || null);
+        if (current?.code) localStorage.setItem(reservationStorageKey, current.code);
+        else localStorage.removeItem(reservationStorageKey);
+      })
+      .catch(() => {
+        const code = localStorage.getItem(reservationStorageKey);
+        if (code) loadReservation(code);
+      });
   }, [user, reservationStorageKey]);
 
   // Mã bàn trong menu không phải dữ liệu riêng: khi khách có một đặt chỗ đang hiệu lực,
@@ -193,6 +219,7 @@ export default function TableReservation() {
   // Sau khi lưu, selected được xóa để form đóng; vẫn phải giữ màu đen cho bàn vừa
   // đặt trong sơ đồ để khách nhìn thấy kết quả cập nhật ngay.
   const selectedTableId = selected?.id ?? activeReservation?.tableId ?? null;
+  const showTablePicker = !activeReservation || changingTable;
 
   // Sau khi bấm "Sửa đặt bàn", form có thể vừa được React render nên cuộn ở effect
   // để người dùng luôn nhìn thấy phần cần chỉnh ngay, kể cả màn hình điện thoại dài.
@@ -205,13 +232,13 @@ export default function TableReservation() {
   // Thay đổi ngày/giờ/thời lượng có thể làm bàn cũ không còn trống. Không được giữ
   // bàn đó trong form, vì khách sẽ tưởng vẫn đặt được dù danh sách đã cập nhật.
   useEffect(() => {
-    if (!selected || !editing) return;
+    if (!selected || !changingTable) return;
     const isCurrentReservationTable = activeReservation?.tableId === selected.id;
     if (!candidateIds.has(selected.id) && !isCurrentReservationTable) setSelected(null);
-  }, [activeReservation?.tableId, candidateIds, editing, selected]);
+  }, [activeReservation?.tableId, candidateIds, changingTable, selected]);
 
   const select = (table) => {
-    const selectable = (!activeReservation || editing) && (candidateIds.has(table.id) || (editing && reservation?.tableId === table.id && reservation.canModify));
+    const selectable = (!activeReservation || changingTable) && (candidateIds.has(table.id) || (changingTable && reservation?.tableId === table.id && reservation.canModify));
     if (!selectable) return;
     if (selected?.id === table.id) {
       setSelected(null);
@@ -253,6 +280,7 @@ export default function TableReservation() {
       push(activeReservation ? 'Lưu thay đổi thành công' : `Đặt bàn thành công. Mã đặt bàn: ${result.code}`, 'success');
       setSelected(null);
       setEditing(false);
+      setChangingTable(false);
       loadTables();
       loadCandidates();
       // Sau khi lưu, phần mã đặt bàn và trạng thái nằm ở đầu trang. Đưa khách về đúng
@@ -265,7 +293,7 @@ export default function TableReservation() {
     }
   };
 
-  const edit = () => {
+  const edit = (mode = 'details') => {
     if (!activeReservation?.canModify) return;
     const table = tables.find((item) => item.id === activeReservation.tableId) || {
       id: activeReservation.tableId,
@@ -275,6 +303,7 @@ export default function TableReservation() {
       status: 'AVAILABLE',
     };
     setEditing(true);
+    setChangingTable(mode === 'table');
     setSelected(table);
     setFloor(activeReservation.floor);
     setForm({
@@ -296,6 +325,7 @@ export default function TableReservation() {
       localStorage.removeItem(reservationStorageKey);
       setSelected(null);
       setEditing(false);
+      setChangingTable(false);
       loadTables();
       loadCandidates();
       push('Đã hủy đặt bàn', 'success');
@@ -368,7 +398,11 @@ export default function TableReservation() {
 
   return (
     <main className="reservation-page">
-      <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} editing={editing} onSelect={select} />
+      {activeReservation && !changingTable ? (
+        <CurrentReservationCard reservation={activeReservation} />
+      ) : (
+        <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} canSelect={showTablePicker} onSelect={select} />
+      )}
       <section className="reservation-booking">
         {activeReservation && (
           <div className="reservation-manage">
@@ -379,7 +413,8 @@ export default function TableReservation() {
             <span className="reservation-status-line">Trạng thái: {BOOKING_STATUS_LABEL[activeReservation.status] || activeReservation.status}</span>
             {activeReservation.canModify ? (
               <div>
-                <button onClick={edit}>Sửa đặt bàn</button>
+                <button onClick={() => edit('details')}>Sửa thông tin</button>
+                <button onClick={() => edit('table')}>Đổi vị trí</button>
                 <button onClick={cancel}>Hủy bàn</button>
               </div>
             ) : (
@@ -392,14 +427,14 @@ export default function TableReservation() {
           </div>
         )}
 
-        <div className="table-choice">
+        {showTablePicker && <div className="table-choice">
           <div>
             <span>SƠ ĐỒ BÀN</span>
-            <h2>Chọn thời gian và tầng bạn thích</h2>
-            <p>Chỉ những bàn còn trống suốt khung giờ bạn chọn mới có thể đặt.</p>
+            <h2>{changingTable ? 'Chọn vị trí mới' : 'Chọn thời gian và tầng bạn thích'}</h2>
+            <p>{changingTable ? 'Bàn có khách hoặc không phù hợp được làm mờ. Chỉ bàn trống trong khung giờ của bạn mới chọn được.' : 'Chỉ những bàn còn trống suốt khung giờ bạn chọn mới có thể đặt.'}</p>
           </div>
 
-          <div className="reservation-schedule">
+          {!changingTable && <div className="reservation-schedule">
           <div className="reservation-row">
             <label>
               <span>Ngày đặt</span>
@@ -437,6 +472,7 @@ export default function TableReservation() {
             </label>
           </div>
           </div>
+          }
           <p className="reservation-time-preview">
             Thời gian sử dụng: <b>{form.time} – {previewEnd}</b>
           </p>
@@ -461,7 +497,7 @@ export default function TableReservation() {
           <div className="available-tables">
             {shown.map((table) => {
               const visuallyAvailable = candidateIds.has(table.id) || table.id === activeReservation?.tableId;
-              const selectable = (!activeReservation || editing) && visuallyAvailable;
+              const selectable = (!activeReservation || changingTable) && visuallyAvailable;
               const currentReservationTable = table.id === activeReservation?.tableId;
               return (
                 <button
@@ -473,22 +509,24 @@ export default function TableReservation() {
                 >
                   <b>{table.name}</b>
                   <span>{table.capacity} chỗ</span>
-                  <small>{currentReservationTable && !editing ? 'Bàn đã đặt' : selected?.id === table.id ? 'Đã chọn' : visuallyAvailable ? 'Còn trống khung giờ này' : 'Không phù hợp/đã kín'}</small>
+                  <small>{currentReservationTable && !changingTable ? 'Bàn hiện tại' : selected?.id === table.id ? 'Đã chọn' : visuallyAvailable ? 'Còn trống khung giờ này' : 'Đã có khách / không phù hợp'}</small>
                 </button>
               );
             })}
           </div>
-        </div>
+        </div>}
 
         {selected && (!activeReservation || editing) && (
           <form className={`reservation-form ${submitting ? 'is-submitting' : ''}`} onSubmit={submit} ref={editFormRef} aria-busy={submitting}>
             <div>
               <span>
-                {activeReservation ? 'SỬA' : 'GIỮ'} {selected.name?.toUpperCase()}
+                {activeReservation ? (changingTable ? 'ĐỔI SANG' : 'SỬA') : 'GIỮ'} {selected.name?.toUpperCase()}
               </span>
-              <h2>{activeReservation ? 'Cập nhật đặt bàn' : 'Hẹn gặp bạn nhé'}</h2>
+              <h2>{activeReservation ? (changingTable ? 'Xác nhận đổi vị trí' : 'Cập nhật đặt bàn') : 'Hẹn gặp bạn nhé'}</h2>
               <p>
-                Thời gian sử dụng: {form.time} – {previewEnd}. Nếu quá 15 phút chưa đến, thu ngân sẽ liên hệ và xác nhận hủy chỗ.
+                {changingTable
+                  ? `Giữ nguyên lịch hẹn ${form.time} – ${previewEnd}; chỉ thay đổi vị trí bàn.`
+                  : `Thời gian sử dụng: ${form.time} – ${previewEnd}. Nếu quá 15 phút chưa đến, thu ngân sẽ liên hệ và xác nhận hủy chỗ.`}
               </p>
             </div>
             <label>
@@ -499,7 +537,7 @@ export default function TableReservation() {
               Số điện thoại
               <input required value={form.phone} onChange={change('phone')} />
             </label>
-            {activeReservation && (
+            {activeReservation && !changingTable && (
               <>
                 <div className="reservation-row reservation-edit-schedule">
                   <label>
@@ -537,8 +575,13 @@ export default function TableReservation() {
             <button className="primary" disabled={submitting} aria-busy={submitting}>
               {submitting
                 ? (activeReservation ? 'Đang lưu thay đổi…' : 'Đang gửi yêu cầu…')
-                : (activeReservation ? 'Lưu thay đổi' : 'Gửi yêu cầu đặt bàn')}
+                : (activeReservation ? (changingTable ? 'Xác nhận đổi bàn' : 'Lưu thay đổi') : 'Gửi yêu cầu đặt bàn')}
             </button>
+            {activeReservation && (
+              <button type="button" className="reservation-cancel-edit" onClick={() => { setEditing(false); setChangingTable(false); setSelected(null); }}>
+                Quay lại lịch hẹn
+              </button>
+            )}
             {submitting && <div className="reservation-submit-loading" role="status">{activeReservation ? 'Đang lưu thay đổi…' : 'Đang gửi yêu cầu đặt bàn…'}</div>}
           </form>
         )}

@@ -136,6 +136,19 @@ public class TableReservationController {
     return dto(findOwnedByCustomer(code, principal));
   }
 
+  /** Nguồn sự thật cho trang khách: không phụ thuộc mã đặt bàn còn sót lại trong trình duyệt. */
+  @GetMapping("/mine/active")
+  public Response mineActive(@AuthenticationPrincipal CurrentUser principal) {
+    Long customerId = requireSignedIn(principal);
+    return reservations.findByCustomerIdAndStatusIn(customerId, ACTIVE).stream()
+        // Nếu khách đang dùng một bàn thì luôn ưu tiên hiện đúng bàn đó trước lịch hẹn tương lai.
+        .sorted(Comparator.comparingInt((TableReservation r) -> r.status == BookingStatus.USING ? 0
+            : r.status == BookingStatus.CHECKED_IN ? 1 : 2).thenComparing(r -> r.startTime))
+        .map(this::dto)
+        .findFirst()
+        .orElse(null);
+  }
+
   @Transactional
   @PatchMapping("/{code}")
   public Response update(@PathVariable String code, @RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {

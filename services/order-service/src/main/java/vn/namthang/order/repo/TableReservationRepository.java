@@ -13,6 +13,7 @@ import java.util.Optional;
 public interface TableReservationRepository extends JpaRepository<TableReservation, Long> {
   Optional<TableReservation> findByCode(String code);
   List<TableReservation> findByCancelledFalse();
+  List<TableReservation> findByCustomerIdAndStatusIn(Long customerId, List<BookingStatus> statuses);
 
   /** Đặt bàn đang "sống" của 1 bàn cụ thể, chồng lấn khung giờ nửa-mở [start, end). */
   @Query("select r from TableReservation r where r.table.id = :tableId and r.status in :active "
