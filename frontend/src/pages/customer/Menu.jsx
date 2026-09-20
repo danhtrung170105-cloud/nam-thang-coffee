@@ -40,6 +40,7 @@ export default function Menu() {
   const [openProduct, setOpenProduct] = useState(null);
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tablePickerLoading, setTablePickerLoading] = useState(false);
+  const [switchingTable, setSwitchingTable] = useState(false);
   const [tablesForPicker, setTablesForPicker] = useState([]);
   // MỚI: Quản lý sửa món/danh mục/topping ở nơi khác thì trang này tự tải lại, không cần F5 —
   // xem CatalogEventsProducer (catalog-service) + CatalogInventoryFanoutConsumer (realtime-service).
@@ -151,12 +152,38 @@ export default function Menu() {
     if (tablePickerOpen) loadTablesForPicker();
   });
 
-  const changeTable = (table) => {
-    if (table.status !== 'AVAILABLE' || table.code === tableCode) return;
-    setTableCode(table.code);
-    setFulfillment({ orderType: 'DINE_IN' });
-    setTablePickerOpen(false);
-    push(`Đã chuyển phiên gọi món sang ${table.name}`, 'success');
+  const changeTable = async (table) => {
+    if (switchingTable || table.status !== 'AVAILABLE' || table.code === tableCode) return;
+    setSwitchingTable(true);
+    try {
+      // Nếu khách có lịch hẹn đang hiệu lực, “Đổi bàn” tại thực đơn cũng là đổi vị trí
+      // của lịch đó. Không chỉ thay mã trong giỏ, tránh T08 ở thực đơn nhưng T03 ở đặt bàn.
+      const reservation = await api.get('/reservations/mine/active').catch(() => null);
+      if (reservation) {
+        if (!reservation.canModify) {
+          throw new Error('Lịch đặt này đã được quán xử lý, vui lòng nhờ nhân viên hỗ trợ đổi bàn.');
+        }
+        await api.patch(`/reservations/${reservation.code}`, {
+          tableId: table.id,
+          name: reservation.name,
+          phone: reservation.phone,
+          date: reservation.date,
+          time: reservation.time,
+          durationHours: reservation.durationHours,
+          guests: reservation.guests,
+          note: reservation.note || '',
+          currentTableCode: tableCode || null,
+        });
+      }
+      setTableCode(table.code);
+      setFulfillment({ orderType: 'DINE_IN' });
+      setTablePickerOpen(false);
+      push(reservation ? `Đã đổi lịch đặt và phiên gọi món sang ${table.name}` : `Đã chuyển phiên gọi món sang ${table.name}`, 'success');
+    } catch (error) {
+      push(error.message || 'Không thể đổi bàn', 'error');
+    } finally {
+      setSwitchingTable(false);
+    }
   };
 
   return (
@@ -218,8 +245,8 @@ export default function Menu() {
               {tablesForPicker.map((table) => {
                 const current = table.code === tableCode;
                 const available = table.status === 'AVAILABLE';
-                return <button type="button" key={table.id} className={`${current ? 'current ' : ''}${!available && !current ? 'unavailable' : ''}`} disabled={current || !available} onClick={() => changeTable(table)}>
-                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : available ? 'Chuyển sang bàn này' : TABLE_STATUS_LABEL[table.status] || 'Đã có khách'}</span>
+                return <button type="button" key={table.id} className={`${current ? 'current ' : ''}${!available && !current ? 'unavailable' : ''}`} disabled={switchingTable || current || !available} onClick={() => changeTable(table)}>
+                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : switchingTable ? 'Đang đổi bàn…' : available ? 'Chuyển sang bàn này' : TABLE_STATUS_LABEL[table.status] || 'Đã có khách'}</span>
                 </button>;
               })}
             </div>}
