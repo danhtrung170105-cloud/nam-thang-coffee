@@ -4,6 +4,7 @@ import vn.namthang.order.api.dto.DashboardDtos.*;
 import vn.namthang.order.domain.CafeOrder;
 import vn.namthang.order.domain.OrderItem;
 import vn.namthang.order.domain.OrderStatus;
+import vn.namthang.order.domain.PaymentStatus;
 import vn.namthang.order.repo.OrderRepository;
 import org.springframework.stereotype.Service;
 
@@ -16,8 +17,17 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Tương đương bản gốc (vn.namthang.service.DashboardService) — toàn bộ phép tính (doanh
- * thu theo ngày, xếp hạng món, giờ cao điểm) GIỮ NGUYÊN 100%, chỉ khác 2 chỗ vốn phải
+ * Tương đương bản gốc (vn.namthang.service.DashboardService), CỘNG THÊM 1 fix: doanh thu
+ * (revenueToday/revenueTotal/revenueByDay/xếp hạng món) trước đây chỉ tính đơn đã
+ * status=COMPLETED (tức phải xong TOÀN BỘ quy trình pha chế + bấm "hoàn tất" tại quầy) —
+ * với đơn thanh toán online (VNPay/ZaloPay), tiền vào ngay khi khách thanh toán xong
+ * (paymentStatus=PAID) nhưng đơn có thể còn đứng ở "Sẵn sàng"/"Đã phục vụ" nhiều ngày nếu
+ * nhân viên quên bấm hoàn tất, khiến "doanh thu hôm nay" báo 0đ dù tiền đã thực nhận. Đổi
+ * điều kiện lọc sang paymentStatus=PAID (đúng bản chất "đã thu tiền thật") — với đơn tiền
+ * mặt, paymentStatus chỉ chuyển PAID cùng lúc với status=COMPLETED (xem OrderService.pay())
+ * nên hành vi đơn tiền mặt KHÔNG đổi, chỉ đơn thanh toán online được tính sớm hơn, đúng hơn.
+ * Phần còn lại (doanh thu theo ngày, xếp hạng món, giờ cao điểm) GIỮ NGUYÊN 100%, chỉ khác
+ * 2 chỗ vốn phải
  * JOIN sang bảng của service khác ở bản gốc (inventoryService.lowStock().size() và
  * users.findByRole(CUSTOMER).size()) — nay gọi REST nội bộ qua InventoryClient/
  * IdentityClient thay vì gọi thẳng bean cùng process.
@@ -48,7 +58,9 @@ public class DashboardService {
   public DashboardResponse build(int days, LocalDate endDate) {
     days = Math.max(1, Math.min(days, 366));
     List<CafeOrder> all = orders.findAll();
-    List<CafeOrder> completed = all.stream().filter(o -> o.status == OrderStatus.COMPLETED).toList();
+    // FIX (xem javadoc đầu file): "đã thu tiền thật" = paymentStatus PAID, không phải phải
+    // chờ hoàn tất toàn bộ quy trình phục vụ.
+    List<CafeOrder> completed = all.stream().filter(o -> o.paymentStatus == PaymentStatus.PAID).toList();
 
     ZonedDateTime todayStart = ZonedDateTime.now(ZONE).toLocalDate().atStartOfDay(ZONE);
     BigDecimal revenueToday = completed.stream()
