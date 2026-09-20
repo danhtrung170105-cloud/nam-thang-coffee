@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Gift, Sparkles, TicketPercent } from 'lucide-react';
+import { ArrowRight, Gift, TicketPercent } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import './discovery-pages.css';
+import './promotions-layout.css';
 
 const offers = [
   { badge: 'ƯU ĐÃI THÀNH VIÊN', title: 'Tích điểm cho từng lần ghé', text: 'Đăng nhập để nhận điểm sau mỗi đơn hàng và đổi ưu đãi theo mùa.', icon: Gift, tone: 'cream', destination: 'member' },
   { badge: 'ĐẶT TRƯỚC TRÊN WEB', title: 'Chọn bàn, chọn món thật nhẹ nhàng', text: 'Đặt bàn trước để quán chuẩn bị một góc ngồi phù hợp cho bạn.', icon: TicketPercent, tone: 'coffee', destination: '/dat-ban' },
-  { badge: 'DÀNH CHO NHÓM BẠN', title: 'Thêm niềm vui cho cuộc hẹn', text: 'Các chương trình theo nhóm sẽ được cập nhật tại đây khi quán mở cửa.', icon: Sparkles, tone: 'peach', destination: '/menu' },
 ];
 
 export default function Promotions() {
