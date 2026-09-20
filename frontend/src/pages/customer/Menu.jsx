@@ -40,7 +40,8 @@ export default function Menu() {
   const [openProduct, setOpenProduct] = useState(null);
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tablePickerLoading, setTablePickerLoading] = useState(false);
-  const [switchingTable, setSwitchingTable] = useState(false);
+  // Lưu đúng id bàn đang được gửi yêu cầu, để chỉ ô khách vừa bấm hiển thị loading.
+  const [switchingTableId, setSwitchingTableId] = useState(null);
   const tableContextVersion = useRef(0);
   const [tablesForPicker, setTablesForPicker] = useState([]);
   // MỚI: Quản lý sửa món/danh mục/topping ở nơi khác thì trang này tự tải lại, không cần F5 —
@@ -155,8 +156,8 @@ export default function Menu() {
   });
 
   const changeTable = async (table) => {
-    if (switchingTable || table.status !== 'AVAILABLE' || table.code === tableCode) return;
-    setSwitchingTable(true);
+    if (switchingTableId || table.status !== 'AVAILABLE' || table.code === tableCode) return;
+    setSwitchingTableId(table.id);
     // Hủy hiệu lực mọi request nền đang giữ ảnh chụp cũ của lịch đặt (ví dụ T03).
     tableContextVersion.current += 1;
     try {
@@ -190,7 +191,7 @@ export default function Menu() {
     } catch (error) {
       push(error.message || 'Không thể đổi bàn', 'error');
     } finally {
-      setSwitchingTable(false);
+      setSwitchingTableId(null);
     }
   };
 
@@ -253,8 +254,9 @@ export default function Menu() {
               {tablesForPicker.map((table) => {
                 const current = table.code === tableCode;
                 const available = table.status === 'AVAILABLE';
-                return <button type="button" key={table.id} className={`${current ? 'current ' : ''}${!available && !current ? 'unavailable' : ''}`} disabled={switchingTable || current || !available} onClick={() => changeTable(table)}>
-                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : switchingTable ? 'Đang đổi bàn…' : available ? 'Chuyển sang bàn này' : TABLE_STATUS_LABEL[table.status] || 'Đã có khách'}</span>
+                const isSwitching = switchingTableId === table.id;
+                return <button type="button" key={table.id} className={`${current ? 'current ' : ''}${!available && !current ? 'unavailable' : ''}`} disabled={Boolean(switchingTableId) || current || !available} onClick={() => changeTable(table)}>
+                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : isSwitching ? 'Đang chuyển…' : available ? 'Chuyển sang bàn này' : TABLE_STATUS_LABEL[table.status] || 'Đã có khách'}</span>
                 </button>;
               })}
             </div>}
