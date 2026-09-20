@@ -320,7 +320,7 @@ export default function TableReservation() {
       setSelected(null);
       return;
     }
-    setSelected(mode === 'table' ? null : table);
+    setSelected(table);
   };
 
   const change = (key) => (event) => {
@@ -392,7 +392,9 @@ export default function TableReservation() {
     setEditingContact(false);
     setEditing(true);
     setChangingTable(mode === 'table');
-    setSelected(table);
+    // Không tự chọn bàn hiện tại khi mở đổi vị trí: bàn đó bị khoá/mờ và khách phải
+    // bấm rõ một bàn mới trước khi form xác nhận xuất hiện.
+    setSelected(mode === 'table' ? null : table);
     setFloor(activeReservation.floor);
     setForm({
       name: activeReservation.name,
