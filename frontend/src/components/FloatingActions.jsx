@@ -6,6 +6,7 @@ import { ambientTrackCredit, isAmbientPlaying, toggleAmbientSound } from '../lib
 import { productImage } from '../lib/productImage';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import ProductModal from './ProductModal';
 import './floating-actions.css';
 
 export default function FloatingActions() {
@@ -18,6 +19,9 @@ export default function FloatingActions() {
   const [aiInput, setAiInput] = useState('');
   const [aiMessages, setAiMessages] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
+  const [openAiProduct, setOpenAiProduct] = useState(null);
+  const [aiToppings, setAiToppings] = useState(null);
+  const [aiQuantity, setAiQuantity] = useState(1);
   const [musicOn, setMusicOn] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
@@ -66,10 +70,17 @@ export default function FloatingActions() {
     if (action?.type !== 'ADD_TO_CART' || !action.productId) return;
     try {
       const product = await api.get(`/products/${action.productId}`);
-      const defaultSize = product.sizes?.find((size) => size.isDefault) || product.sizes?.[0] || null;
-      const unitPrice = Number(product.basePrice) + Number(defaultSize?.priceDelta || 0);
       const quantity = Math.max(1, Number(action.quantity) || 1);
-      addItem(product, { size: defaultSize?.label || null, toppings: [], quantity, unitPrice });
+      const isDrink = !/bánh|ăn nhẹ/i.test(product.category?.name || '');
+      if (product.sizes?.length > 0 || isDrink) {
+        const toppings = aiToppings || await api.get('/toppings');
+        if (!aiToppings) setAiToppings(toppings);
+        setAiQuantity(quantity);
+        setOpenAiProduct(product);
+        push(`Hãy chọn size${isDrink ? ', mức đường và đá' : ''} cho ${product.name} nhé.`, 'info');
+        return;
+      }
+      addItem(product, { size: null, toppings: [], quantity, unitPrice: Number(product.basePrice) });
       push(`Đã thêm ${quantity} ${product.name} vào giỏ hàng`, 'success');
     } catch {
       push(`Chưa thể thêm ${action.productName || 'món này'} vào giỏ hàng. Bạn thử lại nhé.`, 'error');
@@ -116,5 +127,6 @@ export default function FloatingActions() {
       </button>
     </div>
     {showTop && <button className="top-fab" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Về đầu trang"><ArrowUp size={20} /></button>}
+    {openAiProduct && <ProductModal product={openAiProduct} toppings={aiToppings || []} initialQuantity={aiQuantity} onClose={() => setOpenAiProduct(null)} />}
   </div>;
 }

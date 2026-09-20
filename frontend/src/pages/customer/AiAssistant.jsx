@@ -26,6 +26,7 @@ export default function AiAssistant() {
   // gợi ý AI trả về chỉ chứa thông tin rút gọn để hiện thẻ, không đủ cho bước chọn size/topping.
   const [openProduct, setOpenProduct] = useState(null);
   const [toppings, setToppings] = useState(null);
+  const [aiQuantity, setAiQuantity] = useState(1);
 
   const send = async (text) => {
     const message = (text ?? input).trim();
@@ -50,11 +51,18 @@ export default function AiAssistant() {
     if (action?.type !== 'ADD_TO_CART' || !action.productId) return;
     try {
       const product = await api.get(`/products/${action.productId}`);
-      const defaultSize = product.sizes?.find((s) => s.isDefault) || product.sizes?.[0] || null;
-      const unitPrice = Number(product.basePrice) + Number(defaultSize?.priceDelta || 0);
       const quantity = Math.max(1, Number(action.quantity) || 1);
-      addItem(product, { size: defaultSize?.label || null, toppings: [], quantity, unitPrice });
-      push(`Trợ lý đã thêm ${quantity} ${product.name} vào giỏ hàng cho bạn`, 'success');
+      const isDrink = !/bánh|ăn nhẹ/i.test(product.category?.name || '');
+      if (product.sizes?.length > 0 || isDrink) {
+        const allToppings = toppings || await api.get('/toppings');
+        if (!toppings) setToppings(allToppings);
+        setAiQuantity(quantity);
+        setOpenProduct(product);
+        push(`Hãy chọn size${isDrink ? ', mức đường và đá' : ''} cho ${product.name} nhé.`, 'info');
+        return;
+      }
+      addItem(product, { size: null, toppings: [], quantity, unitPrice: Number(product.basePrice) });
+      push(`Đã thêm ${quantity} ${product.name} vào giỏ hàng`, 'success');
     } catch {
       push(`Mình không tự thêm được ${action.productName || 'món này'} vào giỏ hàng, bạn thêm giúp mình nhé.`, 'error');
     }
@@ -96,6 +104,6 @@ export default function AiAssistant() {
     </div>
     <div className="ai-bottom-area"><p className="ai-suggestion-caption">Gợi ý câu hỏi cho trợ lý</p><div className="ai-suggestion-grid">{SUGGESTIONS.map((suggestion) => <button type="button" key={suggestion} onClick={() => send(suggestion)} disabled={loading}><span>{suggestion}</span><ArrowUpRight size={15} /></button>)}</div><form className="ai-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Nhắn điều bạn muốn hỏi về Năm Tháng..." aria-label="Nhắn cho trợ lý AI" /><button type="submit" disabled={loading || !input.trim()} aria-label="Gửi câu hỏi"><Send size={18} /></button></form><p className="ai-privacy-note">Dùng dữ liệu thực đơn của quán · Nhấn Enter để gửi</p></div>
   </div>
-  {openProduct && <ProductModal product={openProduct} toppings={toppings || []} onClose={() => setOpenProduct(null)} />}
+  {openProduct && <ProductModal product={openProduct} toppings={toppings || []} initialQuantity={aiQuantity} onClose={() => setOpenProduct(null)} />}
   </section>;
 }

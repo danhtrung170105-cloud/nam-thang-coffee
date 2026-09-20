@@ -4,15 +4,14 @@ import { formatVnd } from '../lib/format';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 
-export default function ProductModal({ product, toppings, onClose }) {
+export default function ProductModal({ product, toppings, onClose, initialQuantity = 1 }) {
   const { addItem } = useCart();
   const { push } = useToast();
-  const defaultSize = product.sizes?.find((s) => s.isDefault) || product.sizes?.[0] || null;
-  const [size, setSize] = useState(defaultSize?.label || null);
+  const [size, setSize] = useState(null);
   const [selectedToppings, setSelectedToppings] = useState([]);
-  const [quantity, setQuantity] = useState(1);
-  const [sugar, setSugar] = useState('50%');
-  const [ice, setIce] = useState('Bình thường');
+  const [quantity, setQuantity] = useState(initialQuantity);
+  const [sugar, setSugar] = useState(null);
+  const [ice, setIce] = useState(null);
   const [note, setNote] = useState('');
 
   const availableToppings = (toppings || []).filter((t) => t.available);
@@ -36,6 +35,18 @@ export default function ProductModal({ product, toppings, onClose }) {
   };
 
   const handleAdd = () => {
+    if (product.sizes?.length > 0 && !size) {
+      push('Vui lòng chọn size trước khi thêm vào giỏ', 'error');
+      return;
+    }
+    if (isDrink && !sugar) {
+      push('Vui lòng chọn mức đường trước khi thêm vào giỏ', 'error');
+      return;
+    }
+    if (isDrink && !ice) {
+      push('Vui lòng chọn mức đá trước khi thêm vào giỏ', 'error');
+      return;
+    }
     addItem(product, { size, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note });
     push(`Đã thêm ${product.name} vào giỏ`, 'success');
     onClose();
