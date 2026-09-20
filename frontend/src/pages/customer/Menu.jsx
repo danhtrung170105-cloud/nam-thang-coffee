@@ -10,6 +10,7 @@ import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../lib/useLanguage';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
+import { TABLE_STATUS_LABEL } from '../../lib/format';
 import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
 import './menu-modern.css';
 
@@ -47,25 +48,29 @@ export default function Menu() {
     }
   }, [searchParams, setTableCode, setFulfillment]);
 
-  // Khi mở thẳng Thực đơn, đồng bộ ngay với đặt chỗ đang hiệu lực thay vì hiển thị mã
-  // bàn cũ của phiên trình duyệt. Trang đặt bàn cũng thực hiện cùng quy tắc này.
+  // Trang Thực đơn dùng đúng nguồn dữ liệu động với trang Đặt bàn. Không tin vào mã
+  // cũ trong localStorage vì khách có thể đăng nhập ở thiết bị khác hoặc vừa đổi bàn.
   useEffect(() => {
     if (!user?.id) return undefined;
     const storageKey = `namthang.reservation.${user.id}`;
-    const reservationCode = localStorage.getItem(storageKey);
-    if (!reservationCode) return undefined;
     let active = true;
-    api.get(`/reservations/${encodeURIComponent(reservationCode)}`)
+    api.get('/reservations/mine/active')
       .then((reservation) => {
-        if (!active || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation?.status)) return;
+        if (!active || !reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
         const reservedTableCode = reservation.tableCode || reservation.tableName?.match(/T\d+/i)?.[0]?.toUpperCase();
         if (!reservedTableCode) return;
         setTableCode(reservedTableCode);
         setFulfillment({ orderType: 'DINE_IN' });
       })
       .catch(() => {
-        // Mã đặt chỗ cũ/đã bị xóa không được phép tiếp tục điều khiển phiên gọi món.
-        localStorage.removeItem(storageKey);
+        // Khi server tạm thời không phản hồi, dùng mã cũ như phương án dự phòng duy nhất.
+        const reservationCode = localStorage.getItem(storageKey);
+        if (!reservationCode) return;
+        api.get(`/reservations/${encodeURIComponent(reservationCode)}`).then((reservation) => {
+          if (!active || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation?.status)) return;
+          const code = reservation.tableCode || reservation.tableName?.match(/T\d+/i)?.[0]?.toUpperCase();
+          if (code) setTableCode(code);
+        }).catch(() => localStorage.removeItem(storageKey));
       });
     return () => { active = false; };
   }, [setFulfillment, setTableCode, user?.id]);
@@ -88,8 +93,7 @@ export default function Menu() {
     return () => { active = false; };
   }, [activeCategory, searchQuery, catalogVersion]);
 
-  const openTablePicker = async () => {
-    setTablePickerOpen(true);
+  const loadTablesForPicker = async () => {
     setTablePickerLoading(true);
     try {
       const list = await api.get('/tables/available');
@@ -102,7 +106,19 @@ export default function Menu() {
     }
   };
 
+  const openTablePicker = async () => {
+    setTablePickerOpen(true);
+    await loadTablesForPicker();
+  };
+
+  // Bàn được thu ngân giữ/dọn hoặc có khách chuyển trạng thái ngay lập tức. Nếu hộp
+  // đổi bàn đang mở, cập nhật trực tiếp để khách không chọn nhầm bàn vừa có người ngồi.
+  useRealtime('/topic/tables', () => {
+    if (tablePickerOpen) loadTablesForPicker();
+  });
+
   const changeTable = (table) => {
+    if (table.status !== 'AVAILABLE' || table.code === tableCode) return;
     setTableCode(table.code);
     setFulfillment({ orderType: 'DINE_IN' });
     setTablePickerOpen(false);
@@ -163,11 +179,12 @@ export default function Menu() {
         <div className="modal-backdrop" onMouseDown={() => setTablePickerOpen(false)}>
           <section className="menu-table-picker" role="dialog" aria-modal="true" aria-labelledby="change-table-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="menu-table-picker-heading"><div><span><MapPin size={16} /> ĐỔI BÀN</span><h2 id="change-table-title">Chọn bàn mới</h2><p>Chỉ các bàn đang trống mới có thể nhận phiên gọi món này.</p></div><button type="button" onClick={() => setTablePickerOpen(false)} aria-label="Đóng"><X size={18} /></button></div>
-            {tablePickerLoading ? <Loading label="Đang tìm bàn trống…" /> : <div className="menu-table-grid">
-              {tablesForPicker.filter((table) => table.status === 'AVAILABLE' || table.code === tableCode).map((table) => {
+            {tablePickerLoading ? <Loading label="Đang cập nhật trạng thái bàn…" /> : <div className="menu-table-grid">
+              {tablesForPicker.map((table) => {
                 const current = table.code === tableCode;
-                return <button type="button" key={table.id} className={current ? 'current' : ''} disabled={current} onClick={() => changeTable(table)}>
-                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : 'Chuyển sang bàn này'}</span>
+                const available = table.status === 'AVAILABLE';
+                return <button type="button" key={table.id} className={`${current ? 'current ' : ''}${!available && !current ? 'unavailable' : ''}`} disabled={current || !available} onClick={() => changeTable(table)}>
+                  <b>{table.name}</b><small>Tầng {table.floor || 1} · {table.capacity} chỗ</small><span>{current ? <><Check size={14} /> Bàn hiện tại</> : available ? 'Chuyển sang bàn này' : TABLE_STATUS_LABEL[table.status] || 'Đã có khách'}</span>
                 </button>;
               })}
             </div>}
