@@ -4,10 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { ambientTrackCredit, isAmbientPlaying, toggleAmbientSound } from '../lib/ambientSound';
 import { productImage } from '../lib/productImage';
+import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
 import './floating-actions.css';
 
 export default function FloatingActions() {
   const navigate = useNavigate();
+  const { addItem } = useCart();
+  const { push } = useToast();
   const [showTop, setShowTop] = useState(false);
   const [open, setOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -46,10 +50,29 @@ export default function FloatingActions() {
       setAiMessages((current) => [...current, {
         role: 'ai', text: response.reply, suggestions: response.suggestions || [],
       }]);
+      // ai-service chỉ trả về ý định ADD_TO_CART; việc thêm vào giỏ thật phải diễn ra
+      // trên trình duyệt của đúng khách đang dùng web, không thể làm ở server AI.
+      if (response.actions?.length) {
+        await Promise.all(response.actions.map((action) => applyAiAction(action)));
+      }
     } catch {
       setAiMessages((current) => [...current, { role: 'ai', text: 'Trợ lý đang bận một chút. Bạn thử lại sau nhé.' }]);
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const applyAiAction = async (action) => {
+    if (action?.type !== 'ADD_TO_CART' || !action.productId) return;
+    try {
+      const product = await api.get(`/products/${action.productId}`);
+      const defaultSize = product.sizes?.find((size) => size.isDefault) || product.sizes?.[0] || null;
+      const unitPrice = Number(product.basePrice) + Number(defaultSize?.priceDelta || 0);
+      const quantity = Math.max(1, Number(action.quantity) || 1);
+      addItem(product, { size: defaultSize?.label || null, toppings: [], quantity, unitPrice });
+      push(`Đã thêm ${quantity} ${product.name} vào giỏ hàng`, 'success');
+    } catch {
+      push(`Chưa thể thêm ${action.productName || 'món này'} vào giỏ hàng. Bạn thử lại nhé.`, 'error');
     }
   };
 
