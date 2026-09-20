@@ -164,6 +164,8 @@ export default function TableReservation() {
   const [cancelling, setCancelling] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editingContact, setEditingContact] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
   const [changingTable, setChangingTable] = useState(false);
   const editFormRef = useRef(null);
   const reservationStorageKey = user ? `namthang.reservation.${user.id}` : null;
@@ -389,6 +391,37 @@ export default function TableReservation() {
     });
   };
 
+  const startContactEdit = () => {
+    if (!activeReservation) return;
+    setForm((current) => ({
+      ...current,
+      name: activeReservation.name || '',
+      phone: activeReservation.phone || '',
+      note: activeReservation.note || '',
+    }));
+    setEditingContact(true);
+  };
+
+  const saveContact = async (event) => {
+    event.preventDefault();
+    if (!activeReservation || savingContact) return;
+    setSavingContact(true);
+    try {
+      const result = await api.patch(`/reservations/${activeReservation.code}/contact`, {
+        name: form.name,
+        phone: form.phone,
+        note: form.note,
+      });
+      setReservation(result);
+      setEditingContact(false);
+      push('Đã cập nhật thông tin đặt bàn', 'success');
+    } catch (error) {
+      push(error.message || 'Không thể cập nhật thông tin', 'error');
+    } finally {
+      setSavingContact(false);
+    }
+  };
+
   const cancel = async () => {
     if (cancelling || !activeReservation) return;
     if (!window.confirm('Bạn có chắc muốn huỷ đặt bàn này không?')) return;
@@ -500,10 +533,8 @@ export default function TableReservation() {
             <span className="reservation-status-line">Trạng thái: {BOOKING_STATUS_LABEL[activeReservation.status] || activeReservation.status}</span>
             {activeDineInOrder ? (
               <div>
-                <small>Bạn đang có phiên gọi món tại quán. Hãy hủy lịch đặt này nếu không còn cần dùng.</small>
-                <button onClick={cancel} disabled={cancelling}>
-                  {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
-                </button>
+                <small>Bàn đang được sử dụng nên không thể đổi vị trí hoặc khung giờ. Bạn vẫn có thể chỉnh sửa thông tin liên hệ và ghi chú cho quán.</small>
+                <button onClick={startContactEdit}>Sửa thông tin</button>
               </div>
             ) : activeReservation.canModify ? (
               <div>
@@ -521,6 +552,34 @@ export default function TableReservation() {
               </small>
             )}
           </div>
+        )}
+
+        {activeDineInOrder && activeReservation && editingContact && (
+          <form className={`reservation-form ${savingContact ? 'is-submitting' : ''}`} onSubmit={saveContact} aria-busy={savingContact}>
+            <div>
+              <span>CHỈNH SỬA THÔNG TIN</span>
+              <h2>Cập nhật thông tin liên hệ</h2>
+              <p>Phiên gọi món đang diễn ra nên bàn, thời gian và số khách được giữ nguyên.</p>
+            </div>
+            <label>
+              Họ và tên
+              <input required value={form.name} onChange={change('name')} />
+            </label>
+            <label>
+              Số điện thoại
+              <input required value={form.phone} onChange={change('phone')} />
+            </label>
+            <label>
+              Nhắn quán
+              <textarea rows="3" value={form.note} onChange={change('note')} />
+            </label>
+            <button className="primary" disabled={savingContact} aria-busy={savingContact}>
+              {savingContact ? 'Đang lưu thay đổi…' : 'Lưu thay đổi'}
+            </button>
+            <button type="button" className="reservation-cancel-edit" onClick={() => setEditingContact(false)} disabled={savingContact}>
+              Quay lại
+            </button>
+          </form>
         )}
 
         {activeDineInOrder && !activeReservation && (

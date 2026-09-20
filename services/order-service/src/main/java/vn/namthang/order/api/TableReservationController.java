@@ -69,6 +69,10 @@ public class TableReservationController {
   public record Request(Long tableId, String name, String phone, String date, String time, int durationHours,
       int guests, String note, String currentTableCode) {}
 
+  /** Thông tin liên hệ vẫn có thể cần chỉnh khi khách đã ngồi tại quán. Không cho đổi
+   * bàn, khung giờ hoặc số khách ở bước này vì chúng gắn với phiên phục vụ đang mở. */
+  public record ContactRequest(String name, String phone, String note) {}
+
   public record TableCandidate(Long id, String code, String name, int capacity, int floor) {}
 
   public record Response(String code, Long tableId, String tableCode, String tableName, int floor, String name, String phone,
@@ -177,6 +181,25 @@ public class TableReservationController {
       events.tableChanged(previousTable);
       events.tableChanged(table);
     }
+    return dto(r);
+  }
+
+  @Transactional
+  @PatchMapping("/{code}/contact")
+  public Response updateContact(@PathVariable String code, @RequestBody ContactRequest body,
+      @AuthenticationPrincipal CurrentUser principal) {
+    TableReservation r = findOwnedByCustomer(code, principal);
+    if (r.status != BookingStatus.CONFIRMED && r.status != BookingStatus.CHECKED_IN && r.status != BookingStatus.USING) {
+      throw new ApiException(HttpStatus.CONFLICT, "Lượt đặt bàn này không còn hiệu lực để chỉnh sửa");
+    }
+    if (body == null || body.name() == null || body.name().isBlank() || body.phone() == null || body.phone().isBlank()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập họ tên và số điện thoại");
+    }
+    r.customerName = body.name().trim();
+    r.phone = body.phone().trim();
+    r.note = body.note() == null ? "" : body.note().trim();
+    r.updatedAt = Instant.now();
+    reservations.save(r);
     return dto(r);
   }
 
