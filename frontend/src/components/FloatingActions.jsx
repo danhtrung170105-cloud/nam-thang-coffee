@@ -54,7 +54,10 @@ export default function FloatingActions() {
       <div className="ai-popover-head"><span><Bot size={19} /></span><div><b>Năm Tháng AI</b><small><i /> Trợ lý chọn món đang sẵn sàng</small></div></div>
       <div className={`ai-mini-dialogue${aiMessages.length ? ' has-messages' : ''}`}>
         {!aiMessages.length && <div className="ai-mini-empty"><span><Sparkles size={20} /></span><b>Hôm nay bạn muốn uống gì?</b><p>Nói về khẩu vị, tâm trạng hoặc khoảng giá — mình sẽ gợi ý món phù hợp.</p></div>}
-        {aiMessages.map((item, index) => <div className={`ai-mini-message ${item.role}`} key={`${item.role}-${index}`}><span>{item.role === 'ai' && <Sparkles size={12} />}</span><p>{item.text}</p></div>)}
+        {aiMessages.map((item, index) => <div className={`ai-mini-message ${item.role}`} key={`${item.role}-${index}`}>
+          {item.role === 'ai' && <span className="ai-mini-avatar" aria-hidden="true"><Bot size={14} /></span>}
+          <p>{item.text}</p>
+        </div>)}
         {aiLoading && <div className="ai-mini-typing"><i /><i /><i /></div>}
       </div>
       {!aiMessages.length && <div className="ai-mini-suggestions"><button onClick={() => { setAiInput('Mình muốn đồ ít ngọt, khoảng 40.000đ'); }}>Đồ ít ngọt, khoảng 40.000đ</button><button onClick={() => { setAiInput('Gợi ý một món giúp mình tỉnh táo'); }}>Gợi ý món tỉnh táo</button></div>}
