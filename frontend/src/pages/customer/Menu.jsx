@@ -21,6 +21,8 @@ const normalizeTableCode = (value) => {
   const digits = String(value || '').match(/\d+/)?.[0];
   return digits ? `T${digits.padStart(2, '0')}` : null;
 };
+const isBrewingOrder = (order) => order?.status === 'PREPARING'
+  || (order?.items || []).some((item) => item.itemStatus === 'PREPARING');
 
 export default function Menu() {
   const english = useLanguage() === 'en';
@@ -145,6 +147,26 @@ export default function Menu() {
   };
 
   const openTablePicker = async () => {
+    // Đừng mở form chọn bàn nếu pha chế đã nhận món. Kiểm tra lại tại thời điểm bấm
+    // để không dùng dữ liệu cũ khi barista vừa chuyển món sang PREPARING.
+    if (user?.id && tableCode) {
+      try {
+        const orders = await api.get('/orders/mine');
+        const currentCode = normalizeTableCode(tableCode);
+        const activeOrder = (orders || []).find((order) =>
+          order.orderType === 'DINE_IN'
+          && ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status)
+          && normalizeTableCode(order.table?.code || order.table?.name) === currentCode
+        );
+        if (isBrewingOrder(activeOrder)) {
+          push('Đơn đã được xác nhận pha chế. Vui lòng báo nhân viên hỗ trợ đổi vị trí để tránh giao nhầm món.', 'error');
+          return;
+        }
+      } catch {
+        // API đổi bàn phía server vẫn kiểm tra lại; lỗi kiểm tra trước không được chặn
+        // khách mở hộp chọn khi mạng đang chập chờn.
+      }
+    }
     setTablePickerOpen(true);
     await loadTablesForPicker();
   };
