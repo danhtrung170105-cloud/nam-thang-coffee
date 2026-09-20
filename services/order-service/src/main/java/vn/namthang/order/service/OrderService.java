@@ -421,7 +421,18 @@ public class OrderService {
       // Đồng bộ, CHẶN nếu thiếu nguyên liệu — giống hệt bản gốc (xem InventoryClient).
       inventory.ensureAndDeduct(kitchenItems);
     }
-    if (target == OrderStatus.SERVED && order.table != null) {
+
+    // MỚI (bỏ bước "Đã phục vụ" thủ công cho đơn tại bàn): pha chế báo món xong (READY)
+    // cho đơn DINE_IN thì coi như phục vụ luôn, không cần nhân viên bấm xác nhận riêng —
+    // nhân viên đứng ngay khu pha chế/quầy nên bước xác nhận thủ công chỉ thừa thao tác.
+    // Đơn mang về/giao hàng (TAKEAWAY/DELIVERY) vẫn giữ nguyên bước xác nhận thủ công vì
+    // đó là mốc thực tế khách đã nhận hàng, hệ thống không thể tự biết được.
+    OrderStatus effectiveTarget = target;
+    if (target == OrderStatus.READY && order.orderType == OrderType.DINE_IN) {
+      effectiveTarget = OrderStatus.SERVED;
+    }
+
+    if (effectiveTarget == OrderStatus.SERVED && order.table != null) {
       order.table.status = TableStatus.PAYMENT_PENDING;
       tables.save(order.table);
       events.tableChanged(order.table);
@@ -445,8 +456,9 @@ public class OrderService {
       events.tableChanged(order.table);
     }
 
-    order.status = target;
-    kitchenItems.forEach(item -> item.itemStatus = target);
+    order.status = effectiveTarget;
+    OrderStatus appliedItemStatus = effectiveTarget;
+    kitchenItems.forEach(item -> item.itemStatus = appliedItemStatus);
     orders.save(order);
     events.orderChanged(order);
     return order;
