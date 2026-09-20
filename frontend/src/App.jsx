@@ -6,6 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 import Home from './pages/Home';
 import Login from './pages/Login';
+import ForgotPassword from './pages/ForgotPassword';
 import Register from './pages/Register';
 import Menu from './pages/customer/Menu';
 import ProductDetail from './pages/customer/ProductDetail';
@@ -99,6 +100,7 @@ export default function App() {
       </Route>
 
       <Route path="/dang-nhap" element={<Login />} />
+      <Route path="/quen-mat-khau" element={<ForgotPassword />} />
       <Route path="/dang-ky" element={<Register />} />
 
       <Route

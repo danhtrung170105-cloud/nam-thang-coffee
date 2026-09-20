@@ -86,6 +86,7 @@ export default function Login() {
               </button>
             </div>
           </div>
+          <div className="auth-forgot-password"><Link to="/quen-mat-khau">{english ? 'Forgot password?' : 'Quên mật khẩu?'}</Link></div>
           <button className="primary" disabled={loading || warming}>
             {loading ? (english ? 'Signing in...' : 'Đang đăng nhập...') : warming ? (english ? 'Preparing secure connection...' : 'Đang kết nối máy chủ...') : <>{english ? 'Sign in' : 'Đăng nhập'} <ArrowRight size={17} /></>}
           </button>
