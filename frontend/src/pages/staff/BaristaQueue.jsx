@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { LoaderCircle, Printer, Search } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
+import StatusPill from '../../components/StatusPill';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
@@ -102,6 +103,22 @@ export default function BaristaQueue() {
     return g;
   }, [orders, query]);
 
+  // MỚI (lịch sử pha chế hôm nay): đơn tại bàn giờ nhảy thẳng READY → SERVED nên không còn
+  // đứng ở cột "Sẵn sàng phục vụ" để xem lại — mục này dùng readyAt (ghi 1 lần duy nhất lúc
+  // pha xong, xem OrderService.transition()) để liệt kê MỌI đơn đã pha xong trong hôm nay,
+  // bất kể hiện tại đã SERVED hay COMPLETED, để cuối ngày xem lại được đầy đủ.
+  const readyHistory = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const matches = (o) =>
+      !term ||
+      o.code.toLowerCase().includes(term) ||
+      (o.items || []).some((i) => i.productName.toLowerCase().includes(term));
+    return (orders || [])
+      .filter((o) => o.readyAt && isTodayVN(o.readyAt) && matches(o))
+      .slice()
+      .sort((a, b) => new Date(b.readyAt) - new Date(a.readyAt));
+  }, [orders, query]);
+
   const advance = async (orderId, status) => {
     if (advancingOrderId) return;
     setAdvancingOrderId(orderId);
@@ -197,6 +214,28 @@ export default function BaristaQueue() {
           </div>
         ))}
       </div>
+
+      <div className="work-heading" style={{ marginTop: 28 }}>
+        Đã pha xong hôm nay <span>{readyHistory.length}</span>
+      </div>
+      {readyHistory.length === 0 ? (
+        <p className="empty">Chưa có đơn nào pha xong hôm nay.</p>
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {readyHistory.map((o) => (
+            <div className="order-card" key={o.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <b>#{o.code}</b> <small className="muted">{o.table?.name || ORDER_TYPE_LABEL[o.orderType] || ''}</small>
+                <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>Pha xong lúc {formatDateTime(o.readyAt)}</p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span>{money(o.total)}</span>
+                <StatusPill status={o.status} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </StaffShell>
   );
 }

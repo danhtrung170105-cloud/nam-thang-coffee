@@ -428,8 +428,16 @@ public class OrderService {
     // Đơn mang về/giao hàng (TAKEAWAY/DELIVERY) vẫn giữ nguyên bước xác nhận thủ công vì
     // đó là mốc thực tế khách đã nhận hàng, hệ thống không thể tự biết được.
     OrderStatus effectiveTarget = target;
-    if (target == OrderStatus.READY && order.orderType == OrderType.DINE_IN) {
-      effectiveTarget = OrderStatus.SERVED;
+    if (target == OrderStatus.READY) {
+      // MỚI: ghi lại thời điểm pha chế báo xong LẦN ĐẦU (không ghi đè nếu vì lý do gì đó
+      // transition READY bị gọi lại) — dùng cho lịch sử "đã pha xong hôm nay" ở BaristaQueue,
+      // vì đơn tại bàn sau đây có thể nhảy thẳng sang SERVED, không còn đứng ở READY nữa.
+      if (order.readyAt == null) {
+        order.readyAt = Instant.now();
+      }
+      if (order.orderType == OrderType.DINE_IN) {
+        effectiveTarget = OrderStatus.SERVED;
+      }
     }
 
     if (effectiveTarget == OrderStatus.SERVED && order.table != null) {

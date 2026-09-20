@@ -70,6 +70,13 @@ public class CafeOrder {
   public Instant createdAt = Instant.now();
   public Instant updatedAt = Instant.now();
 
+  /** MỚI: thời điểm pha chế báo "Hoàn thành" (chuyển sang READY) lần đầu tiên — lưu lại dù
+   * đơn tại bàn sau đó tự nhảy thẳng sang SERVED (xem OrderService.transition()) và không còn
+   * đứng ở READY để hiện trên bảng pha chế. Dùng để xây lịch sử "đã pha xong hôm nay" — nhân
+   * viên xem lại cuối ngày được dù đơn đã sang SERVED/COMPLETED từ lâu. Null nếu đơn chưa từng
+   * pha xong (bị huỷ giữa chừng chẳng hạn). ddl-auto=update tự thêm cột này khi deploy. */
+  public Instant readyAt;
+
   @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
   public List<OrderItem> items = new ArrayList<>();
 
