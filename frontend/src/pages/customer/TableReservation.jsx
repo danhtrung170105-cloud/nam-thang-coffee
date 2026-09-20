@@ -6,6 +6,7 @@ import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import Loading from '../../components/Loading';
 import './table-reservation.css';
 import './table-reservation-polish.css';
 import './table-reservation-floorplan.css';
@@ -136,6 +137,7 @@ export default function TableReservation() {
   const { tableCode, setTableCode, setFulfillment } = useCart();
   const [tables, setTables] = useState([]);
   const [activeDineInOrder, setActiveDineInOrder] = useState(null);
+  const [contextLoading, setContextLoading] = useState(true);
   const [floor, setFloor] = useState(1);
   const [selected, setSelected] = useState(null);
   const [reservation, setReservation] = useState(null);
@@ -188,34 +190,61 @@ export default function TableReservation() {
   };
 
   useEffect(() => {
-    if (!user) return;
+    let cancelled = false;
+    if (!user) {
+      setContextLoading(false);
+      return undefined;
+    }
+    setContextLoading(true);
     loadTables();
-    loadActiveDineInOrder();
-    // Lấy từ tài khoản ở server thay vì chỉ dựa vào localStorage: khách đăng nhập ở
-    // thiết bị khác vẫn thấy đúng lịch hẹn/bàn mình đang dùng.
-    api.get('/reservations/mine/active')
-      .then((current) => {
-        setReservation(current || null);
-        if (current?.code) localStorage.setItem(reservationStorageKey, current.code);
-        else localStorage.removeItem(reservationStorageKey);
-      })
-      .catch(() => {
+
+    // Đơn tại quán và lịch hẹn đều quyết định màn hình chính. Chờ cả hai API xong rồi
+    // mới render để không hiện thẻ lịch hẹn trước, sau đó lại nhảy sang thẻ phiên gọi món.
+    const loadContext = async () => {
+      const [ordersResult, reservationResult] = await Promise.allSettled([
+        api.get('/orders/mine'),
+        api.get('/reservations/mine/active'),
+      ]);
+      if (cancelled) return;
+
+      const customerOrders = ordersResult.status === 'fulfilled' ? ordersResult.value : [];
+      setActiveDineInOrder((customerOrders || []).find((order) =>
+        order.orderType === 'DINE_IN' && ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status)
+      ) || null);
+
+      let current = reservationResult.status === 'fulfilled' ? reservationResult.value : null;
+      if (!current && reservationResult.status === 'rejected') {
         const code = localStorage.getItem(reservationStorageKey);
-        if (code) loadReservation(code);
-      });
+        if (code) {
+          try {
+            current = await api.get(`/reservations/${code}`);
+          } catch {
+            localStorage.removeItem(reservationStorageKey);
+            localStorage.removeItem('namthang.reservation');
+          }
+        }
+      }
+      if (cancelled) return;
+      setReservation(current || null);
+      if (current?.code) localStorage.setItem(reservationStorageKey, current.code);
+      else localStorage.removeItem(reservationStorageKey);
+      setContextLoading(false);
+    };
+    loadContext();
+    return () => { cancelled = true; };
   }, [user, reservationStorageKey]);
 
   // Mã bàn trong menu không phải dữ liệu riêng: khi khách có một đặt chỗ đang hiệu lực,
   // đặt chỗ là nguồn sự thật. Ghi đè mã cũ còn trong localStorage (ví dụ T02) bằng đúng
   // bàn đã đặt (ví dụ T15), để gọi món và đặt bàn không thể hiển thị hai bàn khác nhau.
   useEffect(() => {
-    if (!user || !reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
+    if (!user || activeDineInOrder || !reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
     const code = reservationTableCode(reservation);
     if (code && code !== tableCode) {
       setTableCode(code);
       setFulfillment({ orderType: 'DINE_IN' });
     }
-  }, [reservation, setFulfillment, setTableCode, tableCode, user]);
+  }, [activeDineInOrder, reservation, setFulfillment, setTableCode, tableCode, user]);
 
   // Khi vừa đăng nhập, phải tải lại danh sách bàn cho chính tài khoản này; không giữ
   // candidate của phiên khách vãng lai hoặc của tài khoản vừa đăng xuất.
@@ -424,6 +453,13 @@ export default function TableReservation() {
           <p>Đặt bàn chỉ dành cho khách có tài khoản. Điều này giúp bạn quản lý, sửa hoặc hủy đúng lượt đặt của mình.</p>
           <button className="btn dark" onClick={() => navigate('/dang-nhap', { state: { from: { pathname: '/dat-ban' } } })}>Đăng nhập để tiếp tục</button>
         </section>
+      </main>
+    );
+  }
+  if (contextLoading) {
+    return (
+      <main className="reservation-page">
+        <Loading label="Đang đồng bộ phiên gọi món và lịch đặt bàn..." />
       </main>
     );
   }
