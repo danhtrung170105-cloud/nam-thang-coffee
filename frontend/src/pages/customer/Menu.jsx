@@ -164,20 +164,21 @@ export default function Menu() {
       // của lịch đó. Không chỉ thay mã trong giỏ, tránh T08 ở thực đơn nhưng T03 ở đặt bàn.
       const reservation = await api.get('/reservations/mine/active').catch(() => null);
       if (reservation) {
-        if (!reservation.canModify) {
-          throw new Error('Lịch đặt này đã được quán xử lý, vui lòng nhờ nhân viên hỗ trợ đổi bàn.');
-        }
-        const updatedReservation = await api.patch(`/reservations/${reservation.code}`, {
-          tableId: table.id,
-          name: reservation.name,
-          phone: reservation.phone,
-          date: reservation.date,
-          time: reservation.time,
-          durationHours: reservation.durationHours,
-          guests: reservation.guests,
-          note: reservation.note || '',
-          currentTableCode: tableCode || null,
-        });
+        const updatedReservation = reservation.status === 'USING'
+          ? await api.post(`/reservations/${reservation.code}/move-table`, undefined, { tableId: table.id })
+          : reservation.canModify
+            ? await api.patch(`/reservations/${reservation.code}`, {
+              tableId: table.id,
+              name: reservation.name,
+              phone: reservation.phone,
+              date: reservation.date,
+              time: reservation.time,
+              durationHours: reservation.durationHours,
+              guests: reservation.guests,
+              note: reservation.note || '',
+              currentTableCode: tableCode || null,
+            })
+            : (() => { throw new Error('Lịch đặt này đã được quán xử lý, vui lòng nhờ nhân viên hỗ trợ đổi bàn.'); })();
         if (normalizeTableCode(updatedReservation?.tableCode || updatedReservation?.tableName) !== normalizeTableCode(table.code)) {
           throw new Error('Quán chưa xác nhận được bàn mới. Vui lòng thử lại.');
         }

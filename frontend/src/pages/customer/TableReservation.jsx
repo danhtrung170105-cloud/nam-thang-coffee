@@ -539,10 +539,6 @@ export default function TableReservation() {
             {activeDineInOrder ? (
               <div>
                 <button onClick={startContactEdit}>Sửa thông tin</button>
-                <button onClick={() => edit('table')}>Đổi vị trí</button>
-                <button onClick={cancel} disabled={cancelling}>
-                  {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
-                </button>
               </div>
             ) : activeReservation.canModify ? (
               <div>

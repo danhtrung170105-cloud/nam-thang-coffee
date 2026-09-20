@@ -370,22 +370,37 @@ public class TableReservationController {
       throw ApiException.conflict("Vui lòng chọn một bàn khác vị trí hiện tại");
     }
     ensureNoConflict(newTable, r.startTime, r.endTime, r.id);
-    CafeOrder activeOrder = orders.findFirstByTable_IdAndStatusIn(oldTable.id, ACTIVE_ORDER_STATUSES)
-        .filter(order -> requireSignedIn(principal).equals(order.customerId)
-            && order.orderType == OrderType.DINE_IN)
-        .orElseThrow(() -> ApiException.conflict("Không tìm thấy phiên gọi món đang mở tại bàn hiện tại"));
-    activeOrder.table = newTable;
-    activeOrder.updatedAt = Instant.now();
+    List<CafeOrder> activeOrders = orders.findByCustomerIdOrderByCreatedAtDesc(requireSignedIn(principal)).stream()
+        .filter(order -> order.orderType == OrderType.DINE_IN
+            && order.table != null
+            && oldTable.id.equals(order.table.id)
+            && ACTIVE_ORDER_STATUSES.contains(order.status))
+        .toList();
+    if (activeOrders.isEmpty()) {
+      throw ApiException.conflict("Không tìm thấy phiên gọi món đang mở tại bàn hiện tại");
+    }
+    // Khách chỉ tự đổi vị trí trước khi quán bắt đầu pha, hoặc khi toàn bộ món đã pha xong.
+    // Chỉ cần một món đang PREPARING là phải nhờ nhân viên để tránh giao nhầm bàn.
+    boolean isBrewing = activeOrders.stream().anyMatch(order -> order.status == OrderStatus.PREPARING
+        || order.items.stream().anyMatch(item -> item.itemStatus == OrderStatus.PREPARING));
+    if (isBrewing) {
+      throw ApiException.conflict("Đơn đang được pha. Vui lòng nhờ nhân viên hỗ trợ đổi vị trí để tránh giao nhầm món.");
+    }
+    activeOrders.forEach(order -> {
+      order.table = newTable;
+      order.updatedAt = Instant.now();
+    });
     r.table = newTable;
     r.updatedAt = Instant.now();
     oldTable.status = TableStatus.CLEANING;
     newTable.status = TableStatus.OCCUPIED;
-    orders.save(activeOrder);
+    orders.saveAll(activeOrders);
     tables.save(oldTable);
     tables.save(newTable);
     reservations.save(r);
     events.tableChanged(oldTable);
     events.tableChanged(newTable);
+    activeOrders.forEach(events::orderChanged);
     return dto(r);
   }
 
