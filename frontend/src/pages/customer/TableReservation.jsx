@@ -26,6 +26,7 @@ const ALL_FLOORS = [1, 2, 3, 4, 5, 6];
 const DURATIONS = [1, 2, 3, 4];
 const TIME_OPTIONS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
 const GUEST_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
+const ACTIVE_DINE_IN_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
 const reservationTableCode = (reservation) =>
   reservation?.tableCode || reservation?.tableName?.match(/T\d+/i)?.[0]?.toUpperCase() || null;
 
@@ -112,12 +113,29 @@ function CurrentReservationCard({ reservation }) {
   );
 }
 
+function CurrentDineInCard({ order, tableCode }) {
+  const tableName = order?.table?.name || (tableCode ? `Bàn ${tableCode}` : 'bàn hiện tại');
+  return (
+    <section className="reservation-intro reservation-current-card">
+      <span>PHIÊN GỌI MÓN HIỆN TẠI</span>
+      <h1>{tableName}</h1>
+      <p>Bạn đang dùng bàn này và đơn hàng chưa hoàn tất.</p>
+      <div className="reservation-current-time">
+        <b>ĐỂ ĐẶT BÀN KHÁC</b>
+        <strong>Hoàn tất phiên hiện tại</strong>
+      </div>
+      <p className="reservation-current-status">Vui lòng thanh toán hoặc nhờ nhân viên kết thúc phiên trước.</p>
+    </section>
+  );
+}
+
 export default function TableReservation() {
   const { push } = useToast();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { tableCode, setTableCode, setFulfillment } = useCart();
   const [tables, setTables] = useState([]);
+  const [activeDineInOrder, setActiveDineInOrder] = useState(null);
   const [floor, setFloor] = useState(1);
   const [selected, setSelected] = useState(null);
   const [reservation, setReservation] = useState(null);
@@ -139,6 +157,14 @@ export default function TableReservation() {
       .get('/tables/available')
       .then((list) => setTables(Array.isArray(list) ? list : []))
       .catch(() => setTables([]));
+
+  const loadActiveDineInOrder = () =>
+    !user ? Promise.resolve() :
+    api.get('/orders/mine')
+      .then((list) => setActiveDineInOrder((list || []).find((order) =>
+        order.orderType === 'DINE_IN' && ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status)
+      ) || null))
+      .catch(() => setActiveDineInOrder(null));
 
   const loadReservation = (code) =>
     !user ? Promise.resolve() :
@@ -164,6 +190,7 @@ export default function TableReservation() {
   useEffect(() => {
     if (!user) return;
     loadTables();
+    loadActiveDineInOrder();
     // Lấy từ tài khoản ở server thay vì chỉ dựa vào localStorage: khách đăng nhập ở
     // thiết bị khác vẫn thấy đúng lịch hẹn/bàn mình đang dùng.
     api.get('/reservations/mine/active')
@@ -197,10 +224,12 @@ export default function TableReservation() {
   const refreshAll = () => {
     if (!user) return;
     loadTables();
+    loadActiveDineInOrder();
     loadCandidates();
     if (reservation?.code) loadReservation(reservation.code);
   };
   useRealtime('/topic/tables', refreshAll);
+  useRealtime('/topic/orders', refreshAll);
 
   // Khi server đã đánh dấu reminderSent (job quét mỗi phút, xem ReservationReminderService)
   // và đặt bàn đang USING, tự bật lời nhắc gia hạn — chỉ 1 lần cho mỗi lượt hết giờ (đánh dấu
@@ -222,7 +251,7 @@ export default function TableReservation() {
   // Sau khi lưu, selected được xóa để form đóng; vẫn phải giữ màu đen cho bàn vừa
   // đặt trong sơ đồ để khách nhìn thấy kết quả cập nhật ngay.
   const selectedTableId = selected?.id ?? activeReservation?.tableId ?? null;
-  const showTablePicker = !activeReservation || changingTable;
+  const showTablePicker = !activeDineInOrder && (!activeReservation || changingTable);
 
   // Sau khi bấm "Sửa đặt bàn", form có thể vừa được React render nên cuộn ở effect
   // để người dùng luôn nhìn thấy phần cần chỉnh ngay, kể cả màn hình điện thoại dài.
@@ -401,7 +430,9 @@ export default function TableReservation() {
 
   return (
     <main className="reservation-page">
-      {activeReservation && !changingTable ? (
+      {activeDineInOrder ? (
+        <CurrentDineInCard order={activeDineInOrder} tableCode={tableCode} />
+      ) : activeReservation && !changingTable ? (
         <CurrentReservationCard reservation={activeReservation} />
       ) : (
         <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} currentOrderTableCode={tableCode?.toUpperCase()} canSelect={showTablePicker} onSelect={select} />
@@ -414,7 +445,12 @@ export default function TableReservation() {
               {activeReservation.tableName} · {floorCopy[activeReservation.floor]?.[0]} · {activeReservation.time} – {formatHHmm(activeReservation.endTime)}
             </span>
             <span className="reservation-status-line">Trạng thái: {BOOKING_STATUS_LABEL[activeReservation.status] || activeReservation.status}</span>
-            {activeReservation.canModify ? (
+            {activeDineInOrder ? (
+              <div>
+                <small>Bạn đang có phiên gọi món tại quán. Hãy hủy lịch đặt này nếu không còn cần dùng.</small>
+                <button onClick={cancel}>Hủy bàn</button>
+              </div>
+            ) : activeReservation.canModify ? (
               <div>
                 <button onClick={() => edit('details')}>Sửa thông tin</button>
                 <button onClick={() => edit('table')}>Đổi vị trí</button>
@@ -427,6 +463,14 @@ export default function TableReservation() {
                   : 'Đặt bàn đã được quán xử lý, không thể tự sửa/hủy trực tuyến nữa.'}
               </small>
             )}
+          </div>
+        )}
+
+        {activeDineInOrder && !activeReservation && (
+          <div className="reservation-manage">
+            <b>Bạn đang gọi món tại {activeDineInOrder.table?.name || `Bàn ${tableCode}`}</b>
+            <span>Không thể đặt thêm bàn trong khi phiên tại quán chưa hoàn tất.</span>
+            <small>Hãy thanh toán hoặc nhờ nhân viên kết thúc phiên hiện tại trước.</small>
           </div>
         )}
 

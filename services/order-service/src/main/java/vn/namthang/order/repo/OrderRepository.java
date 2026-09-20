@@ -2,6 +2,7 @@ package vn.namthang.order.repo;
 
 import vn.namthang.order.domain.CafeOrder;
 import vn.namthang.order.domain.OrderStatus;
+import vn.namthang.order.domain.OrderType;
 import vn.namthang.order.domain.PaymentMethod;
 import vn.namthang.order.domain.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,6 +32,10 @@ import java.time.Instant;
  */
 public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
   List<CafeOrder> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
+
+  /** Khách đang có đơn dùng tại quán chưa kết thúc thì không thể tạo thêm một lịch đặt bàn khác. */
+  boolean existsByCustomerIdAndOrderTypeAndStatusIn(Long customerId, OrderType orderType,
+      Collection<OrderStatus> statuses);
 
   Optional<CafeOrder> findByCodeIgnoreCase(String code);
 

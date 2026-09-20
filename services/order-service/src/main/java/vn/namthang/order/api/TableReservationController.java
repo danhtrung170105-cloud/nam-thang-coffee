@@ -114,11 +114,13 @@ public class TableReservationController {
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
+    Long customerId = requireSignedIn(principal);
+    ensureCustomerIsNotDining(customerId);
     DiningTable table = validTableFor(body.tableId(), body.guests());
     ensureNoConflict(table, start, end, null);
     TableReservation r = new TableReservation();
     r.code = newCode();
-    r.customerId = requireSignedIn(principal);
+    r.customerId = customerId;
     r.table = table;
     apply(r, body, start, end, duration);
     r.status = BookingStatus.CONFIRMED;
@@ -155,6 +157,7 @@ public class TableReservationController {
   @Transactional
   @PatchMapping("/{code}")
   public Response update(@PathVariable String code, @RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
+    ensureCustomerIsNotDining(requireSignedIn(principal));
     TableReservation r = editableOwnedByCustomer(code, principal);
     validate(body);
     int duration = clampDuration(body.durationHours());
@@ -334,6 +337,17 @@ public class TableReservationController {
       throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ có thể sửa đặt bàn khi đang ở trạng thái đã xác nhận, chưa check-in");
     }
     return r;
+  }
+
+  /**
+   * Một khách đang gọi món tại quán đã chiếm một vị trí thực tế. Không cho khách đó giữ thêm
+   * một bàn khác trong cùng lúc — đây là quy tắc nghiệp vụ, nên phải kiểm tra ở server thay vì
+   * chỉ ẩn nút ở giao diện.
+   */
+  private void ensureCustomerIsNotDining(Long customerId) {
+    if (orders.existsByCustomerIdAndOrderTypeAndStatusIn(customerId, OrderType.DINE_IN, ACTIVE_ORDER_STATUSES)) {
+      throw ApiException.conflict("Bạn đang có đơn dùng tại quán chưa hoàn tất. Vui lòng thanh toán hoặc kết thúc phiên tại bàn hiện tại trước khi đặt bàn khác.");
+    }
   }
 
   private TableReservation editableOwnedByCustomer(String code, CurrentUser principal) {
