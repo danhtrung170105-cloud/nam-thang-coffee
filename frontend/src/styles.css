@@ -598,3 +598,25 @@ table.data-table tr:last-child td { border-bottom: 0; }
 .order-tabs button.selected { background: var(--brown); color: #fff; }
 .order-tabs button.selected span { background: rgba(255,255,255,.22); color: #fff; }
 .order-tabs button:not(.selected):hover { background: #ebe2d8; }
+ .app-error-boundary {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg, #f8f5f1);
+}
+
+.app-error-boundary section {
+  width: min(100%, 480px);
+  padding: 40px;
+  text-align: center;
+  border: 1px solid var(--line, #e6d8cb);
+  border-radius: 20px;
+  background: #fffdfb;
+  box-shadow: 0 12px 32px rgb(64 42 27 / 12%);
+}
+
+.app-error-boundary span { color: var(--accent, #a86542); font-weight: 800; letter-spacing: .08em; font-size: 12px; }
+.app-error-boundary h1 { margin: 14px 0 10px; }
+.app-error-boundary p { margin: 0 0 24px; color: var(--muted, #76685f); }
+.app-error-boundary button { border: 0; border-radius: 10px; padding: 12px 20px; background: var(--brown, #553c2d); color: #fff; font-weight: 700; cursor: pointer; }
