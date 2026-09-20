@@ -33,9 +33,9 @@ import java.time.Instant;
 public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
   List<CafeOrder> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
 
-  /** Khách đang có đơn dùng tại quán chưa kết thúc thì không thể tạo thêm một lịch đặt bàn khác. */
-  boolean existsByCustomerIdAndOrderTypeAndStatusIn(Long customerId, OrderType orderType,
-      Collection<OrderStatus> statuses);
+  /** Kiểm tra đúng phiên tại bàn mà khách đang thao tác, không lẫn với đơn cũ ở bàn khác. */
+  boolean existsByCustomerIdAndOrderTypeAndTable_CodeIgnoreCaseAndStatusIn(Long customerId, OrderType orderType,
+      String tableCode, Collection<OrderStatus> statuses);
 
   Optional<CafeOrder> findByCodeIgnoreCase(String code);
 

@@ -29,6 +29,19 @@ const DURATIONS = [1, 2, 3, 4];
 const TIME_OPTIONS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
 const GUEST_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
 const ACTIVE_DINE_IN_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
+const normalizeTableCode = (value) => {
+  const digits = String(value || '').match(/\d+/)?.[0];
+  return digits ? `T${digits.padStart(2, '0')}` : null;
+};
+const currentDineInOrder = (orders, currentTableCode) => {
+  const normalizedCurrentTable = normalizeTableCode(currentTableCode);
+  if (!normalizedCurrentTable) return null;
+  return (orders || []).find((order) =>
+    order.orderType === 'DINE_IN' &&
+    ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status) &&
+    normalizeTableCode(order.table?.code || order.table?.name) === normalizedCurrentTable
+  ) || null;
+};
 const reservationTableCode = (reservation) =>
   reservation?.tableCode || reservation?.tableName?.match(/T\d+/i)?.[0]?.toUpperCase() || null;
 
@@ -165,9 +178,7 @@ export default function TableReservation() {
   const loadActiveDineInOrder = () =>
     !user ? Promise.resolve() :
     api.get('/orders/mine')
-      .then((list) => setActiveDineInOrder((list || []).find((order) =>
-        order.orderType === 'DINE_IN' && ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status)
-      ) || null))
+      .then((list) => setActiveDineInOrder(currentDineInOrder(list, tableCode)))
       .catch(() => setActiveDineInOrder(null));
 
   const loadReservation = (code) =>
@@ -210,9 +221,7 @@ export default function TableReservation() {
       if (cancelled) return;
 
       const customerOrders = ordersResult.status === 'fulfilled' ? ordersResult.value : [];
-      setActiveDineInOrder((customerOrders || []).find((order) =>
-        order.orderType === 'DINE_IN' && ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status)
-      ) || null);
+      setActiveDineInOrder(currentDineInOrder(customerOrders, tableCode));
 
       let current = reservationResult.status === 'fulfilled' ? reservationResult.value : null;
       if (!current && reservationResult.status === 'rejected') {
@@ -234,7 +243,7 @@ export default function TableReservation() {
     };
     loadContext();
     return () => { cancelled = true; };
-  }, [user, reservationStorageKey]);
+  }, [user, reservationStorageKey, tableCode]);
 
   // Mã bàn trong menu không phải dữ liệu riêng: khi khách có một đặt chỗ đang hiệu lực,
   // đặt chỗ là nguồn sự thật. Ghi đè mã cũ còn trong localStorage (ví dụ T02) bằng đúng
@@ -333,7 +342,7 @@ export default function TableReservation() {
     if (!selected || submitting) return;
     setSubmitting(true);
     try {
-      const body = { ...form, tableId: selected.id, durationHours: +form.durationHours, guests: +form.guests };
+      const body = { ...form, tableId: selected.id, durationHours: +form.durationHours, guests: +form.guests, currentTableCode: tableCode || null };
       const result =
         activeReservation && activeReservation.canModify
           ? await api.patch(`/reservations/${activeReservation.code}`, body)
@@ -385,8 +394,10 @@ export default function TableReservation() {
     if (!window.confirm('Bạn có chắc muốn huỷ đặt bàn này không?')) return;
     setCancelling(true);
     try {
-      const result = await api.del(`/reservations/${activeReservation.code}`);
-      setReservation(result);
+      const cancelledTableCode = normalizeTableCode(reservationTableCode(activeReservation));
+      await api.del(`/reservations/${activeReservation.code}`);
+      setReservation(null);
+      if (normalizeTableCode(tableCode) === cancelledTableCode) setTableCode(null);
       localStorage.removeItem(reservationStorageKey);
       setSelected(null);
       setEditing(false);

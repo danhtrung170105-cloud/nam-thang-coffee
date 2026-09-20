@@ -67,7 +67,7 @@ public class TableReservationController {
   }
 
   public record Request(Long tableId, String name, String phone, String date, String time, int durationHours,
-      int guests, String note) {}
+      int guests, String note, String currentTableCode) {}
 
   public record TableCandidate(Long id, String code, String name, int capacity, int floor) {}
 
@@ -115,7 +115,7 @@ public class TableReservationController {
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
     Long customerId = requireSignedIn(principal);
-    ensureCustomerIsNotDining(customerId);
+    ensureCustomerIsNotDining(customerId, body.currentTableCode());
     DiningTable table = validTableFor(body.tableId(), body.guests());
     ensureNoConflict(table, start, end, null);
     TableReservation r = new TableReservation();
@@ -157,7 +157,7 @@ public class TableReservationController {
   @Transactional
   @PatchMapping("/{code}")
   public Response update(@PathVariable String code, @RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
-    ensureCustomerIsNotDining(requireSignedIn(principal));
+    ensureCustomerIsNotDining(requireSignedIn(principal), body.currentTableCode());
     TableReservation r = editableOwnedByCustomer(code, principal);
     validate(body);
     int duration = clampDuration(body.durationHours());
@@ -344,8 +344,10 @@ public class TableReservationController {
    * một bàn khác trong cùng lúc — đây là quy tắc nghiệp vụ, nên phải kiểm tra ở server thay vì
    * chỉ ẩn nút ở giao diện.
    */
-  private void ensureCustomerIsNotDining(Long customerId) {
-    if (orders.existsByCustomerIdAndOrderTypeAndStatusIn(customerId, OrderType.DINE_IN, ACTIVE_ORDER_STATUSES)) {
+  private void ensureCustomerIsNotDining(Long customerId, String currentTableCode) {
+    if (currentTableCode == null || currentTableCode.isBlank()) return;
+    if (orders.existsByCustomerIdAndOrderTypeAndTable_CodeIgnoreCaseAndStatusIn(
+        customerId, OrderType.DINE_IN, currentTableCode.trim(), ACTIVE_ORDER_STATUSES)) {
       throw ApiException.conflict("Bạn đang có đơn dùng tại quán chưa hoàn tất. Vui lòng thanh toán hoặc kết thúc phiên tại bàn hiện tại trước khi đặt bàn khác.");
     }
   }
