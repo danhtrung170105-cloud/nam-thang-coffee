@@ -242,13 +242,32 @@ export default function WaiterTables() {
                     <p className="muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
                       {reservation.name} đang dùng bàn đến {formatHHmm(reservation.endTime)}
                     </p>
+                    {order && (
+                      <>
+                        <div className="row" style={{ padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+                          <div className="grow">
+                            <b>#{order.code}</b>
+                            <small>{formatVnd(order.total)}</small>
+                          </div>
+                          <StatusPill status={order.status} />
+                        </div>
+                        {order.status === 'READY' && (
+                          <button className="btn dark" style={{ width: '100%', marginBottom: 8 }} disabled={isAnyActionBusy} onClick={() => serve(order.id)}>
+                            {servingOrder && <LoaderCircle className="spin" size={14} />} {servingOrder ? 'Đang cập nhật…' : 'Đã phục vụ'}
+                          </button>
+                        )}
+                        <button className="link-btn" style={{ display: 'block', marginBottom: 8, fontSize: 12 }} onClick={() => navigate(`/don-hang/${order.code}`)}>
+                          Xem chi tiết đơn
+                        </button>
+                      </>
+                    )}
                     <button className="btn dark" style={{ width: '100%' }} disabled={isAnyActionBusy} onClick={() => completeReservation(reservation, order)}>
                       {completingReservation && <LoaderCircle className="spin" size={14} />} {completingReservation ? 'Đang đặt lại…' : 'Đặt lại bàn'}
                     </button>
                   </div>
                 )}
 
-                {order ? (
+                {order && reservation?.status !== 'USING' ? (
                   <>
                     <div className="row" style={{ padding: '8px 0' }}>
                       <div className="grow">
