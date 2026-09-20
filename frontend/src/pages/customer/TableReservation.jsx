@@ -46,7 +46,7 @@ function formatHHmm(isoLike) {
   return isoLike.slice(11, 16);
 }
 
-function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, canSelect, onSelect }) {
+function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, currentOrderTableCode, canSelect, onSelect }) {
   const meta = floorPlan[floor] || floorPlan[1];
   return (
     <section className="reservation-intro reservation-floorplan">
@@ -67,17 +67,18 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, canSe
         </div>
         <div className={`plan-tables layout-${floor}`} aria-label="Các bàn trên tầng">
           {tables.map((table) => {
-            const visuallyAvailable = candidateIds.has(table.id) || table.id === reservation?.tableId;
+            const isCurrentOrderTable = !reservation && mapTableCode(table) === currentOrderTableCode;
+            const visuallyAvailable = !isCurrentOrderTable && (candidateIds.has(table.id) || table.id === reservation?.tableId);
             const selectable = canSelect && visuallyAvailable;
-            const active = selectedId === table.id;
+            const active = selectedId === table.id && !isCurrentOrderTable;
             return (
               <button
                 key={table.id}
                 type="button"
                 disabled={!selectable}
                 onClick={() => onSelect(table)}
-                className={`${active ? 'selected ' : ''}${!visuallyAvailable ? 'unavailable' : ''}`}
-                title={`${table.name} · ${TABLE_STATUS_LABEL[table.status] || 'Trống'}`}
+                className={`${active ? 'selected ' : ''}${isCurrentOrderTable ? 'unavailable current-position' : !visuallyAvailable ? 'unavailable' : ''}`}
+                title={isCurrentOrderTable ? `${table.name} · Vị trí hiện tại` : `${table.name} · ${TABLE_STATUS_LABEL[table.status] || 'Trống'}`}
               >
                 <b>{mapTableCode(table)}</b>
                 <small>{table.capacity} chỗ</small>
@@ -403,7 +404,7 @@ export default function TableReservation() {
       {activeReservation && !changingTable ? (
         <CurrentReservationCard reservation={activeReservation} />
       ) : (
-        <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} canSelect={showTablePicker} onSelect={select} />
+        <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} currentOrderTableCode={tableCode?.toUpperCase()} canSelect={showTablePicker} onSelect={select} />
       )}
       <section className="reservation-booking">
         {activeReservation && (
@@ -502,20 +503,21 @@ export default function TableReservation() {
 
           <div className="available-tables">
             {shown.map((table) => {
-              const visuallyAvailable = candidateIds.has(table.id) || table.id === activeReservation?.tableId;
+              const currentOrderTable = !activeReservation && mapTableCode(table) === tableCode?.toUpperCase();
+              const visuallyAvailable = !currentOrderTable && (candidateIds.has(table.id) || table.id === activeReservation?.tableId);
               const selectable = (!activeReservation || changingTable) && visuallyAvailable;
               const currentReservationTable = table.id === activeReservation?.tableId;
               return (
                 <button
                   type="button"
                   disabled={!selectable}
-                  className={`${selectedTableId === table.id ? 'selected ' : ''}${!visuallyAvailable ? 'unavailable' : ''}`}
+                  className={`${selectedTableId === table.id && !currentOrderTable ? 'selected ' : ''}${currentOrderTable ? 'unavailable current-position' : !visuallyAvailable ? 'unavailable' : ''}`}
                   onClick={() => select(table)}
                   key={table.id}
                 >
                   <b>{table.name}</b>
                   <span>{table.capacity} chỗ</span>
-                  <small>{currentReservationTable && !changingTable ? 'Bàn hiện tại' : selected?.id === table.id ? 'Đang chọn — chưa gửi' : visuallyAvailable ? 'Còn trống khung giờ này' : 'Đã có khách / không phù hợp'}</small>
+                  <small>{currentOrderTable ? 'Vị trí hiện tại' : currentReservationTable && !changingTable ? 'Bàn hiện tại' : selected?.id === table.id ? 'Đang chọn — chưa gửi' : visuallyAvailable ? 'Còn trống khung giờ này' : 'Đã có khách / không phù hợp'}</small>
                 </button>
               );
             })}
