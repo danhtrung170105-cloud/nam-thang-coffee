@@ -6,6 +6,7 @@ import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { LoaderCircle } from 'lucide-react';
 import Loading from '../../components/Loading';
 import './table-reservation.css';
 import './table-reservation-polish.css';
@@ -147,6 +148,7 @@ export default function TableReservation() {
   const [reminderHandledFor, setReminderHandledFor] = useState(null);
   const [switchPrompt, setSwitchPrompt] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
   const [changingTable, setChangingTable] = useState(false);
@@ -379,7 +381,9 @@ export default function TableReservation() {
   };
 
   const cancel = async () => {
+    if (cancelling || !activeReservation) return;
     if (!window.confirm('Bạn có chắc muốn huỷ đặt bàn này không?')) return;
+    setCancelling(true);
     try {
       const result = await api.del(`/reservations/${activeReservation.code}`);
       setReservation(result);
@@ -392,6 +396,8 @@ export default function TableReservation() {
       push('Đã hủy đặt bàn', 'success');
     } catch (error) {
       push(error.message || 'Không thể hủy bàn', 'error');
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -484,13 +490,17 @@ export default function TableReservation() {
             {activeDineInOrder ? (
               <div>
                 <small>Bạn đang có phiên gọi món tại quán. Hãy hủy lịch đặt này nếu không còn cần dùng.</small>
-                <button onClick={cancel}>Hủy bàn</button>
+                <button onClick={cancel} disabled={cancelling}>
+                  {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
+                </button>
               </div>
             ) : activeReservation.canModify ? (
               <div>
                 <button onClick={() => edit('details')}>Sửa thông tin</button>
                 <button onClick={() => edit('table')}>Đổi vị trí</button>
-                <button onClick={cancel}>Hủy bàn</button>
+                <button onClick={cancel} disabled={cancelling}>
+                  {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
+                </button>
               </div>
             ) : (
               <small>
