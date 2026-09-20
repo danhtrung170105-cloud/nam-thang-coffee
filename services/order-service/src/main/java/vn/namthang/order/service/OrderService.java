@@ -398,13 +398,18 @@ public class OrderService {
     CafeOrder order = get(orderId);
     Role role = Role.valueOf(principal.role());
 
-    Map<OrderStatus, Set<Role>> allowed = TRANSITIONS.get(order.status);
+    // Pha chế vận hành theo từng món. Một bill cũ có thể đã được tạo trước khi
+    // itemStatus xuất hiện, nên trạng thái tổng của bill có thể còn CONFIRMED dù
+    // món đang ở PREPARING. Sử dụng trạng thái nguồn của thao tác thay vì chặn
+    // theo order.status để nút "Hoàn thành" luôn xử lý đúng món đang pha.
+    OrderStatus source = sourceStatusFor(target, order.status);
+    Map<OrderStatus, Set<Role>> allowed = TRANSITIONS.get(source);
     if (allowed == null || !allowed.containsKey(target) || !allowed.get(target).contains(role)) {
-      throw ApiException.conflict("Không thể chuyển đơn từ " + order.status + " sang " + target + " với vai trò " + role);
+      throw ApiException.conflict("Không thể chuyển đơn từ " + source + " sang " + target + " với vai trò " + role);
     }
 
     List<OrderItem> kitchenItems = order.items.stream()
-        .filter(item -> item.itemStatus == order.status)
+        .filter(item -> item.itemStatus == source)
         .toList();
     if (kitchenItems.isEmpty() && target != OrderStatus.COMPLETED && target != OrderStatus.CANCELLED) {
       throw ApiException.conflict("Không có món nào cần chuyển trạng thái");
@@ -443,6 +448,15 @@ public class OrderService {
     orders.save(order);
     events.orderChanged(order);
     return order;
+  }
+
+  private OrderStatus sourceStatusFor(OrderStatus target, OrderStatus orderStatus) {
+    return switch (target) {
+      case PREPARING -> OrderStatus.CONFIRMED;
+      case READY -> OrderStatus.PREPARING;
+      case SERVED -> OrderStatus.READY;
+      default -> orderStatus;
+    };
   }
 
   public CafeOrder get(Long id) {
