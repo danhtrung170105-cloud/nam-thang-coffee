@@ -2,6 +2,8 @@ package vn.namthang.payment.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,11 @@ import java.util.Map;
 /** ZaloPay create + callback verification; payment state remains owned by order-service. */
 @Service
 public class ZaloPayService {
+  // FIX (tạo giao dịch ZaloPay lỗi âm thầm, log Render trống trơn): trước đây create() không
+  // log gì cả — khi ZaloPay (hoặc do ZALOPAY_ENDPOINT cấu hình sai trỏ nhầm sang service khác
+  // của chính hệ thống) trả về lỗi, log chỉ thấy dòng khởi động service, không có gì để biết
+  // đã gọi tới đâu và vì sao lỗi. Log rõ URL thực sự gọi tới + response/exception thật.
+  private static final Logger log = LoggerFactory.getLogger(ZaloPayService.class);
   private final String endpoint;
   private final String appId;
   private final String key1;
@@ -55,7 +62,10 @@ public class ZaloPayService {
                                String deeplink, String message) {}
 
   public CreatedPayment create(String orderCode, BigDecimal amount) {
-    if (!isConfigured()) throw new IllegalStateException("Chưa cấu hình ZaloPay (thiếu ZALOPAY_APP_ID, ZALOPAY_KEY1, ZALOPAY_KEY2, ZALOPAY_CALLBACK_URL hoặc ZALOPAY_REDIRECT_URL)");
+    if (!isConfigured()) {
+      log.warn("ZaloPay.create({}): thieu cau hinh (ZALOPAY_APP_ID/KEY1/KEY2/CALLBACK_URL/REDIRECT_URL)", orderCode);
+      throw new IllegalStateException("Chưa cấu hình ZaloPay (thiếu ZALOPAY_APP_ID, ZALOPAY_KEY1, ZALOPAY_KEY2, ZALOPAY_CALLBACK_URL hoặc ZALOPAY_REDIRECT_URL)");
+    }
     long appTime = Instant.now().toEpochMilli();
     String date = DateTimeFormatter.ofPattern("yyMMdd").withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
         .format(Instant.ofEpochMilli(appTime));
@@ -81,10 +91,24 @@ public class ZaloPayService {
     body.add("bank_code", "");
     body.add("mac", hmacSha256(signingData, key1));
 
-    @SuppressWarnings("unchecked")
-    Map<String, Object> response = RestClient.create().post().uri(createUrl())
-        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-        .body(body).retrieve().body(Map.class);
+    String url = createUrl();
+    log.info("ZaloPay.create({}): goi POST {} (endpoint cau hinh: {})", orderCode, url, endpoint);
+    Map<String, Object> response;
+    try {
+      @SuppressWarnings("unchecked")
+      Map<String, Object> body2 = RestClient.create().post().uri(url)
+          .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+          .body(body).retrieve().body(Map.class);
+      response = body2;
+    } catch (RuntimeException ex) {
+      // Log NGUYÊN VĂN lỗi mạng/HTTP thật (vd: gọi nhầm sang 1 service khác của chính hệ thống
+      // do ZALOPAY_ENDPOINT cấu hình sai sẽ lộ ra ngay ở đây — trước đây lỗi này bị nuốt hoàn
+      // toàn, log Render không có gì ngoài dòng khởi động service).
+      log.error("ZaloPay.create({}): loi khi goi {} - {}: {}", orderCode, url, ex.getClass().getSimpleName(), ex.getMessage());
+      throw ex;
+    }
+    log.info("ZaloPay.create({}): phan hoi return_code={} return_message={}", orderCode,
+        response == null ? null : response.get("return_code"), response == null ? null : response.get("return_message"));
     if (response == null || response.get("return_code") == null) {
       throw new IllegalArgumentException(text(response, "return_message", text(response, "message", "ZaloPay phản hồi không hợp lệ")));
     }
