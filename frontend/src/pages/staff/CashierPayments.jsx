@@ -5,7 +5,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
-import { formatDateTime, formatVnd, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL, STATUS_LABEL } from '../../lib/format';
+import { formatDateTime, formatVnd, isTodayVN, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL, STATUS_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
 
@@ -91,8 +91,11 @@ export default function CashierPayments() {
     () => activeOrders.filter((order) => order.status === 'SERVED' && order.paymentStatus !== 'PAID' && !ONLINE_METHODS.has(order.paymentMethod)),
     [activeOrders]
   );
+  // MỚI (chỉ hiện đơn trong ngày): trước đây giữ nguyên đơn PAID-chưa-hoàn-tất vô thời hạn —
+  // đơn nào lỡ không ai bấm "Hoàn tất đơn" sẽ nằm lì nhiều ngày, làm rối màn hình thu ngân
+  // giống hệt vấn đề ở "Sẵn sàng phục vụ" bên pha chế. Chỉ hiện đơn tạo trong hôm nay.
   const paidAwaitingCompletion = useMemo(
-    () => activeOrders.filter((order) => order.paymentStatus === 'PAID'),
+    () => activeOrders.filter((order) => order.paymentStatus === 'PAID' && isTodayVN(order.createdAt)),
     [activeOrders]
   );
   const paidToday = useMemo(() => {
