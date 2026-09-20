@@ -42,7 +42,7 @@ function OrderSummary({ order }) {
           {[order.customerPhone, order.deliveryAddress].filter(Boolean).join(' · ')}
         </p>
       )}
-      {order.items.map((item) => (
+      {(Array.isArray(order.items) ? order.items : []).map((item) => (
         <div className="order-line" key={item.id}>
           <span>{item.quantity} × {item.productName}</span>
           <span>{formatVnd(item.lineTotal)}</span>
@@ -60,12 +60,21 @@ export default function CashierPayments() {
   const { user } = useAuth();
   const navItems = staffNavForRole(user?.role);
   const [orders, setOrders] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [methodByOrder, setMethodByOrder] = useState({});
   const [query, setQuery] = useState('');
   const [processingOrderId, setProcessingOrderId] = useState(null);
   const { push } = useToast();
 
-  const load = () => api.get('/orders').then(setOrders).catch(() => setOrders([]));
+  const load = () => api.get('/orders')
+    .then((result) => {
+      setOrders(Array.isArray(result) ? result : []);
+      setLoadError('');
+    })
+    .catch((error) => {
+      setOrders([]);
+      setLoadError(error.message || 'Không thể tải danh sách thanh toán.');
+    });
 
   useEffect(() => {
     load();
@@ -133,6 +142,11 @@ export default function CashierPayments() {
           <p>Theo dõi đầy đủ đơn cần thu, đơn chờ cổng thanh toán và khoản đã thu.</p>
         </div>
       </div>
+
+      {loadError && <div className="empty" style={{ marginTop: 18 }}>
+        <p>{loadError}</p>
+        <button className="btn dark" onClick={load}>Tải lại</button>
+      </div>}
 
       <div className="work-stats work-stats-2">
         <div className="stat"><span>CẦN THU TẠI QUẦY</span><h2>{cashPending.length}</h2></div>
