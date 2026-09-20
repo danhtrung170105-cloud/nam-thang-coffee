@@ -95,3 +95,8 @@
 
 @media (max-width: 640px) { .checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(2,1fr); } }
 @media (max-width: 480px) { .order-type-picker, .payment-methods > div { grid-template-columns: 1fr; } .checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(2,1fr); } .order-type-picker button { flex-direction: row; align-items: center; gap: 12px; min-height: auto; padding: 12px 14px; } }
+
+/* Thẻ xác nhận bàn tự động (không cần khách gõ/bấm xác nhận lại mã bàn đã biết). */
+.table-confirmed-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid #d7ead9; border-radius: 12px; background: #f3fbf4; }
+.table-confirmed-card .ok { margin: 0; }
+.table-change-link { flex: 0 0 auto; font-size: 12px; white-space: nowrap; }

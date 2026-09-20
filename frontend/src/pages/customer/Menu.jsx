@@ -6,12 +6,14 @@ import { useRealtime } from '../../lib/ws';
 import ProductCard from '../../components/ProductCard';
 import ProductModal from '../../components/ProductModal';
 import Loading from '../../components/Loading';
+import OrderFlowSteps from '../../components/OrderFlowSteps';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../lib/useLanguage';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { TABLE_STATUS_LABEL } from '../../lib/format';
 import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
+import '../../components/order-flow-steps.css';
 import './menu-modern.css';
 
 export default function Menu() {
@@ -127,6 +129,7 @@ export default function Menu() {
 
   return (
     <div className="menu-page">
+      <OrderFlowSteps current="menu" />
       {tableCode && (
         <div className="row" style={{ background: '#fff', borderRadius: 12, border: '1px solid var(--line)', padding: '12px 16px', marginBottom: 18 }}>
           <div className="grow">

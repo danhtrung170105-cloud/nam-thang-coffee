@@ -114,8 +114,8 @@ public class TableReservationController {
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
-    DiningTable table = validTableFor(body.tableId(), body.guests(), false);
-    ensureNoConflict(table.id, start, end, null);
+    DiningTable table = validTableFor(body.tableId(), body.guests());
+    ensureNoConflict(table, start, end, null);
     TableReservation r = new TableReservation();
     r.code = newCode();
     r.customerId = requireSignedIn(principal);
@@ -123,10 +123,13 @@ public class TableReservationController {
     apply(r, body, start, end, duration);
     r.status = BookingStatus.CONFIRMED;
     reservations.save(r);
-    // Đồng bộ một nguồn sự thật cho mọi giao diện: khách đã giữ bàn thì sơ đồ quản trị
-    // và API tìm bàn đều phải thấy RESERVED, không thể hiện "còn trống" ở web khách.
-    table.status = TableStatus.RESERVED;
-    tables.save(table);
+    // FIX (bàn bị khoá vĩnh viễn sau 1 lượt đặt): trước đây đặt table.status = RESERVED ở đây
+    // khiến bàn không thể đặt thêm cho bất kỳ ngày/giờ nào khác (validTableFor coi RESERVED là
+    // "đã bị giữ") và các trang khác (Checkout, sơ đồ quản trị) đọc status tĩnh này lẫn với
+    // tình trạng "đang có khách ngay bây giờ". table.status giờ CHỈ phản ánh tình trạng vật lý
+    // tại chỗ (OCCUPIED/PAYMENT_PENDING/CLEANING do check-in/đơn hàng gây ra) — không đổi khi
+    // khách chỉ mới GIỮ CHỖ trước. Nguồn sự thật cho "bàn nào đã có ai đặt" là chính bảng đặt
+    // bàn (tra qua /reservations, /reservations/search-tables), không phải cột status tĩnh này.
     events.tableChanged(table);
     return dto(r);
   }
@@ -158,17 +161,16 @@ public class TableReservationController {
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
     DiningTable previousTable = r.table;
-    DiningTable table = validTableFor(body.tableId(), body.guests(), previousTable.id.equals(body.tableId()));
-    ensureNoConflict(table.id, start, end, r.id);
+    DiningTable table = validTableFor(body.tableId(), body.guests());
+    ensureNoConflict(table, start, end, r.id);
     r.table = table;
     apply(r, body, start, end, duration);
     r.updatedAt = Instant.now();
     reservations.save(r);
+    // Chỉ mới GIỮ CHỖ trước nên không đổi status vật lý của bàn (xem ghi chú ở create()) —
+    // vẫn bắn sự kiện để các trang đang mở (sơ đồ đặt bàn, sơ đồ quản trị) tự tải lại đúng
+    // danh sách bàn còn trống cho khung giờ mới.
     if (!previousTable.id.equals(table.id)) {
-      previousTable.status = TableStatus.AVAILABLE;
-      table.status = TableStatus.RESERVED;
-      tables.save(previousTable);
-      tables.save(table);
       events.tableChanged(previousTable);
       events.tableChanged(table);
     }
@@ -298,13 +300,13 @@ public class TableReservationController {
     if (r.status != BookingStatus.USING) {
       throw ApiException.conflict("Chỉ có thể chuyển bàn khi đang sử dụng bàn");
     }
-    DiningTable newTable = validTableFor(tableId, r.guests, false);
+    DiningTable newTable = validTableFor(tableId, r.guests);
     if (newTable.id.equals(r.table.id)) {
       throw ApiException.conflict("Bàn mới phải khác bàn đang sử dụng");
     }
     LocalDateTime oldEnd = r.endTime;
     LocalDateTime newEnd = oldEnd.plusHours(EXTENSION_HOURS);
-    ensureNoConflict(newTable.id, oldEnd, newEnd, r.id);
+    ensureNoConflict(newTable, oldEnd, newEnd, r.id);
     DiningTable oldTable = r.table;
     r.table = newTable;
     r.endTime = newEnd;
@@ -360,24 +362,41 @@ public class TableReservationController {
 
   // Luôn khóa hàng của bàn (SELECT ... FOR UPDATE) khi validTableFor được gọi từ trong 1
   // phương thức @Transactional (create/update/switchTable) — xem ghi chú ở đầu các hàm đó.
-  private DiningTable validTableFor(Long tableId, int guests, boolean isCurrentReservationTable) {
+  private DiningTable validTableFor(Long tableId, int guests) {
     DiningTable table = tables.findByIdForUpdate(tableId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy bàn"));
-    if (table.status != TableStatus.AVAILABLE && !isCurrentReservationTable) {
-      throw ApiException.conflict("Bàn này đã được giữ hoặc đang sử dụng");
+    // Chỉ chặn ở đây khi nhân viên đã CHỦ ĐỘNG cho bàn ngừng phục vụ (UNAVAILABLE qua PATCH
+    // .../status). Các trạng thái "vật lý ngay bây giờ" (OCCUPIED/PAYMENT_PENDING/CLEANING) và
+    // việc giữ bàn thủ công (RESERVED) được kiểm tra trong ensureNoConflict() vì cần biết
+    // khung giờ khách đang đặt có phủ "hiện tại" hay không mới quyết định đúng được.
+    if (table.status == TableStatus.UNAVAILABLE) {
+      throw ApiException.conflict("Bàn này hiện không phục vụ");
     }
     if (table.capacity < guests) throw ApiException.conflict("Bàn không đủ chỗ cho số khách này");
     return table;
   }
 
-  private void ensureNoConflict(Long tableId, LocalDateTime start, LocalDateTime end, Long excludeReservationId) {
-    boolean conflict = reservations.findOverlapping(tableId, start, end, ACTIVE).stream()
+  private void ensureNoConflict(DiningTable table, LocalDateTime start, LocalDateTime end, Long excludeReservationId) {
+    boolean conflict = reservations.findOverlapping(table.id, start, end, ACTIVE).stream()
         .anyMatch(other -> excludeReservationId == null || !other.id.equals(excludeReservationId));
     if (conflict) {
       throw ApiException.conflict("Bàn đã có lượt đặt trong khung giờ này, vui lòng chọn bàn hoặc khung giờ khác");
     }
-    if (coversNow(start, end) && hasActiveDineInOrder(tableId)) {
-      throw ApiException.conflict("Bàn đang có khách ngồi ngay bây giờ, vui lòng chọn bàn hoặc khung giờ khác");
+    // Bàn bị nhân viên giữ thủ công (RESERVED qua PATCH .../status, ví dụ giữ chỗ VIP ngoài
+    // luồng đặt online) thì không nhận thêm đặt chỗ ở BẤT KỲ khung giờ nào — đây là quyết định
+    // chủ động của quán, khác với OCCUPIED/PAYMENT_PENDING/CLEANING vốn chỉ là trạng thái tạm
+    // thời "đang dùng ngay lúc này" và không liên quan tới một khung giờ khác trong tương lai.
+    if (table.status == TableStatus.RESERVED) {
+      throw ApiException.conflict("Bàn này hiện đang được giữ, vui lòng chọn bàn khác");
+    }
+    if (coversNow(start, end)) {
+      if (hasActiveDineInOrder(table.id)) {
+        throw ApiException.conflict("Bàn đang có khách ngồi ngay bây giờ, vui lòng chọn bàn hoặc khung giờ khác");
+      }
+      if (table.status == TableStatus.OCCUPIED || table.status == TableStatus.PAYMENT_PENDING
+          || table.status == TableStatus.CLEANING) {
+        throw ApiException.conflict("Bàn đang có khách ngồi ngay bây giờ, vui lòng chọn bàn hoặc khung giờ khác");
+      }
     }
   }
 
@@ -408,9 +427,15 @@ public class TableReservationController {
     }
     return tables.findAll().stream()
         .filter(t -> excludeTableId == null || !t.id.equals(excludeTableId))
-        // Chỉ AVAILABLE được phép hiện "Còn trống". Trước đây bảng này bỏ qua RESERVED,
-        // khiến T04 đã hiện "Đã được giữ" ở quản trị nhưng vẫn có thể được chọn ở web khách.
-        .filter(t -> t.status == TableStatus.AVAILABLE)
+        // Khung giờ đang tìm phủ "hiện tại": bàn phải AVAILABLE thật (không OCCUPIED/
+        // PAYMENT_PENDING/CLEANING/RESERVED/UNAVAILABLE). Khung giờ TƯƠNG LAI: chỉ cần loại
+        // RESERVED (nhân viên đang giữ thủ công) và UNAVAILABLE (ngừng phục vụ) — trạng thái
+        // "đang dùng ngay lúc này" không có nghĩa gì với một khung giờ khác trong tương lai.
+        // Trước đây lọc cứng == AVAILABLE cho MỌI khung giờ, khiến 1 bàn đang có khách vãng
+        // lai ngồi bị ẩn khỏi kết quả tìm bàn cho tận... tuần sau, dù lúc đó chắc chắn đã trống.
+        .filter(t -> coversNow(start, end)
+            ? t.status == TableStatus.AVAILABLE
+            : t.status != TableStatus.RESERVED && t.status != TableStatus.UNAVAILABLE)
         .filter(t -> t.capacity >= guests)
         .filter(t -> !busy.contains(t.id))
         .sorted(Comparator.comparingInt((DiningTable t) -> t.capacity).thenComparing(t -> t.code))

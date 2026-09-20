@@ -7,6 +7,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
 import { discountForPoints, formatVnd, ORDER_TYPE_LABEL, POINTS_PER_DISCOUNT_UNIT, pointsForOrderTotal } from '../../lib/format';
+import OrderFlowSteps from '../../components/OrderFlowSteps';
+import '../../components/order-flow-steps.css';
 import './checkout-payment.css';
 import './loyalty-checkout-feedback.css';
 
@@ -38,6 +40,10 @@ export default function Checkout() {
   const [tableError, setTableError] = useState('');
   const [tableVerification, setTableVerification] = useState(false);
   const [verifiedTableCode, setVerifiedTableCode] = useState(null);
+  // Khách đã có bàn xác định (quét QR tại bàn hoặc đã có lịch đặt bàn đang hiệu lực) thì
+  // không cần tự gõ lại/bấm "Xác nhận" mã bàn nữa — ô nhập chỉ hiện khi CHƯA có bàn nào được
+  // xác nhận, hoặc khi khách chủ động bấm "Đổi mã bàn" (ví dụ ngồi nhầm bàn với bảng tên).
+  const [showTableInput, setShowTableInput] = useState(false);
   // Bàn được tự tra lại mỗi khi mã bàn trong giỏ đổi (kể cả tự động lúc vào trang), CỘNG với
   // khách có thể bấm "Xác nhận" tay ngay sau đó — hai lượt tra cứu cùng mã bàn chạy chồng lên
   // nhau. Trước đây kết quả lượt nào về SAU sẽ thắng, nên có lúc lượt cũ báo lỗi "Không tìm
@@ -399,6 +405,7 @@ export default function Checkout() {
   return (
     <div className="menu-layout">
       <div>
+        <OrderFlowSteps current="checkout" />
         <div className="section-head">
           <h2>Xác nhận đặt món</h2>
         </div>
@@ -420,20 +427,34 @@ export default function Checkout() {
 
           {orderType === 'DINE_IN' && (
             <div className="field" style={{ marginTop: 14 }}>
-              <label>Mã bàn (xem trên bàn hoặc mã QR)</label>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" />
-                <button type="button" className="btn dark" onClick={() => lookupTable(tableInput)}>
-                  Xác nhận
-                </button>
-              </div>
-              {tableError && <p className="warning">{tableError}</p>}
-              {tableInfo && (
-                <p className="ok">
-                  {activeTableOrder
-                    ? `${tableInfo.name} đang có đơn #${activeTableOrder.orderCode} chưa thanh toán — món bạn chọn sẽ được cộng vào đơn này.`
-                    : `Đã chọn ${tableInfo.name} (${tableInfo.status === 'AVAILABLE' ? 'còn trống' : 'đang có khách'})`}
-                </p>
+              {tableInfo && !tableError && !showTableInput ? (
+                // Bàn đã được xác định tự động (QR tại bàn hoặc lịch đặt bàn đang hiệu lực) —
+                // hệ thống đã biết bàn của khách nên không bắt gõ lại/bấm xác nhận thủ công nữa.
+                <div className="table-confirmed-card">
+                  <p className="ok">
+                    {activeTableOrder
+                      ? `${tableInfo.name} đang có đơn #${activeTableOrder.orderCode} chưa thanh toán — món bạn chọn sẽ được cộng vào đơn này.`
+                      : `Bàn của bạn: ${tableInfo.name} (${tableInfo.status === 'AVAILABLE' ? 'còn trống' : 'đang có khách'})`}
+                  </p>
+                  <button
+                    type="button"
+                    className="link-btn table-change-link"
+                    onClick={() => { setTableInput(tableInfo.code); setShowTableInput(true); }}
+                  >
+                    Không đúng bàn này? Đổi mã bàn
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label>Mã bàn (xem trên bàn hoặc mã QR)</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" />
+                    <button type="button" className="btn dark" onClick={() => { lookupTable(tableInput); setShowTableInput(false); }}>
+                      Xác nhận
+                    </button>
+                  </div>
+                  {tableError && <p className="warning">{tableError}</p>}
+                </>
               )}
               {!user && <p className="muted" style={{ marginTop: 8 }}>Bạn đang đặt món với tư cách khách. Đăng nhập để tích điểm cho đơn này.</p>}
             </div>

@@ -476,6 +476,10 @@ export default function TableReservation() {
           <p className="reservation-time-preview">
             Thời gian sử dụng: <b>{form.time} – {previewEnd}</b>
           </p>
+          <p className="reservation-picker-hint">
+            Bấm chọn 1 bàn bên dưới, sau đó điền thông tin và bấm “Gửi yêu cầu đặt bàn” ở cuối form —
+            bàn chỉ thực sự được giữ sau bước gửi yêu cầu đó.
+          </p>
 
           <div className="floor-tabs">
             {floors.map((item) => (
@@ -509,7 +513,7 @@ export default function TableReservation() {
                 >
                   <b>{table.name}</b>
                   <span>{table.capacity} chỗ</span>
-                  <small>{currentReservationTable && !changingTable ? 'Bàn hiện tại' : selected?.id === table.id ? 'Đã chọn' : visuallyAvailable ? 'Còn trống khung giờ này' : 'Đã có khách / không phù hợp'}</small>
+                  <small>{currentReservationTable && !changingTable ? 'Bàn hiện tại' : selected?.id === table.id ? 'Đang chọn — chưa gửi' : visuallyAvailable ? 'Còn trống khung giờ này' : 'Đã có khách / không phù hợp'}</small>
                 </button>
               );
             })}
