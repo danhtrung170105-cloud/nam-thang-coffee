@@ -4,6 +4,7 @@ import vn.namthang.order.domain.DiningTable;
 import vn.namthang.order.domain.CafeOrder;
 import vn.namthang.order.domain.OrderStatus;
 import vn.namthang.order.domain.PaymentStatus;
+import vn.namthang.order.domain.PaymentMethod;
 import vn.namthang.order.domain.TableStatus;
 import vn.namthang.order.repo.DiningTableRepository;
 import vn.namthang.order.repo.OrderRepository;
@@ -45,10 +46,10 @@ public class TableController {
   public ActiveOrder activeOrder(@PathVariable String code) {
     DiningTable table = repo.findByCode(code)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + code));
-    // "Đơn đang mở" để gọi thêm chỉ là bill TIỀN MẶT chưa thanh toán. Đơn online
-    // đang chờ cổng hoặc đơn đã PAID tuyệt đối không được cộng món miễn phí vào đó.
-    CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndStatusIn(table.id, PaymentStatus.PENDING,
-        List.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED))
+    // Chỉ bill tiền mặt ở trạng thái CONFIRMED (chưa bắt đầu pha) mới nhận món gọi thêm.
+    // Khi barista đã pha, checkout phải hiện như một đơn mới có lựa chọn thanh toán riêng.
+    CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodAndStatusInOrderByCreatedAtDesc(
+        table.id, PaymentStatus.PENDING, PaymentMethod.CASH, List.of(OrderStatus.CONFIRMED))
         .orElse(null);
     return new ActiveOrder(order != null, order == null ? null : order.code,
         order == null || order.paymentMethod == null ? null : order.paymentMethod.name());

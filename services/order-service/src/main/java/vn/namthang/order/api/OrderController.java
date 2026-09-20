@@ -66,7 +66,7 @@ public class OrderController {
     return orderService.addItems(id, body.items());
   }
 
-  /** Công khai cho khách quét QR tại bàn: món gọi thêm được gộp vào đơn còn mở của bàn. */
+  /** Công khai cho khách quét QR tại bàn: chỉ gộp vào bill tiền mặt chưa bắt đầu pha. */
   @PostMapping("/add-items-to-table")
   public CafeOrder addItemsToTable(@Valid @RequestBody AddItemsToTableRequest body) {
     return orderService.addItemsToActiveTable(body.tableCode(), body.items());

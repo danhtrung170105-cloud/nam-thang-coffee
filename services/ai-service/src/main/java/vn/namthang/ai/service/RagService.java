@@ -84,9 +84,12 @@ public class RagService {
 
   public Recommendation recommend(String query) {
     String text = query == null ? "" : query.toLowerCase(Locale.ROOT);
+    boolean wantsCoffee = text.contains("cà phê") || text.contains("cafe") || text.contains("coffee");
     List<ProductInfo> available = catalog.allProducts().stream().filter(ProductInfo::available).toList();
 
     List<ProductInfo> candidates = available.stream()
+        // "Tôi muốn chút cafe" phải chỉ nhận gợi ý thuộc cà phê, không lẫn bánh vì rẻ hơn.
+        .filter(p -> !wantsCoffee || isCoffee(p))
         .filter(p -> !text.contains("không cà phê") || !categoryIs(p, "cà phê"))
         .filter(p -> !(text.contains("ít ngọt") || text.contains("không đường"))
             || categoryIs(p, "trà") || categoryIs(p, "matcha") || categoryIs(p, "nước ép"))
@@ -101,7 +104,9 @@ public class RagService {
       candidates = candidates.stream().filter(p -> p.basePrice().compareTo(maxPrice) <= 0).toList();
     }
 
-    if (candidates.isEmpty()) candidates = available;
+    // Không được nới bộ lọc cà phê thành toàn menu: đó là nguyên nhân hỏi cà phê nhưng
+    // lại nhận bánh ngọt trong gợi ý. Với các tiêu chí khác, fallback toàn menu vẫn hợp lý.
+    if (candidates.isEmpty() && !wantsCoffee) candidates = available;
     List<ProductInfo> top = candidates.stream()
         .sorted(Comparator.comparing(ProductInfo::basePrice))
         .limit(3)
@@ -531,6 +536,12 @@ public class RagService {
 
   private boolean categoryIs(ProductInfo p, String name) {
     return p.category() != null && p.category().name() != null && p.category().name().equalsIgnoreCase(name);
+  }
+
+  private boolean isCoffee(ProductInfo p) {
+    String category = p.category() == null || p.category().name() == null ? "" : p.category().name();
+    String label = (p.name() + " " + category).toLowerCase(Locale.ROOT);
+    return label.contains("cà phê") || label.contains("cafe") || label.contains("coffee");
   }
 
   private BigDecimal extractPrice(String text) {

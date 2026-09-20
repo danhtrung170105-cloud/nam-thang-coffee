@@ -212,13 +212,19 @@ public class OrderService {
       // Trước đây orders.findAll().stream().filter(...) tải TOÀN BỘ đơn hàng (kèm items
       // EAGER) chỉ để kiểm tra 1 bàn có đơn đang mở không — thay bằng truy vấn có điều
       // kiện WHERE ở DB, tránh quét toàn bảng mỗi lần tạo đơn.
-      // Bill đã trả xong vẫn có thể đang được pha chế/phục vụ, nhưng không còn là bill
-      // mở: khách gọi thêm phải tạo một đơn mới và thanh toán riêng, không được cộng miễn phí.
-      CafeOrder existingActive = orders.findFirstByTable_IdAndPaymentStatusAndStatusIn(
-          selectedTable.id, PaymentStatus.PENDING, ACTIVE_STATUSES).orElse(null);
-      if (existingActive != null) {
-        throw ApiException.conflict("Bàn " + table.code + " đang có đơn #" + existingActive.code
-            + " chưa hoàn tất. Hãy gọi thêm món vào đơn hiện tại.");
+      // Chỉ một bill tiền mặt chưa bắt đầu pha mới được nhận món gọi thêm. Khi barista đã
+      // bấm pha (PREPARING trở đi), khách phải tạo bill mới để chọn thanh toán riêng.
+      CafeOrder mergeableBill = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodAndStatusInOrderByCreatedAtDesc(
+          selectedTable.id, PaymentStatus.PENDING, PaymentMethod.CASH, List.of(OrderStatus.CONFIRMED)).orElse(null);
+      if (mergeableBill != null) {
+        throw ApiException.conflict("Bàn " + table.code + " đang có đơn #" + mergeableBill.code
+            + " chưa bắt đầu pha. Hãy gọi thêm món vào đơn hiện tại.");
+      }
+      CafeOrder pendingOnlineBill = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodInAndStatusIn(
+          selectedTable.id, PaymentStatus.PENDING, ONLINE_PAYMENT_METHODS, ACTIVE_STATUSES).orElse(null);
+      if (pendingOnlineBill != null) {
+        throw ApiException.conflict("Bàn " + table.code + " đang chờ thanh toán online cho đơn #"
+            + pendingOnlineBill.code + ". Vui lòng hoàn tất hoặc hủy giao dịch trước.");
       }
       order.table = table;
     } else {
@@ -284,27 +290,18 @@ public class OrderService {
   @Transactional
   public CafeOrder addItems(Long orderId, List<ItemRequest> items) {
     CafeOrder order = get(orderId);
-    if (!ACTIVE_STATUSES.contains(order.status)) {
-      throw new IllegalStateException("Đơn đã kết thúc, không thể gọi thêm món");
-    }
-    if (order.paymentStatus == PaymentStatus.PAID) {
-      throw ApiException.conflict("Hóa đơn này đã thanh toán. Vui lòng tạo đơn mới và thanh toán cho món gọi thêm.");
-    }
-    if (ONLINE_PAYMENT_METHODS.contains(order.paymentMethod)) {
-      throw ApiException.conflict("Hóa đơn đang chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.");
+    if (order.status != OrderStatus.CONFIRMED || order.paymentStatus != PaymentStatus.PENDING
+        || order.paymentMethod != PaymentMethod.CASH) {
+      throw ApiException.conflict("Chỉ có thể gộp món khi đơn tiền mặt đang ở trạng thái Đã xác nhận, chưa bắt đầu pha. Vui lòng tạo đơn mới để thanh toán riêng.");
     }
     appendItems(order, items);
     recompute(order);
-    reopenBillForAddOns(order);
     orders.save(order);
     events.orderChanged(order);
     return order;
   }
 
-  /**
-   * Dành cho khách quét QR tại bàn. Một bàn chỉ có một đơn đang mở nên không bắt khách
-   * phải biết mã hoặc id đơn: hệ thống tự tìm đúng đơn và gộp món gọi thêm vào đó.
-   */
+  /** Dành cho khách quét QR tại bàn: chỉ bill tiền mặt CONFIRMED mới được gộp món. */
   @Transactional
   public CafeOrder addItemsToActiveTable(String tableCode, List<ItemRequest> items) {
     if (tableCode == null || tableCode.isBlank()) {
@@ -312,44 +309,14 @@ public class OrderService {
     }
     DiningTable table = tables.findByCode(tableCode.trim())
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + tableCode));
-    CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndStatusIn(
-        table.id, PaymentStatus.PENDING, ACTIVE_STATUSES)
-        .orElseThrow(() -> new IllegalStateException("Bàn " + table.code + " chưa có đơn đang phục vụ"));
-    if (ONLINE_PAYMENT_METHODS.contains(order.paymentMethod)) {
-      throw ApiException.conflict("Bàn đang chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.");
-    }
+    CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodAndStatusInOrderByCreatedAtDesc(
+        table.id, PaymentStatus.PENDING, PaymentMethod.CASH, List.of(OrderStatus.CONFIRMED))
+        .orElseThrow(() -> ApiException.conflict("Đơn của bàn đã bắt đầu pha hoặc đã thanh toán. Món gọi thêm cần tạo đơn mới để chọn thanh toán riêng."));
     appendItems(order, items);
     recompute(order);
-    reopenBillForAddOns(order);
     orders.save(order);
     events.orderChanged(order);
     return order;
-  }
-
-  /**
-   * Món gọi thêm luôn mở một đợt CONFIRMED độc lập, bất kể đợt cũ đang ở giai đoạn nào
-   * (đang pha, đã sẵn sàng, hay đã phục vụ) — để pha chế có thể bắt đầu pha món mới ngay,
-   * không phải chờ hay đụng vào các món đợt trước đang xử lý.
-   *
-   * TRƯỚC ĐÂY: chỉ reset order.status khi order đã SERVED. Nếu khách gọi thêm món lúc đơn
-   * đang PREPARING hoặc READY (đợt 1 chưa phục vụ xong), order.status vẫn giữ nguyên
-   * PREPARING/READY trong khi món mới có itemStatus = CONFIRMED. Vì transition() so khớp
-   * theo order.status (không phải theo itemStatus của từng món), pha chế bấm "Bắt đầu pha
-   * chế" cho món mới sẽ bị chặn với lỗi "Không thể chuyển đơn từ PREPARING sang PREPARING" —
-   * món gọi thêm bị kẹt, không pha được, cho tới khi đợt 1 phục vụ xong. Giờ luôn reset về
-   * CONFIRMED bất kể đợt trước đang ở đâu; món đợt trước giữ nguyên itemStatus của nó nên
-   * không bị pha lại hay phục vụ lại.
-   */
-  private void reopenBillForAddOns(CafeOrder order) {
-    boolean wasServed = order.status == OrderStatus.SERVED;
-    boolean midFlight = order.status == OrderStatus.PREPARING || order.status == OrderStatus.READY;
-    if (!wasServed && !midFlight) return;
-    order.status = OrderStatus.CONFIRMED;
-    if (wasServed && order.table != null) {
-      order.table.status = TableStatus.OCCUPIED;
-      tables.save(order.table);
-      events.tableChanged(order.table);
-    }
   }
 
   private void appendItems(CafeOrder order, List<ItemRequest> items) {
