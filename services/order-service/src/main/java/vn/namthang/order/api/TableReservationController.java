@@ -379,12 +379,12 @@ public class TableReservationController {
     if (activeOrders.isEmpty()) {
       throw ApiException.conflict("Không tìm thấy phiên gọi món đang mở tại bàn hiện tại");
     }
-    // Khách chỉ tự đổi vị trí trước khi quán bắt đầu pha, hoặc khi toàn bộ món đã pha xong.
-    // Chỉ cần một món đang PREPARING là phải nhờ nhân viên để tránh giao nhầm bàn.
+    // Khách chỉ tự đổi vị trí trước khi pha chế xác nhận bắt đầu, hoặc khi toàn bộ món
+    // đã pha xong. Chỉ cần một món đang PREPARING là phải nhờ nhân viên để tránh giao nhầm bàn.
     boolean isBrewing = activeOrders.stream().anyMatch(order -> order.status == OrderStatus.PREPARING
         || order.items.stream().anyMatch(item -> item.itemStatus == OrderStatus.PREPARING));
     if (isBrewing) {
-      throw ApiException.conflict("Đơn đang được pha. Vui lòng nhờ nhân viên hỗ trợ đổi vị trí để tránh giao nhầm món.");
+      throw ApiException.conflict("Đơn đã được xác nhận pha chế. Vui lòng báo nhân viên hỗ trợ đổi vị trí để tránh giao nhầm món.");
     }
     activeOrders.forEach(order -> {
       order.table = newTable;

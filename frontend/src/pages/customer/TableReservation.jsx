@@ -42,6 +42,10 @@ const currentDineInOrder = (orders, currentTableCode) => {
     normalizeTableCode(order.table?.code || order.table?.name) === normalizedCurrentTable
   ) || null;
 };
+// Barista xác nhận bắt đầu pha sẽ chuyển đơn hoặc ít nhất một món sang PREPARING.
+// Đừng chỉ dựa vào trạng thái tổng của bill vì đơn có thể chứa các món ở các bước khác nhau.
+const isBrewingOrder = (order) => order?.status === 'PREPARING'
+  || (order?.items || []).some((item) => item.itemStatus === 'PREPARING');
 const reservationTableCode = (reservation) =>
   reservation?.tableCode || reservation?.tableName?.match(/T\d+/i)?.[0]?.toUpperCase() || null;
 
@@ -407,6 +411,14 @@ export default function TableReservation() {
     });
   };
 
+  const startTableChange = () => {
+    if (isBrewingOrder(activeDineInOrder)) {
+      push('Đơn đã được xác nhận pha chế. Vui lòng báo nhân viên hỗ trợ đổi vị trí để tránh giao nhầm món.', 'error');
+      return;
+    }
+    edit('table');
+  };
+
   const startContactEdit = () => {
     if (!activeReservation) return;
     if (editingContact) {
@@ -559,7 +571,7 @@ export default function TableReservation() {
             {activeDineInOrder ? (
               <div>
                 <button onClick={startContactEdit}>Sửa thông tin</button>
-                <button onClick={() => edit('table')}>Đổi vị trí</button>
+                <button onClick={startTableChange}>Đổi vị trí</button>
                 <button onClick={cancel} disabled={cancelling}>
                   {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
                 </button>
