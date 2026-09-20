@@ -126,6 +126,25 @@ export default function WaiterTables() {
     });
   };
 
+  // FIX (bấm "Đặt lại bàn" nhưng thẻ vẫn hiện đơn cũ mãi): dùng cho thẻ bàn đang hiện 1 đơn
+  // chưa thanh toán dù bàn đã ở trạng thái Trống (vd sau khi bàn được đặt lại 1 lần mà đơn
+  // vẫn còn treo) — freeTable() ở trên chỉ đổi status, nếu bàn đã sẵn Trống thì coi như không
+  // làm gì. release() gọi endpoint mới: vừa đặt bàn về trống, vừa gỡ đơn khỏi bàn (đơn KHÔNG
+  // bị huỷ, vẫn xem/thanh toán được qua "Xem chi tiết đơn" hoặc trang thu ngân) để thẻ bàn
+  // chuyển hẳn về giao diện bàn trống như các bàn chưa ai đặt.
+  const releaseTable = async (table) => {
+    if (!window.confirm(`Đặt lại ${table.name} về trạng thái trống? Hóa đơn hiện có sẽ được giữ nguyên để tiếp tục theo dõi/thanh toán.`)) return;
+    return runAction(`reset:${table.id}`, async () => {
+      try {
+        await api.patch(`/tables/${table.id}/release`);
+        push(`${table.name} đã sẵn sàng nhận khách mới`, 'success');
+        await load();
+      } catch (err) {
+        push(err.message || 'Không thể cập nhật bàn', 'error');
+      }
+    });
+  };
+
   const checkInReservation = async (reservation) => runAction(`check-in:${reservation.code}`, async () => {
     try {
       await api.post(`/reservations/${reservation.code}/check-in`);
@@ -276,21 +295,11 @@ export default function WaiterTables() {
                       </div>
                       <StatusPill status={order.status} />
                     </div>
-                    {order.status === 'READY' && (
-                      <button className="btn dark" style={{ width: '100%', marginTop: 8 }} disabled={isAnyActionBusy} onClick={() => serve(order.id)}>
-                        {servingOrder && <LoaderCircle className="spin" size={14} />} {servingOrder ? 'Đang cập nhật…' : 'Đã phục vụ'}
-                      </button>
-                    )}
-                    {order.status === 'SERVED' && (
-                      <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-                        Đang chờ thu ngân thanh toán. Sau khi hoàn tất, bàn sẽ chuyển sang “Đang dọn dẹp” để đặt lại.
-                      </p>
-                    )}
-                    <button className="btn" style={{ width: '100%', marginTop: 8 }} disabled={isAnyActionBusy} onClick={() => freeTable(t)}>
-                      {resettingTable && <LoaderCircle className="spin" size={14} />} {resettingTable ? 'Đang đặt lại…' : 'Đặt lại bàn'}
-                    </button>
                     <button className="link-btn" style={{ display: 'block', marginTop: 8, fontSize: 12 }} onClick={() => navigate(`/don-hang/${order.code}`)}>
                       Xem chi tiết đơn
+                    </button>
+                    <button className="btn" style={{ width: '100%', marginTop: 8 }} disabled={isAnyActionBusy} onClick={() => releaseTable(t)}>
+                      {resettingTable && <LoaderCircle className="spin" size={14} />} {resettingTable ? 'Đang đặt lại…' : 'Đặt lại bàn'}
                     </button>
                   </>
                 ) : t.status === 'AVAILABLE' ? (

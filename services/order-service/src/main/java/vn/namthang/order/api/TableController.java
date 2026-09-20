@@ -13,8 +13,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 
 /** Tương đương bản gốc (vn.namthang.api.TableController) — path/quyền giữ nguyên. */
@@ -29,6 +31,31 @@ public class TableController {
     this.repo = repo;
     this.orders = orders;
     this.events = events;
+  }
+
+  // FIX (nhan vien bam "Dat lai ban" nhung the van hien don cu mai): setStatus() ben duoi
+  // chi doi field status, khong dong gi toi don - neu ban da o trang thai AVAILABLE san (vd
+  // sau 1 lan dat lai truoc do) ma van con don CHUA thanh toan dinh vao ban, PATCH status
+  // AVAILABLE -> AVAILABLE la no-op, the bam nut xong khong doi gi ca. release() ben duoi
+  // vua dat ban ve trong VUA go don (neu co) khoi ban - don KHONG bi huy/doi trang thai, van
+  // giu nguyen de thu ngan tiep tuc theo doi/thanh toan qua trang chi tiet don, chi khong con
+  // gan voi ban nay de so do ban khong hien don cu treo mai tren 1 ban da duoc dat lai.
+  private static final Set<OrderStatus> ACTIVE_STATUSES =
+      EnumSet.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED);
+
+  @PatchMapping("/{id}/release")
+  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  public DiningTable release(@PathVariable Long id) {
+    DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
+    table.status = TableStatus.AVAILABLE;
+    repo.save(table);
+    orders.findFirstByTable_IdAndStatusIn(id, ACTIVE_STATUSES).ifPresent(order -> {
+      order.table = null;
+      orders.save(order);
+      events.orderChanged(order);
+    });
+    events.tableChanged(table);
+    return table;
   }
 
   public record AvailableTable(Long id, String code, String name, int capacity, int floor, TableStatus status) {}
