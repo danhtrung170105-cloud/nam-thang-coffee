@@ -254,7 +254,7 @@ export default function CommunityMemories() {
     setForm(emptyForm);
     setFormOpen(true);
   };
-  const canSubmitMemory = user?.role === "CUSTOMER";
+  const canSubmitMemory = ["CUSTOMER", "MANAGER", "OWNER"].includes(user?.role);
   return (
     <section className="community-memories">
       <div className="community-hero">
@@ -289,7 +289,7 @@ export default function CommunityMemories() {
           <span className="memory-role-note">
             {language === "en"
               ? "Only customer accounts can share memories"
-              : "Chỉ tài khoản khách hàng có thể chia sẻ kỷ niệm"}
+              : "Chỉ khách hàng, quản lý và chủ quán có thể chia sẻ kỷ niệm"}
           </span>
         ) : (
           <Link to="/dang-nhap">{language === "en" ? "Sign in to share →" : "Đăng nhập để chia sẻ →"}</Link>

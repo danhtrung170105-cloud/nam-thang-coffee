@@ -45,7 +45,7 @@ public class CustomerMemoryController {
   }
 
   @PostMapping
-  @PreAuthorize("hasRole('CUSTOMER')")
+  @PreAuthorize("hasAnyRole('CUSTOMER','MANAGER','OWNER')")
   public MemoryResponse create(@AuthenticationPrincipal CurrentUser principal, @RequestBody MemoryRequest body) {
     User author = current(principal);
     if (memories.countByAuthorIdAndCreatedAtAfter(author.id, Instant.now().minus(24, ChronoUnit.HOURS)) >= 3) {
