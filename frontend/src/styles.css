@@ -345,6 +345,7 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
 .table-reservation-info:last-child { margin-bottom: 0; }
 .table-reservation-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .table-reservation-actions .btn { display:flex; align-items:center; justify-content:center; min-height:54px; width:100%; padding:8px; text-align:center; }
+.table-reservation-actions .btn:only-child { grid-column: 1 / -1; }
 .dine-table.table-reminder-due { border-color: #edcda1; background: #fffaf4; }
 .reservation-reminder-badge { display: flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 11px; font-weight: 800; color: #a3382f; }
 .order-card { background: #fff; border-top: 3px solid #d89a6e; text-align: left; }
