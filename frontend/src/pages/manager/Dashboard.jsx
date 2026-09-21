@@ -155,7 +155,7 @@ export default function Dashboard() {
         </div>
         <div className="stat">
           <span>TỔNG ĐƠN</span>
-          <h2>{data.summary.ordersTotal}</h2>
+          <h2>{data.summary.totalOrders}</h2>
           <em>{data.summary.ordersToday} đơn hôm nay</em>
         </div>
         <div className="stat">
@@ -165,6 +165,19 @@ export default function Dashboard() {
         <div className="stat">
           <span>NGUYÊN LIỆU SẮP HẾT</span>
           <h2 style={{ color: data.summary.lowStockItems > 0 ? 'var(--warn)' : undefined }}>{data.summary.lowStockItems}</h2>
+        </div>
+      </div>
+
+      <div className="work-stats" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: -12 }}>
+        <div className="stat">
+          <span>DOANH THU TUẦN NÀY</span>
+          <h2>{formatVnd(data.summary.revenueThisWeek)}</h2>
+          <em>Tính từ thứ Hai</em>
+        </div>
+        <div className="stat">
+          <span>DOANH THU THÁNG NÀY</span>
+          <h2>{formatVnd(data.summary.revenueThisMonth)}</h2>
+          <em>Tính từ ngày 1</em>
         </div>
       </div>
 

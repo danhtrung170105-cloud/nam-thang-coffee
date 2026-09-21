@@ -12,7 +12,8 @@ import java.util.List;
  */
 public class DashboardDtos {
   public record Summary(
-      BigDecimal revenueToday, BigDecimal revenueTotal, long ordersToday, long totalOrders,
+      BigDecimal revenueToday, BigDecimal revenueThisWeek, BigDecimal revenueThisMonth,
+      BigDecimal revenueTotal, long ordersToday, long totalOrders,
       long activeOrders, int lowStockItems, int totalCustomers) {}
 
   public record DayRevenue(String day, BigDecimal revenue, long orderCount) {}

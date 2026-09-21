@@ -9,10 +9,12 @@ import vn.namthang.order.repo.OrderRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -66,6 +68,17 @@ public class DashboardService {
     BigDecimal revenueToday = completed.stream()
         .filter(o -> o.createdAt.isAfter(todayStart.toInstant()))
         .map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
+    // Tuần tính từ thứ Hai (chuẩn VN), tháng tính từ ngày 1 — cùng múi giờ Asia/Ho_Chi_Minh
+    // như todayStart để tránh lệch ranh giới ngày do UTC.
+    ZonedDateTime weekStart = todayStart.toLocalDate()
+        .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay(ZONE);
+    ZonedDateTime monthStart = todayStart.toLocalDate().withDayOfMonth(1).atStartOfDay(ZONE);
+    BigDecimal revenueThisWeek = completed.stream()
+        .filter(o -> o.createdAt.isAfter(weekStart.toInstant()))
+        .map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal revenueThisMonth = completed.stream()
+        .filter(o -> o.createdAt.isAfter(monthStart.toInstant()))
+        .map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
     BigDecimal revenueTotal = completed.stream().map(o -> o.total).reduce(BigDecimal.ZERO, BigDecimal::add);
     long ordersToday = all.stream().filter(o -> o.createdAt.isAfter(todayStart.toInstant())).count();
     // FIX 2 (theo yêu cầu): "ĐƠN ĐANG XỬ LÝ" trước đây đếm MỌI đơn chưa COMPLETED/CANCELLED —
@@ -80,7 +93,7 @@ public class DashboardService {
         .count();
 
     Summary summary = new Summary(
-        revenueToday, revenueTotal, ordersToday, all.size(), activeOrders,
+        revenueToday, revenueThisWeek, revenueThisMonth, revenueTotal, ordersToday, all.size(), activeOrders,
         (int) inventoryClient.lowStockCount(), (int) identityClient.countByRole("CUSTOMER"));
 
     List<DayRevenue> revenueByDay = buildRevenueByDay(completed, days, endDate);
