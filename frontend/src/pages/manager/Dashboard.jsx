@@ -26,18 +26,36 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [insight, setInsight] = useState('');
   const [dashboardError, setDashboardError] = useState(false);
+  const [dashboardRetry, setDashboardRetry] = useState(0);
   const [live, setLive] = useState({ tables: [], orders: [], reservations: [] });
   const navigate = useNavigate();
 
   useEffect(() => {
+    let active = true;
+    let retryTimer;
     setDashboardError(false);
-    api.get('/dashboard', { days, endDate })
-      .then(setData)
-      .catch(() => {
+    const loadDashboard = async (attempt = 0) => {
+      try {
+        // Render có thể đánh thức order-service trong lần đầu quản lý mở dashboard.
+        // Làm nóng trước rồi thử lại vài lần để không hiện lỗi giả khi service vẫn đang lên.
+        await api.warmOrderService();
+        const response = await api.get('/dashboard', { days, endDate });
+        if (!active) return;
+        setData(response);
+        setDashboardError(false);
+      } catch {
+        if (!active) return;
+        if (attempt < 2) {
+          retryTimer = window.setTimeout(() => loadDashboard(attempt + 1), 3000);
+          return;
+        }
         setData(null);
         setDashboardError(true);
-      });
-  }, [days, endDate]);
+      }
+    };
+    loadDashboard();
+    return () => window.clearTimeout(retryTimer);
+  }, [days, endDate, dashboardRetry]);
 
   useEffect(() => {
     api.get('/ai/insight').then((r) => setInsight(r.insight)).catch(() => {});
@@ -70,8 +88,9 @@ export default function Dashboard() {
           <AlertTriangle size={28} style={{ color: 'var(--warn)' }} />
           <h2 style={{ marginTop: 12 }}>Chưa thể tải số liệu quản trị</h2>
           <p className="empty" style={{ marginTop: 8 }}>
-            Dịch vụ đơn hàng của hệ thống chưa sẵn sàng. Vui lòng thử lại sau hoặc liên hệ quản trị viên.
+            Chưa kết nối được dữ liệu đơn hàng. Dịch vụ có thể vừa khởi động, vui lòng tải lại để thử lần nữa.
           </p>
+          <button className="btn dark" style={{ marginTop: 16 }} onClick={() => setDashboardRetry((value) => value + 1)}>Tải lại số liệu</button>
         </div>
       </StaffShell>
     );
