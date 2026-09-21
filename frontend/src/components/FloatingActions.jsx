@@ -1,5 +1,5 @@
 import { ArrowUp, ArrowUpRight, Bot, Mail, MessageCircle, Music, Phone, Send, Sparkles, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { ambientTrackCredit, isAmbientPlaying, toggleAmbientSound } from '../lib/ambientSound';
@@ -24,6 +24,10 @@ export default function FloatingActions() {
   const [aiQuantity, setAiQuantity] = useState(1);
   const [musicOn, setMusicOn] = useState(false);
   const [showHint, setShowHint] = useState(false);
+  // MỚI: khung chat mini không tự cuộn xuống tin nhắn mới nhất — khách phải tự kéo xuống
+  // mỗi lần AI trả lời, dễ tưởng nhầm là trợ lý không phản hồi. Cuộn xuống đáy mỗi khi có
+  // tin nhắn mới hoặc lúc đang hiện hiệu ứng "đang gõ".
+  const aiDialogueRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 420);
@@ -35,6 +39,11 @@ export default function FloatingActions() {
   useEffect(() => {
     setMusicOn(isAmbientPlaying());
   }, []);
+
+  useEffect(() => {
+    const el = aiDialogueRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [aiMessages, aiLoading]);
 
   const handleToggleMusic = async () => {
     const nowPlaying = await toggleAmbientSound();
@@ -91,7 +100,7 @@ export default function FloatingActions() {
     {aiOpen && <section className="ai-popover" aria-label="Trợ lý chọn món">
       <button className="contact-close" onClick={() => setAiOpen(false)} aria-label="Đóng"><X size={17} /></button>
       <div className="ai-popover-head"><span><Bot size={19} /></span><div><b>Năm Tháng AI</b><small><i /> Trợ lý chọn món đang sẵn sàng</small></div></div>
-      <div className={`ai-mini-dialogue${aiMessages.length ? ' has-messages' : ''}`}>
+      <div className={`ai-mini-dialogue${aiMessages.length ? ' has-messages' : ''}`} ref={aiDialogueRef}>
         {!aiMessages.length && <div className="ai-mini-empty"><span><Sparkles size={20} /></span><b>Hôm nay bạn muốn uống gì?</b><p>Nói về khẩu vị, tâm trạng hoặc khoảng giá — mình sẽ gợi ý món phù hợp.</p></div>}
         {aiMessages.map((item, index) => <div className={`ai-mini-message ${item.role}`} key={`${item.role}-${index}`}>
           {item.role === 'ai' && <span className="ai-mini-avatar" aria-hidden="true"><Bot size={14} /></span>}
