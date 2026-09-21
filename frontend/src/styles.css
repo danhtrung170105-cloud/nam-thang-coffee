@@ -357,6 +357,8 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
 .order-card footer { border-top: 1px solid var(--line); padding-top: 11px; margin-top: 15px; gap: 8px; flex-wrap: wrap; }
 .order-card footer button { background: var(--brown); color: #fff; padding: 9px 13px; border-radius: 7px; font-size: 12px; font-weight: 600; }
 .order-card footer button.ghost { background: #f1e8df; color: var(--brown); }
+.order-card footer button.danger { background: #f9d9d9; color: #a3382f; }
+.order-card footer button.danger:hover { background: #f3c6c6; }
 .status-pill { font-size: 10px; padding: 5px 9px; border-radius: 20px; background: #f1e5d8; color: #85583a; font-weight: 700; }
 .status-pill.PREPARING { background: #fbe7b8; color: #856100; }
 .status-pill.READY { background: #cbeadb; color: #1e6a48; }

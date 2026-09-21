@@ -54,8 +54,14 @@ public class OrderService {
     TRANSITIONS.put(OrderStatus.CONFIRMED, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.PREPARING, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER),
         OrderStatus.CANCELLED, EnumSet.of(Role.MANAGER, Role.CASHIER, Role.OWNER)));
+    // MỚI (huỷ khi bấm nhầm "Bắt đầu pha chế"): cho phép huỷ cả khi đơn đang PREPARING,
+    // không chỉ từ CONFIRMED như trước — dành cho lúc pha chế bấm nhầm nút nhưng CHƯA
+    // thật sự pha món, để tránh đơn treo ở "Đang pha chế" làm khách hiểu nhầm là đang
+    // được làm. Hệ thống không thể tự biết barista đã động tay pha hay chưa nên tin vào
+    // phán đoán của người bấm — giống các cơ chế ghi đè thủ công khác trong hệ thống.
     TRANSITIONS.put(OrderStatus.PREPARING, Map.<OrderStatus, Set<Role>>of(
-        OrderStatus.READY, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER)));
+        OrderStatus.READY, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER),
+        OrderStatus.CANCELLED, EnumSet.of(Role.BARISTA, Role.CASHIER, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.READY, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.SERVED, EnumSet.of(Role.CASHIER, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.SERVED, Map.<OrderStatus, Set<Role>>of(
@@ -477,10 +483,11 @@ public class OrderService {
       }
     }
     if (target == OrderStatus.CANCELLED) {
-      // MỚI (mục 11 — hoàn kho khi hủy đơn trước khi chế biến): TRANSITIONS chỉ cho phép
-      // CANCELLED từ source=CONFIRMED (xem khai báo TRANSITIONS ở đầu file), nên toàn bộ
-      // kitchenItems ở đây chắc chắn chưa từng chuyển PREPARING — nguyên liệu đã trừ lúc
-      // đặt hàng nhưng chưa ai vật lý pha, hoàn lại được an toàn.
+      // Hoàn kho khi hủy đơn: nguyên liệu đã bị trừ ngay lúc đặt hàng (xem create()/
+      // appendItems()), không phải lúc pha chế — nên hoàn lại đúng bằng số đã trừ là an
+      // toàn dù hủy từ CONFIRMED (chưa ai đụng vào) hay từ PREPARING (huỷ do bấm nhầm
+      // "Bắt đầu pha chế", xem khai báo TRANSITIONS ở đầu file — hệ thống tin vào phán
+      // đoán của người bấm rằng món CHƯA thực sự được pha).
       inventory.refund(kitchenItems, order.code);
       if (order.table != null) {
         order.table.status = TableStatus.AVAILABLE;

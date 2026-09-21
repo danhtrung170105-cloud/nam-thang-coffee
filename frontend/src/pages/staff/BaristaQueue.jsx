@@ -13,7 +13,11 @@ import { staffNavForRole } from './nav';
 
 const COLUMNS = [
   { status: 'CONFIRMED', title: 'Chờ pha chế', action: 'PREPARING', actionLabel: 'Bắt đầu pha chế' },
-  { status: 'PREPARING', title: 'Đang pha chế', action: 'READY', actionLabel: 'Hoàn thành' },
+  // MỚI: thêm huỷ ở cột "Đang pha chế" — dành cho lúc bấm nhầm "Bắt đầu pha chế" nhưng
+  // CHƯA thật sự pha món, để không treo đơn khiến khách tưởng đang được làm (xem
+  // OrderService.TRANSITIONS — huỷ từ PREPARING vẫn hoàn kho đúng vì kho chỉ bị trừ lúc
+  // đặt hàng, không phải lúc pha).
+  { status: 'PREPARING', title: 'Đang pha chế', action: 'READY', actionLabel: 'Hoàn thành', cancelAction: 'CANCELLED', cancelLabel: 'Hủy' },
   { status: 'READY', title: 'Sẵn sàng phục vụ', action: null, actionLabel: null },
 ];
 
@@ -131,7 +135,12 @@ export default function BaristaQueue() {
         }
       }
       await api.patch(`/orders/${orderId}/status`, null, { value: status });
-      push(status === 'PREPARING' ? 'Bắt đầu pha chế' : 'Món đã sẵn sàng', 'success');
+      push(
+        status === 'PREPARING' ? 'Bắt đầu pha chế'
+          : status === 'CANCELLED' ? 'Đã huỷ đơn — nguyên liệu đã được hoàn lại kho'
+          : 'Món đã sẵn sàng',
+        'success'
+      );
       load();
     } catch (err) {
       const inventoryConnectionError = status === 'PREPARING' && err.status === 401 && /yêu cầu.*đăng nhập/i.test(err.message || '');
@@ -141,6 +150,17 @@ export default function BaristaQueue() {
     } finally {
       setAdvancingOrderId(null);
     }
+  };
+
+  // Huỷ khi bấm nhầm "Bắt đầu pha chế": xác nhận lại rõ ràng vì đây là hành động khó undo
+  // (đơn quay về trạng thái đã huỷ, khách sẽ thấy đơn bị huỷ) — chỉ dùng khi CHƯA pha món.
+  const cancelPreparing = (order) => {
+    if (advancingOrderId) return;
+    const confirmed = window.confirm(
+      `Huỷ đơn #${order.code}?\n\nChỉ dùng khi bấm NHẦM "Bắt đầu pha chế" và chưa thật sự pha món này. Đơn sẽ chuyển sang đã huỷ, nguyên liệu được hoàn lại kho, và khách sẽ thấy đơn bị huỷ.`
+    );
+    if (!confirmed) return;
+    advance(order.id, 'CANCELLED');
   };
 
   if (orders === null) return <StaffShell navItems={navItems}><Loading /></StaffShell>;
@@ -201,6 +221,11 @@ export default function BaristaQueue() {
                   {o.note && <p className="warning" style={{ fontSize: 12, marginTop: 8 }}>Ghi chú: {o.note}</p>}
                   <footer>
                     <button className="ghost" onClick={() => { if (!printTicket(o)) push('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên rồi thử lại.', 'error'); }}><Printer size={14} /> In phiếu</button>
+                    {col.cancelAction && (
+                      <button className="danger" disabled={advancingOrderId === o.id} onClick={() => cancelPreparing(o)}>
+                        {col.cancelLabel}
+                      </button>
+                    )}
                     {col.action && (
                       <button disabled={advancingOrderId === o.id} onClick={() => advance(o.id, col.action)}>
                         {advancingOrderId === o.id && <LoaderCircle className="spin" size={14} />}
