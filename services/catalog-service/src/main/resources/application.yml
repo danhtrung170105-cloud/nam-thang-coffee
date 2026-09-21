@@ -19,6 +19,12 @@ spring:
       properties:
         spring.json.add.type.headers: false
 
+# MỚI: gọi inventory-service để biết món nào hết nguyên liệu (xem catalog.service.InventoryClient).
+# Đặt INVENTORY_SERVICE_URL trên Render giống hệt biến đã cấu hình cho order-service.
+services:
+  inventory-base-url: ${INVENTORY_SERVICE_URL:http://localhost:8084}
+  inventory-render-fallback-url: ${INVENTORY_RENDER_FALLBACK_URL:https://namthang-inventory.onrender.com}
+
 app:
   jwt:
     secret: ${JWT_SECRET:namthang-dev-secret-change-me}

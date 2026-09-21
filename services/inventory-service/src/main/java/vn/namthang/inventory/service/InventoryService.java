@@ -95,4 +95,23 @@ public class InventoryService {
   public List<Ingredient> lowStock() {
     return ingredients.findAll().stream().filter(i -> i.stock.compareTo(i.reorderLevel) <= 0).toList();
   }
+
+  /**
+   * MỚI (hết hàng tự động theo công thức + tồn kho): món nào có khai báo công thức
+   * (RecipeItem) mà tồn hiện tại không đủ pha 1 phần thì coi là hết hàng — dùng để
+   * catalog-service tự ẩn khỏi thực đơn khách, KHÔNG cần nhân viên tắt tay. Món chưa
+   * khai báo công thức thì không nằm trong tập này (không quản lý theo kho, giữ
+   * nguyên hành vi cũ — chỉ phụ thuộc nút bật/tắt thủ công của nhân viên).
+   */
+  public java.util.Set<Long> outOfStockProductIds() {
+    Map<Long, List<RecipeItem>> byProduct = recipeItems.findAll().stream()
+        .collect(java.util.stream.Collectors.groupingBy(r -> r.productId));
+    java.util.Set<Long> outOfStock = new java.util.HashSet<>();
+    byProduct.forEach((productId, recipe) -> {
+      boolean enoughForOnePortion = recipe.stream()
+          .allMatch(r -> r.ingredient.stock.compareTo(r.qtyPerUnit) >= 0);
+      if (!enoughForOnePortion) outOfStock.add(productId);
+    });
+    return outOfStock;
+  }
 }

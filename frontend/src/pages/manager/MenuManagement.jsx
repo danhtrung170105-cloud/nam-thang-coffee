@@ -23,12 +23,17 @@ export default function MenuManagement() {
   // catalog-service cũng hay cold-start như inventory — không có cờ này thì bấm Lưu/Xoá/Thêm
   // xong màn hình đứng im, dễ tưởng bấm chưa trúng và bấm lặp lại nhiều lần.
   const [submitting, setSubmitting] = useState(false);
+  const [outOfStockIds, setOutOfStockIds] = useState(new Set());
   const { push } = useToast();
 
   const load = () => {
     api.get('/categories').then(setCategories).catch(() => setCategories([]));
     api.get('/products').then(setProducts).catch(() => setProducts([]));
     api.get('/toppings').then(setToppings).catch(() => setToppings([]));
+    // MỚI: món nào đang tự động ẩn khỏi thực đơn khách do thiếu nguyên liệu (khác nút
+    // "Đánh dấu hết hàng" thủ công) — xem InventoryController.outOfStockProducts().
+    // Lỗi (kho chưa sẵn sàng...) thì bỏ qua, không chặn trang quản lý món.
+    api.get('/inventory/out-of-stock-products').then((ids) => setOutOfStockIds(new Set(ids || []))).catch(() => setOutOfStockIds(new Set()));
   };
 
   useEffect(load, []);
@@ -271,6 +276,11 @@ export default function MenuManagement() {
                         <button className={`btn ${p.available ? '' : 'danger'}`} onClick={() => toggleAvailable(p)} disabled={submitting} title={p.available ? 'Ẩn món này khỏi thực đơn khách' : 'Đưa món trở lại thực đơn khách'}>
                           {p.available ? <><EyeOff size={13} /> Đánh dấu hết hàng</> : <><Eye size={13} /> Bán lại</>}
                         </button>
+                        {p.available && outOfStockIds.has(p.id) && (
+                          <span className="catalog-availability sold-out" style={{ marginLeft: 6 }} title="Tồn kho nguyên liệu hiện không đủ pha 1 phần nên món đang tự ẩn khỏi thực đơn khách, dù bạn chưa tắt tay. Kiểm tra lại tồn kho ở trang Quản lý kho nếu thấy sai.">
+                            Hết nguyên liệu (tự động)
+                          </span>
+                        )}
                       </td>
                       <td style={{ display: 'flex', gap: 6 }}>
                         <button className="round" onClick={() => openEdit(p)} disabled={submitting}>

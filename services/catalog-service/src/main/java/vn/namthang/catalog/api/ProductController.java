@@ -9,11 +9,13 @@ import vn.namthang.catalog.kafka.CatalogEventsProducer;
 import vn.namthang.catalog.repo.CategoryRepository;
 import vn.namthang.catalog.repo.ProductRepository;
 import vn.namthang.catalog.repo.ProductSizeRepository;
+import vn.namthang.catalog.service.InventoryClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 
 /**
  * Giữ nguyên y hệt bản gốc (vn.namthang.api.ProductController), chỉ thêm gọi
@@ -28,13 +30,15 @@ public class ProductController {
   private final ProductSizeRepository sizeRepo;
   private final CategoryRepository categoryRepo;
   private final CatalogEventsProducer events;
+  private final InventoryClient inventory;
 
   public ProductController(ProductRepository repo, ProductSizeRepository sizeRepo, CategoryRepository categoryRepo,
-      CatalogEventsProducer events) {
+      CatalogEventsProducer events, InventoryClient inventory) {
     this.repo = repo;
     this.sizeRepo = sizeRepo;
     this.categoryRepo = categoryRepo;
     this.events = events;
+    this.inventory = inventory;
   }
 
   @GetMapping
@@ -42,9 +46,15 @@ public class ProductController {
       @RequestParam(required = false) Long categoryId,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) Boolean available) {
+    // MỚI: khi trả thực đơn cho khách (available=true), ẩn thêm những món tuy nhân viên
+    // chưa tắt tay (p.available vẫn true) nhưng tồn kho hiện không đủ pha 1 phần theo
+    // công thức — xem InventoryClient. Các lời gọi không truyền available=true (trang
+    // quản lý) không bị lọc, để nhân viên luôn thấy đủ mọi món mà quản lý.
+    Set<Long> outOfStock = Boolean.TRUE.equals(available) ? inventory.outOfStockProductIds() : Set.of();
     return repo.findAllBy().stream()
         .filter(p -> categoryId == null || (p.category != null && p.category.id.equals(categoryId)))
         .filter(p -> available == null || p.available == available)
+        .filter(p -> !outOfStock.contains(p.id))
         .filter(p -> q == null || q.isBlank()
             || p.name.toLowerCase().contains(q.toLowerCase())
             || (p.description != null && p.description.toLowerCase().contains(q.toLowerCase())))

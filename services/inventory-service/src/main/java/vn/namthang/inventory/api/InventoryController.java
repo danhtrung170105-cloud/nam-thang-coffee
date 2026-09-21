@@ -58,6 +58,17 @@ public class InventoryController {
     return inventoryService.lowStock();
   }
 
+  /**
+   * MỚI: cho trang Quản lý thực đơn (nhân viên) biết món nào đang tự động ẩn khỏi thực
+   * đơn khách do thiếu nguyên liệu (khác với nút "Đánh dấu hết hàng" thủ công), để không
+   * bị bất ngờ khi thấy món "biến mất" dù chưa ai bấm tắt — ví dụ do nhập sai số liệu
+   * tồn kho. Nhân viên vẫn luôn có thể bấm nút thủ công để ép món ngừng bán bất kể kho.
+   */
+  @GetMapping("/out-of-stock-products")
+  public java.util.Set<Long> outOfStockProducts() {
+    return inventoryService.outOfStockProductIds();
+  }
+
   @PatchMapping("/ingredients/{id}/stock")
   public Ingredient restock(@PathVariable Long id, @RequestBody RestockRequest body,
       @AuthenticationPrincipal CurrentUser principal) {

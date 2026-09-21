@@ -38,4 +38,15 @@ public class InternalInventoryController {
   public LowStockCount lowStockCount() {
     return new LowStockCount(inventoryService.lowStock().size());
   }
+
+  /**
+   * MỚI (thực đơn khách tự ẩn món hết nguyên liệu): catalog-service gọi endpoint này khi
+   * trả về danh sách món cho khách (available=true) để lọc thêm những món tuy nhân viên
+   * chưa tắt tay nhưng tồn kho thực tế không đủ pha 1 phần. Đặt ở /internal (permitAll,
+   * xem SecurityConfig) như các endpoint service-to-service khác trong dự án.
+   */
+  @GetMapping("/out-of-stock-products")
+  public java.util.Set<Long> outOfStockProducts() {
+    return inventoryService.outOfStockProductIds();
+  }
 }
