@@ -76,7 +76,11 @@ main { max-width: 1480px; margin: auto; padding: 26px max(5vw, 40px); }
 .product h3 { margin: 5px 0 4px; font: 700 16px var(--serif); }
 .product p { font-size: 12px; color: #847870; margin: 0 0 8px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product b { color: var(--brown); font-size: 13px; }
-.product.unavailable { opacity: 0.5; pointer-events: none; }
+.product.soldout { pointer-events: none; cursor: not-allowed; }
+.product.soldout .product-img img { filter: grayscale(70%); opacity: 0.6; }
+.product.soldout h3, .product.soldout > .product-info > p, .product.soldout b { opacity: 0.55; }
+.product.soldout > .round { opacity: 0.35; }
+.product-info .product-soldout-badge { display: inline-block; color: #b91c1c; background: #fbe4e1; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px; margin: 3px 0 0; }
 .round { border-radius: 9px; height: 32px; width: 32px; background: #f3e8df; color: var(--brown); display: grid; place-items: center; }
 .round:hover { background: var(--brown); color: #fff; }
 aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 100px; }

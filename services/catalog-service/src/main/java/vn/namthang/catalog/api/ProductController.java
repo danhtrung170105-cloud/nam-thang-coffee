@@ -46,24 +46,32 @@ public class ProductController {
       @RequestParam(required = false) Long categoryId,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) Boolean available) {
-    // MỚI: khi trả thực đơn cho khách (available=true), ẩn thêm những món tuy nhân viên
-    // chưa tắt tay (p.available vẫn true) nhưng tồn kho hiện không đủ pha 1 phần theo
-    // công thức — xem InventoryClient. Các lời gọi không truyền available=true (trang
-    // quản lý) không bị lọc, để nhân viên luôn thấy đủ mọi món mà quản lý.
+    // MỚI (đổi lại theo yêu cầu — trước đây lọc hẳn khỏi kết quả khiến khách tìm món quen
+    // thuộc không thấy, tưởng quán không bán): khi trả thực đơn cho khách (available=true),
+    // KHÔNG ẩn những món tuy nhân viên chưa tắt tay (p.available vẫn true) nhưng tồn kho
+    // hiện không đủ pha 1 phần theo công thức — xem InventoryClient. Chỉ đánh dấu
+    // Product.outOfStock=true để front-end tự hiện nhãn "Hết hàng" và khoá nút đặt, món
+    // vẫn nằm trong thực đơn/kết quả tìm kiếm như bình thường. Các lời gọi không truyền
+    // available=true (trang quản lý) không tính cờ này, nhân viên luôn thấy đủ mọi món.
     Set<Long> outOfStock = Boolean.TRUE.equals(available) ? inventory.outOfStockProductIds() : Set.of();
-    return repo.findAllBy().stream()
+    List<Product> result = repo.findAllBy().stream()
         .filter(p -> categoryId == null || (p.category != null && p.category.id.equals(categoryId)))
         .filter(p -> available == null || p.available == available)
-        .filter(p -> !outOfStock.contains(p.id))
         .filter(p -> q == null || q.isBlank()
             || p.name.toLowerCase().contains(q.toLowerCase())
             || (p.description != null && p.description.toLowerCase().contains(q.toLowerCase())))
         .toList();
+    result.forEach(p -> p.outOfStock = outOfStock.contains(p.id));
+    return result;
   }
 
   @GetMapping("/{id}")
   public Product one(@PathVariable Long id) {
-    return repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy sản phẩm"));
+    Product product = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy sản phẩm"));
+    // Khách có thể vào thẳng trang chi tiết bằng link cũ/đánh dấu trang, không nhất
+    // thiết qua danh sách — tính lại cờ outOfStock ở đây để trạng thái luôn đúng.
+    product.outOfStock = inventory.outOfStockProductIds().contains(id);
+    return product;
   }
 
   @PostMapping

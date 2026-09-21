@@ -62,6 +62,7 @@ export default function ProductDetail() {
   if (product === null) return <Loading />;
   if (!product) return <div className="product-not-found"><h2>Không tìm thấy món này</h2><button className="btn dark" onClick={() => navigate('/menu')}>Quay lại thực đơn</button></div>;
   const safeQuantity = quantity === '' || Number(quantity) < 1 ? 1 : Number(quantity);
+  const soldOut = !product.available || product.outOfStock;
   const addToCart = () => { if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); push(`Đã thêm ${product.name} vào giỏ`, 'success'); };
   const buyNow = () => { if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); navigate('/gio-hang'); };
 
@@ -72,7 +73,7 @@ export default function ProductDetail() {
       <div className="detail-content">
         <span className="eyebrow">{product.category?.name || 'THỰC ĐƠN NĂM THÁNG'}</span>
         <h1>{product.name}</h1>
-        <div className="detail-meta"><span>Tình trạng: <b>{product.available ? 'Còn hàng' : 'Tạm hết hàng'}</b></span><i /> <span>Mã món: NT{String(product.id).padStart(3, '0')}</span></div>
+        <div className="detail-meta"><span>Tình trạng: <b className={soldOut ? 'soldout' : ''}>{soldOut ? 'Hết hàng' : 'Còn hàng'}</b></span><i /> <span>Mã món: NT{String(product.id).padStart(3, '0')}</span></div>
         <p className="detail-description">{productDescription(product)}</p>
         <b className="detail-price">{formatVnd(product.basePrice)}</b>
         <div className="detail-options">
@@ -83,8 +84,8 @@ export default function ProductDetail() {
           <div className="detail-quantity"><h4>Số lượng</h4><div className="counter"><button onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={13} /></button><input type="number" inputMode="numeric" min="1" value={quantity} onChange={(event) => { const raw = event.target.value; if (raw === '') { setQuantity(''); return; } const n = parseInt(raw, 10); if (!Number.isFinite(n)) return; setQuantity(Math.max(1, n)); }} onBlur={() => { if (quantity === '' || Number(quantity) < 1) setQuantity(1); }} /><button onClick={() => setQuantity((current) => Number(current) + 1)}><Plus size={13} /></button></div></div>
         </div>
         <div className="detail-purchase-actions">
-          <button className="primary detail-add" disabled={!product.available} onClick={addToCart}>Thêm vào giỏ hàng · {formatVnd(unitPrice * safeQuantity)}</button>
-          <button className="detail-buy-now" disabled={!product.available} onClick={buyNow}>Mua ngay</button>
+          <button className="primary detail-add" disabled={soldOut} onClick={addToCart}>Thêm vào giỏ hàng · {formatVnd(unitPrice * safeQuantity)}</button>
+          <button className="detail-buy-now" disabled={soldOut} onClick={buyNow}>Mua ngay</button>
         </div>
       </div>
     </section>

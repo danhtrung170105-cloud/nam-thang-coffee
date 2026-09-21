@@ -86,6 +86,7 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
           <div>
             <span className="eyebrow">{product.category?.name}</span>
             <h2>{product.name}</h2>
+            {product.outOfStock && <span className="product-soldout-badge">Hết hàng</span>}
           </div>
           <button className="round" onClick={onClose}>
             <X size={16} />
@@ -178,7 +179,7 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
           </p>
         )}
 
-        <button className="primary" onClick={handleAdd}>
+        <button className="primary" disabled={maxQty === 0} onClick={handleAdd}>
           Thêm vào giỏ · {formatVnd(unitPrice * (quantity === '' ? 0 : Number(quantity)))}
         </button>
       </div>
