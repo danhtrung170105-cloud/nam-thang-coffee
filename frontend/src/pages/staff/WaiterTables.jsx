@@ -7,7 +7,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
-import { formatVnd, TABLE_STATUS_LABEL, ORDER_TYPE_LABEL } from '../../lib/format';
+import { formatVnd, TABLE_STATUS_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
 
@@ -66,16 +66,6 @@ export default function WaiterTables() {
     });
     return map;
   }, [orders]);
-
-  // Đơn mang về/giao hàng không gắn bàn nên không hiện trong sơ đồ bàn — liệt kê riêng để nhân viên không bỏ sót.
-  // FIX (đơn "Uống tại quán" bị lạc vào đây): trước đây lọc theo "!o.table" — nhưng đơn tại
-  // bàn (DINE_IN) sau khi bị "Đặt lại bàn" (release, xem releaseTable()) cũng có table=null,
-  // nên lọt vào đây với nút "Khách đã nhận hàng" sai nghiệp vụ. Đơn DINE_IN không bàn thì
-  // KHÔNG hiện ở đây — theo dõi tiếp qua "Xem chi tiết đơn" hoặc trang Thanh toán.
-  const floatingOrders = useMemo(
-    () => (orders || []).filter((o) => o.orderType !== 'DINE_IN' && ACTIVE.has(o.status)),
-    [orders]
-  );
 
   // MỚI: mỗi bàn có thể có nhiều lượt đặt trong ngày (không trùng giờ) — chỉ cần hiện lượt
   // gần nhất cần nhân viên chú ý (đang dùng, hoặc lượt sắp tới còn chờ khách tới) để không rối.
@@ -333,47 +323,6 @@ export default function WaiterTables() {
         </div>
       )}
 
-      {floatingOrders.length > 0 && (
-        <>
-          <div className="work-heading" style={{ marginTop: 28 }}>
-            Đơn mang về / giao hàng
-          </div>
-          <div className="admin-grid">
-            {floatingOrders.map((order) => (
-              <div className="panel" key={order.id}>
-                <div className="row" style={{ padding: '0 0 8px' }}>
-                  <div className="grow">
-                    <b>#{order.code}</b> · {ORDER_TYPE_LABEL[order.orderType] || order.orderType}
-                    <small style={{ display: 'block' }}>{formatVnd(order.total)}</small>
-                  </div>
-                  <StatusPill status={order.status} />
-                </div>
-                {order.customerName && <p style={{ margin: '4px 0' }}>{order.customerName}</p>}
-                {order.customerPhone && <p style={{ margin: '4px 0' }}>ĐT: {order.customerPhone}</p>}
-                {order.orderType === 'DELIVERY' && order.deliveryAddress && (
-                  <p style={{ margin: '4px 0' }}>Địa chỉ: {order.deliveryAddress}</p>
-                )}
-                <p className="muted" style={{ fontSize: 12 }}>
-                  {order.paymentStatus === 'PAID' ? 'Đã thanh toán online' : 'Thu tiền mặt khi trả/giao hàng'}
-                </p>
-                {order.status === 'READY' && (
-                  <button className="btn dark" style={{ width: '100%', marginTop: 8 }} onClick={() => serve(order.id)}>
-                    {order.orderType === 'DELIVERY' ? 'Đã giao xong' : 'Khách đã nhận hàng'}
-                  </button>
-                )}
-                {order.status === 'SERVED' && (
-                  <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
-                    {order.paymentStatus === 'PAID' ? 'Chờ thu ngân hoàn tất đơn.' : 'Đang chờ thu tiền và hoàn tất đơn.'}
-                  </p>
-                )}
-                <button className="link-btn" style={{ display: 'block', marginTop: 8, fontSize: 12 }} onClick={() => navigate(`/don-hang/${order.code}`)}>
-                  Xem chi tiết đơn
-                </button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
     </StaffShell>
   );
 }
