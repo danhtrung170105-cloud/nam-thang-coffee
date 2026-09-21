@@ -22,7 +22,7 @@ import java.util.List;
 public class InventoryClient {
   private final RestClient client;
 
-  public record OrderItemQty(Long productId, String productName, int quantity) {}
+  public record OrderItemQty(Long productId, String productName, int quantity, String toppings) {}
   public record EnsureAndDeductRequest(List<OrderItemQty> items, String orderCode) {}
   public record RefundRequest(List<OrderItemQty> items, String orderCode) {}
   public record LowStockCount(long count) {}
@@ -61,7 +61,7 @@ public class InventoryClient {
   public void ensureAndDeduct(List<OrderItem> items, String orderCode) {
     if (items == null || items.isEmpty()) return;
     List<OrderItemQty> qtys = items.stream()
-        .map(i -> new OrderItemQty(i.productId, i.productName, i.quantity))
+        .map(i -> new OrderItemQty(i.productId, i.productName, i.quantity, i.toppings))
         .toList();
     try {
       client.post().uri("/internal/inventory/ensure-and-deduct")
@@ -87,7 +87,7 @@ public class InventoryClient {
   public void refund(List<OrderItem> items, String orderCode) {
     if (items == null || items.isEmpty()) return;
     List<OrderItemQty> qtys = items.stream()
-        .map(i -> new OrderItemQty(i.productId, i.productName, i.quantity))
+        .map(i -> new OrderItemQty(i.productId, i.productName, i.quantity, i.toppings))
         .toList();
     try {
       client.post().uri("/internal/inventory/refund")

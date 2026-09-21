@@ -31,6 +31,9 @@ public class SeedData {
       Ingredient syrupDao = ingredient(ingredients, "Syrup đào", "chai", "8", "3");
       Ingredient traLipton = ingredient(ingredients, "Trà lipton", "hộp", "6", "2");
       Ingredient tranChau = ingredient(ingredients, "Trân châu đen", "kg", "5", "2");
+      Ingredient thachCaPhe = ingredient(ingredients, "Thạch cà phê", "kg", "3", "1");
+      Ingredient kemCheese = ingredient(ingredients, "Kem cheese", "kg", "3", "1");
+      Ingredient trungNuong = ingredient(ingredients, "Trứng nướng", "cái", "24", "6");
       Ingredient camTuoi = ingredient(ingredients, "Cam tươi", "kg", "10", "3");
       Ingredient xoai = ingredient(ingredients, "Xoài", "kg", "6", "2");
       Ingredient croissant = ingredient(ingredients, "Bánh croissant", "cái", "20", "5");

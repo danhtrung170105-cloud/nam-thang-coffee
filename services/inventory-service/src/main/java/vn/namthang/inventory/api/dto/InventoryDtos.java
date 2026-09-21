@@ -22,7 +22,7 @@ public class InventoryDtos {
    * gọi đồng bộ. "orderCode" chỉ để ghi chú lịch sử kho (StockMovement), không ảnh hưởng
    * logic trừ.
    */
-  public record OrderItemQty(Long productId, String productName, int quantity) {}
+  public record OrderItemQty(Long productId, String productName, int quantity, String toppings) {}
   public record EnsureAndDeductRequest(List<OrderItemQty> items, String orderCode) {}
 
   /** MỚI (hoàn kho khi hủy đơn trước khi chế biến — xem OrderService.transition()/cancelUnpaidOnlineOrder()). */

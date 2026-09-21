@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -34,6 +35,13 @@ import java.util.stream.Collectors;
  */
 @Service
 public class InventoryService {
+  // Định lượng mỗi phần topping. Tên khớp catalog-service SeedData và cũng là tên
+  // nguyên liệu kho, nhờ vậy từng topping được kiểm tra/trừ/hoàn cùng món chính.
+  private static final Map<String, BigDecimal> TOPPING_QUANTITIES = Map.of(
+      "trân châu đen", new BigDecimal("0.04"),
+      "thạch cà phê", new BigDecimal("0.04"),
+      "kem cheese", new BigDecimal("0.05"),
+      "trứng nướng", BigDecimal.ONE);
   private final RecipeItemRepository recipeItems;
   private final IngredientRepository ingredients;
   private final StockMovementRepository stockMovements;
@@ -137,6 +145,8 @@ public class InventoryService {
 
   private Map<Long, RequiredIngredient> requiredIngredients(List<OrderItemQty> items) {
     Map<Long, RequiredIngredient> required = new LinkedHashMap<>();
+    Map<String, Ingredient> ingredientsByName = ingredients.findAll().stream()
+        .collect(Collectors.toMap(item -> normalizeName(item.name), item -> item, (first, ignored) -> first));
     for (OrderItemQty item : items) {
       for (RecipeItem recipe : recipeItems.findByProductId(item.productId())) {
         BigDecimal needed = recipe.qtyPerUnit.multiply(BigDecimal.valueOf(item.quantity()));
@@ -144,8 +154,34 @@ public class InventoryService {
             ? new RequiredIngredient(recipe.ingredient, needed)
             : new RequiredIngredient(current.ingredient, current.quantity.add(needed)));
       }
+      for (String topping : toppingNames(item.toppings())) {
+        Ingredient ingredient = ingredientsByName.get(normalizeName(topping));
+        if (ingredient == null) {
+          throw new IllegalStateException("Topping \"" + topping + "\" chưa được đồng bộ vào kho");
+        }
+        BigDecimal qtyPerPortion = TOPPING_QUANTITIES.get(normalizeName(topping));
+        if (qtyPerPortion == null) {
+          throw new IllegalStateException("Topping \"" + topping + "\" chưa có định lượng kho");
+        }
+        BigDecimal needed = qtyPerPortion.multiply(BigDecimal.valueOf(item.quantity()));
+        required.compute(ingredient.id, (id, current) -> current == null
+            ? new RequiredIngredient(ingredient, needed)
+            : new RequiredIngredient(current.ingredient, current.quantity.add(needed)));
+      }
     }
     return required;
+  }
+
+  private List<String> toppingNames(String toppings) {
+    if (toppings == null || toppings.isBlank()) return List.of();
+    return java.util.Arrays.stream(toppings.split("\\s*,\\s*"))
+        .map(String::trim)
+        .filter(name -> !name.isBlank())
+        .toList();
+  }
+
+  private String normalizeName(String name) {
+    return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
   }
 
   private String amount(BigDecimal value) {
