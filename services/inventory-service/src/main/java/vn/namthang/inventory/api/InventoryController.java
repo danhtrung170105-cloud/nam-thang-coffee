@@ -3,6 +3,7 @@ package vn.namthang.inventory.api;
 import vn.namthang.inventory.api.dto.InventoryDtos.RecipeRequest;
 import vn.namthang.inventory.api.dto.InventoryDtos.RecipeQuantityRequest;
 import vn.namthang.inventory.api.dto.InventoryDtos.RestockRequest;
+import vn.namthang.inventory.api.dto.InventoryDtos.UpdateIngredientRequest;
 import vn.namthang.inventory.domain.Ingredient;
 import vn.namthang.inventory.domain.RecipeItem;
 import vn.namthang.inventory.domain.StockMovement;
@@ -69,6 +70,17 @@ public class InventoryController {
     return inventoryService.outOfStockProductIds();
   }
 
+  /**
+   * MỚI (mục 5 — giới hạn số lượng khách có thể đặt theo tồn kho): công khai (permitAll)
+   * vì trang đặt món của khách cần gọi được — chỉ là dữ liệu đọc, không đổi trạng thái gì
+   * nên không cần đăng nhập, khác các thao tác quản lý kho khác trong controller này.
+   */
+  @PreAuthorize("permitAll()")
+  @GetMapping("/max-sellable-quantities")
+  public java.util.Map<Long, Integer> maxSellableQuantities() {
+    return inventoryService.maxSellableQuantities();
+  }
+
   @PatchMapping("/ingredients/{id}/stock")
   public Ingredient restock(@PathVariable Long id, @RequestBody RestockRequest body,
       @AuthenticationPrincipal CurrentUser principal) {
@@ -110,15 +122,45 @@ public class InventoryController {
     return saved;
   }
 
+  /**
+   * MỚI (mục 12 — điều chỉnh kho có lý do): trước đây PATCH thẳng tồn kho qua đây (dùng
+   * cho kiểm kê/hao hụt/hư hỏng) không để lại dấu vết gì — sửa xong là mất luôn số cũ,
+   * không biết ai sửa, sửa bao nhiêu, vì sao. Giờ nếu "stock" thay đổi so với tồn hiện
+   * tại thì bắt buộc phải có "reason", và chênh lệch được ghi lại thành 1 StockMovement
+   * (dương nếu tăng, âm nếu giảm — ví dụ hao hụt/hư hỏng) giống hệt cách nhập kho
+   * (restock()) đã làm.
+   */
   @PatchMapping("/ingredients/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
-  public Ingredient updateIngredient(@PathVariable Long id, @RequestBody Ingredient body) {
+  public Ingredient updateIngredient(@PathVariable Long id, @RequestBody UpdateIngredientRequest body,
+      @AuthenticationPrincipal CurrentUser principal) {
     Ingredient existing = ingredients.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
-    existing.name = body.name;
-    existing.unit = body.unit;
-    existing.stock = body.stock;
-    existing.reorderLevel = body.reorderLevel;
+    BigDecimal oldStock = existing.stock;
+    BigDecimal newStock = body.stock() == null ? oldStock : body.stock();
+    BigDecimal delta = newStock.subtract(oldStock);
+    if (delta.compareTo(BigDecimal.ZERO) != 0 && (body.reason() == null || body.reason().isBlank())) {
+      throw new IllegalArgumentException("Vui lòng nhập lý do khi thay đổi tồn kho (ví dụ: kiểm kê, hao hụt, hư hỏng)");
+    }
+    existing.name = body.name();
+    existing.unit = body.unit();
+    existing.stock = newStock;
+    existing.reorderLevel = body.reorderLevel();
     Ingredient saved = ingredients.save(existing);
+
+    if (delta.compareTo(BigDecimal.ZERO) != 0) {
+      StockMovement movement = new StockMovement();
+      movement.ingredient = saved;
+      movement.amount = delta;
+      movement.note = "Điều chỉnh kho — " + body.reason().trim();
+      if (principal != null) {
+        movement.performedById = principal.id();
+        var user = identity.find(principal.id());
+        movement.performedByName = user != null ? user.fullName() : principal.email();
+        movement.performedByRole = principal.role();
+      }
+      stockMovements.save(movement);
+    }
+
     events.changed("INGREDIENT", id);
     return saved;
   }

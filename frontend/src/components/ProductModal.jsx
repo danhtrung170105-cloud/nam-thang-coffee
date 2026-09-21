@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X, Minus, Plus } from 'lucide-react';
 import { formatVnd } from '../lib/format';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { api } from '../lib/api';
 
 export default function ProductModal({ product, toppings, onClose, initialQuantity = 1 }) {
   const { addItem } = useCart();
@@ -13,6 +14,26 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
   const [sugar, setSugar] = useState(null);
   const [ice, setIce] = useState(null);
   const [note, setNote] = useState('');
+  // MỚI (quy trình quản lý nguyên liệu, mục 5): số phần tối đa món này còn pha được theo
+  // tồn kho + công thức hiện tại. null = chưa tải xong hoặc món không quản lý theo kho
+  // (chưa khai báo công thức) — khi đó không giới hạn ở đây, chỉ dựa vào chốt chặn lúc
+  // thật sự đặt hàng (xem OrderService.appendItems() bên order-service).
+  const [maxQty, setMaxQty] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/inventory/max-sellable-quantities').then((map) => {
+      if (!active) return;
+      const value = map && Object.prototype.hasOwnProperty.call(map, product.id) ? Number(map[product.id]) : null;
+      setMaxQty(Number.isFinite(value) ? value : null);
+    }).catch(() => { if (active) setMaxQty(null); });
+    return () => { active = false; };
+  }, [product.id]);
+
+  useEffect(() => {
+    if (maxQty != null && quantity > maxQty) setQuantity(Math.max(1, maxQty));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maxQty]);
 
   const availableToppings = (toppings || []).filter((t) => t.available);
   const isDrink = !/bánh|ăn nhẹ/i.test(product.category?.name || '');
@@ -35,6 +56,10 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
   };
 
   const handleAdd = () => {
+    if (maxQty != null && quantity > maxQty) {
+      push(maxQty === 0 ? 'Món này hiện tạm hết nguyên liệu.' : `Nguyên liệu hiện chỉ còn đủ pha tối đa ${maxQty} phần.`, 'error');
+      return;
+    }
     if (product.sizes?.length > 0 && !size) {
       push('Vui lòng chọn size trước khi thêm vào giỏ', 'error');
       return;
@@ -126,11 +151,16 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
               <Minus size={13} />
             </button>
             {quantity}
-            <button onClick={() => setQuantity((q) => q + 1)}>
+            <button disabled={maxQty != null && quantity >= maxQty} onClick={() => setQuantity((q) => (maxQty != null ? Math.min(maxQty, q + 1) : q + 1))}>
               <Plus size={13} />
             </button>
           </div>
         </div>
+        {maxQty != null && (
+          <p className="muted" style={{ marginTop: -8, fontSize: 12 }}>
+            {maxQty === 0 ? 'Món này hiện tạm hết nguyên liệu.' : `Nguyên liệu hiện chỉ còn đủ pha tối đa ${maxQty} phần cho món này.`}
+          </p>
+        )}
 
         <button className="primary" onClick={handleAdd}>
           Thêm vào giỏ · {formatVnd(unitPrice * quantity)}

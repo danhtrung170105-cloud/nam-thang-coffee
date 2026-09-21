@@ -166,6 +166,10 @@ public class OrderService {
   }
 
   private void cancelUnpaidOnlineOrder(CafeOrder order) {
+    // MỚI: đơn thanh toán online quá hạn ở đây luôn còn CONFIRMED (điều kiện lọc của
+    // cancelExpiredOnlinePayments() phía trên), nghĩa là chưa món nào được pha — hoàn lại
+    // toàn bộ nguyên liệu đã trừ lúc đặt hàng.
+    inventory.refund(order.items, order.code);
     order.status = OrderStatus.CANCELLED;
     order.items.forEach(item -> item.itemStatus = OrderStatus.CANCELLED);
     order.updatedAt = Instant.now();
@@ -247,7 +251,7 @@ public class OrderService {
       order.customerId = principal.id();
     }
 
-    appendItems(order, req.items());
+    List<OrderItem> newItems = appendItems(order, req.items());
 
     if (req.promotionCode() != null && !req.promotionCode().isBlank()) {
       applyPromotion(order, req.promotionCode());
@@ -279,6 +283,14 @@ public class OrderService {
       loyalty.redeem(order.customerId, redeemPoints, null);
     }
 
+    // MỚI (quy trình quản lý nguyên liệu, mục 6+7): kiểm tra + khoá + trừ kho NGAY lúc
+    // khách "Đặt hàng", không đợi tới lúc pha chế nữa (xem InventoryClient/InventoryService
+    // bên inventory-service). Đặt sau loyalty.redeem() — cùng lý do đã ghi ở đó: đây cũng
+    // là lời gọi sang service khác, không tự rollback theo transaction cục bộ của
+    // order-service, nên phải đứng sau các bước có thể thất bại vì lý do nghiệp vụ khác
+    // (mã khuyến mãi, điểm tích luỹ) để đơn bị từ chối sớm không lỡ trừ kho/điểm nhầm.
+    inventory.ensureAndDeduct(newItems, order.code);
+
     if (table != null) {
       table.status = TableStatus.OCCUPIED;
       tables.save(table);
@@ -296,8 +308,10 @@ public class OrderService {
         || order.paymentMethod != PaymentMethod.CASH) {
       throw ApiException.conflict("Chỉ có thể gộp món khi đơn tiền mặt đang ở trạng thái Đã xác nhận, chưa bắt đầu pha. Vui lòng tạo đơn mới để thanh toán riêng.");
     }
-    appendItems(order, items);
+    List<OrderItem> newItems = appendItems(order, items);
     recompute(order);
+    // MỚI: gọi thêm món cũng là một lượt "Đặt hàng" — kiểm tra + trừ kho ngay, giống create().
+    inventory.ensureAndDeduct(newItems, order.code);
     orders.save(order);
     events.orderChanged(order);
     return order;
@@ -314,14 +328,15 @@ public class OrderService {
     CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodAndStatusInOrderByCreatedAtDesc(
         table.id, PaymentStatus.PENDING, PaymentMethod.CASH, List.of(OrderStatus.CONFIRMED))
         .orElseThrow(() -> ApiException.conflict("Đơn của bàn đã bắt đầu pha hoặc đã thanh toán. Món gọi thêm cần tạo đơn mới để chọn thanh toán riêng."));
-    appendItems(order, items);
+    List<OrderItem> newItems = appendItems(order, items);
     recompute(order);
+    inventory.ensureAndDeduct(newItems, order.code);
     orders.save(order);
     events.orderChanged(order);
     return order;
   }
 
-  private void appendItems(CafeOrder order, List<ItemRequest> items) {
+  private List<OrderItem> appendItems(CafeOrder order, List<ItemRequest> items) {
     // TỐI ƯU HIỆU NĂNG: trước đây mỗi dòng món gọi catalog.getProduct() RIÊNG LẺ — đơn có
     // N món là N lần round-trip HTTP tuần tự sang catalog-service, cộng dồn latency mạng
     // (đặc biệt chậm khi catalog-service đang "nguội" trên Render free tier). Gom lại
@@ -332,6 +347,7 @@ public class OrderService {
     Map<Long, List<CatalogClient.SizeInfo>> sizesByProduct = new HashMap<>();
 
     List<CatalogClient.ToppingInfo> allToppings = null;
+    List<OrderItem> added = new java.util.ArrayList<>();
     for (ItemRequest reqItem : items) {
       CatalogClient.ProductInfo product = productsById.get(reqItem.productId());
       if (product == null) throw new NoSuchElementException("Món đã chọn không còn tồn tại");
@@ -373,7 +389,9 @@ public class OrderService {
       item.lineTotal = unitPrice.multiply(BigDecimal.valueOf(reqItem.quantity()));
       item.itemStatus = OrderStatus.CONFIRMED;
       order.items.add(item);
+      added.add(item);
     }
+    return added;
   }
 
   private void applyPromotion(CafeOrder order, String code) {
@@ -417,10 +435,10 @@ public class OrderService {
       throw ApiException.conflict("Không có món nào cần chuyển trạng thái");
     }
 
-    if (target == OrderStatus.PREPARING) {
-      // Đồng bộ, CHẶN nếu thiếu nguyên liệu — giống hệt bản gốc (xem InventoryClient).
-      inventory.ensureAndDeduct(kitchenItems);
-    }
+    // MỚI: KHÔNG còn trừ kho ở đây nữa — từ giờ trừ kho xảy ra ngay lúc khách "Đặt
+    // hàng"/gọi thêm món (xem appendItems()/create()/addItems()), nên tới lúc pha chế
+    // bấm PREPARING thì nguyên liệu của các món này đã được giữ chỗ/trừ sẵn từ trước —
+    // trừ lại ở đây sẽ bị trừ kho 2 LẦN cho cùng 1 món.
 
     // MỚI (bỏ bước "Đã phục vụ" thủ công cho đơn tại bàn): pha chế báo món xong (READY)
     // cho đơn DINE_IN thì coi như phục vụ luôn, không cần nhân viên bấm xác nhận riêng —
@@ -458,10 +476,17 @@ public class OrderService {
         events.tableChanged(order.table);
       }
     }
-    if (target == OrderStatus.CANCELLED && order.table != null) {
-      order.table.status = TableStatus.AVAILABLE;
-      tables.save(order.table);
-      events.tableChanged(order.table);
+    if (target == OrderStatus.CANCELLED) {
+      // MỚI (mục 11 — hoàn kho khi hủy đơn trước khi chế biến): TRANSITIONS chỉ cho phép
+      // CANCELLED từ source=CONFIRMED (xem khai báo TRANSITIONS ở đầu file), nên toàn bộ
+      // kitchenItems ở đây chắc chắn chưa từng chuyển PREPARING — nguyên liệu đã trừ lúc
+      // đặt hàng nhưng chưa ai vật lý pha, hoàn lại được an toàn.
+      inventory.refund(kitchenItems, order.code);
+      if (order.table != null) {
+        order.table.status = TableStatus.AVAILABLE;
+        tables.save(order.table);
+        events.tableChanged(order.table);
+      }
     }
 
     order.status = effectiveTarget;
