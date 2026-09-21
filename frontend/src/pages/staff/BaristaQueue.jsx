@@ -50,7 +50,11 @@ export default function BaristaQueue() {
   const [orders, setOrders] = useState(null);
   const [query, setQuery] = useState('');
   const [inventoryStatus, setInventoryStatus] = useState('checking');
-  const [advancingOrderId, setAdvancingOrderId] = useState(null);
+  // { orderId, status } của thao tác đang chạy — lưu cả status để đúng nút hiện spinner,
+  // vì "Hoàn thành" và "Hủy" nằm trên cùng 1 đơn nhưng phải hiện "Đang xử lý…" độc lập
+  // nhau (trước đây cả 2 nút cùng dựa vào 1 biến advancingOrderId nên bấm Hủy lại làm nút
+  // Hoàn thành nhảy sang "Đang xử lý…", gây hiểu nhầm là bấm nhầm nút).
+  const [advancing, setAdvancing] = useState(null);
   const { push } = useToast();
 
   const load = () => {
@@ -124,8 +128,8 @@ export default function BaristaQueue() {
   }, [orders, query]);
 
   const advance = async (orderId, status) => {
-    if (advancingOrderId) return;
-    setAdvancingOrderId(orderId);
+    if (advancing) return;
+    setAdvancing({ orderId, status });
     try {
       if (status === 'PREPARING') {
         const inventoryReady = await checkInventory();
@@ -148,14 +152,14 @@ export default function BaristaQueue() {
         ? 'Không thể kết nối dịch vụ kho nguyên liệu. Kiểm tra cấu hình Inventory Service.'
         : (err.message || 'Không thể cập nhật'), 'error');
     } finally {
-      setAdvancingOrderId(null);
+      setAdvancing(null);
     }
   };
 
   // Huỷ khi bấm nhầm "Bắt đầu pha chế": xác nhận lại rõ ràng vì đây là hành động khó undo
   // (đơn quay về trạng thái đã huỷ, khách sẽ thấy đơn bị huỷ) — chỉ dùng khi CHƯA pha món.
   const cancelPreparing = (order) => {
-    if (advancingOrderId) return;
+    if (advancing) return;
     const confirmed = window.confirm(
       `Huỷ đơn #${order.code}?\n\nChỉ dùng khi bấm NHẦM "Bắt đầu pha chế" và chưa thật sự pha món này. Đơn sẽ chuyển sang đã huỷ, nguyên liệu được hoàn lại kho, và khách sẽ thấy đơn bị huỷ.`
     );
@@ -222,14 +226,15 @@ export default function BaristaQueue() {
                   <footer>
                     <button className="ghost" onClick={() => { if (!printTicket(o)) push('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên rồi thử lại.', 'error'); }}><Printer size={14} /> In phiếu</button>
                     {col.cancelAction && (
-                      <button className="danger" disabled={advancingOrderId === o.id} onClick={() => cancelPreparing(o)}>
-                        {col.cancelLabel}
+                      <button className="danger" disabled={advancing?.orderId === o.id} onClick={() => cancelPreparing(o)}>
+                        {advancing?.orderId === o.id && advancing?.status === col.cancelAction && <LoaderCircle className="spin" size={14} />}
+                        {advancing?.orderId === o.id && advancing?.status === col.cancelAction ? 'Đang huỷ…' : col.cancelLabel}
                       </button>
                     )}
                     {col.action && (
-                      <button disabled={advancingOrderId === o.id} onClick={() => advance(o.id, col.action)}>
-                        {advancingOrderId === o.id && <LoaderCircle className="spin" size={14} />}
-                        {advancingOrderId === o.id ? 'Đang xử lý…' : col.actionLabel}
+                      <button disabled={advancing?.orderId === o.id} onClick={() => advance(o.id, col.action)}>
+                        {advancing?.orderId === o.id && advancing?.status === col.action && <LoaderCircle className="spin" size={14} />}
+                        {advancing?.orderId === o.id && advancing?.status === col.action ? 'Đang xử lý…' : col.actionLabel}
                       </button>
                     )}
                   </footer>
