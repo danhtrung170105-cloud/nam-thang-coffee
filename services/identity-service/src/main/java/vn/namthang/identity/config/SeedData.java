@@ -25,7 +25,8 @@ public class SeedData {
       if (users.count() == 0) {
         users.save(demo("manager", "manager@namthang.local", encoder, "Chị Quản lý", Role.MANAGER));
         users.save(demo("owner", "owner@namthang.local", encoder, "Chủ quán Năm Tháng", Role.OWNER));
-        users.save(demo("staff", "staff@namthang.local", encoder, "Anh Phục vụ", Role.STAFF));
+        // Vai trò STAFF (thu ngân kiêm phục vụ) đã gộp vào CASHIER — không seed tài khoản
+        // demo riêng nữa, "cashier@namthang.local" bên dưới đã đóng vai trò này.
         users.save(demo("barista", "barista@namthang.local", encoder, "Minh Pha chế", Role.BARISTA));
         users.save(demo("cashier", "cashier@namthang.local", encoder, "An Thu ngân", Role.CASHIER));
         users.save(demo("khach", "khach@namthang.local", encoder, "Khách Demo", Role.CUSTOMER));

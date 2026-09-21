@@ -87,7 +87,6 @@ export function pointsForOrderTotal(total) {
 
 export const ROLE_LABEL = {
   CUSTOMER: 'Khách hàng',
-  STAFF: 'Thu ngân & phục vụ',
   BARISTA: 'Pha chế',
   CASHIER: 'Thu ngân',
   MANAGER: 'Quản lý',

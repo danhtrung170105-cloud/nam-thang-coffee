@@ -6,7 +6,7 @@ import RouteBeans from '../components/RouteBeans';
 import { useAuth } from '../context/AuthContext';
 
 const CUSTOMER_EXPERIENCE_ROLES = new Set(['CUSTOMER', 'MANAGER', 'OWNER']);
-const STAFF_HOME = { BARISTA: '/pha-che', CASHIER: '/thu-ngan', STAFF: '/thu-ngan/ban' };
+const STAFF_HOME = { BARISTA: '/pha-che', CASHIER: '/thu-ngan' };
 
 export default function CustomerLayout() {
   const { user, loading } = useAuth();

@@ -31,7 +31,7 @@ public class OrderController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAnyRole('STAFF','BARISTA','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('BARISTA','CASHIER','MANAGER','OWNER')")
   public List<CafeOrder> all() {
     return orderService.all();
   }
@@ -73,13 +73,13 @@ public class OrderController {
   }
 
   @PatchMapping("/{id}/status")
-  @PreAuthorize("hasAnyRole('STAFF','BARISTA','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('BARISTA','CASHIER','MANAGER','OWNER')")
   public CafeOrder status(@PathVariable Long id, @RequestParam OrderStatus value, @AuthenticationPrincipal CurrentUser principal) {
     return orderService.transition(id, value, principal);
   }
 
   @PostMapping("/{id}/pay")
-  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER','STAFF')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public CafeOrder pay(@PathVariable Long id, @Valid @RequestBody PayRequest body, @AuthenticationPrincipal CurrentUser principal) {
     return orderService.pay(id, body.method(), principal);
   }

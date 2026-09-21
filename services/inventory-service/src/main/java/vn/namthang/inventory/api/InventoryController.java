@@ -29,7 +29,7 @@ import java.util.NoSuchElementException;
  */
 @RestController
 @RequestMapping("/api/inventory")
-@PreAuthorize("hasAnyRole('STAFF','BARISTA','CASHIER','MANAGER','OWNER')")
+@PreAuthorize("hasAnyRole('BARISTA','CASHIER','MANAGER','OWNER')")
 public class InventoryController {
   private final IngredientRepository ingredients;
   private final RecipeItemRepository recipeItems;

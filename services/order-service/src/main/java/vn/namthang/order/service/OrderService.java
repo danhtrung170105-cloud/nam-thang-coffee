@@ -53,13 +53,13 @@ public class OrderService {
   static {
     TRANSITIONS.put(OrderStatus.CONFIRMED, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.PREPARING, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER),
-        OrderStatus.CANCELLED, EnumSet.of(Role.STAFF, Role.MANAGER, Role.CASHIER, Role.OWNER)));
+        OrderStatus.CANCELLED, EnumSet.of(Role.MANAGER, Role.CASHIER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.PREPARING, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.READY, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.READY, Map.<OrderStatus, Set<Role>>of(
-        OrderStatus.SERVED, EnumSet.of(Role.STAFF, Role.CASHIER, Role.MANAGER, Role.OWNER)));
+        OrderStatus.SERVED, EnumSet.of(Role.CASHIER, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.SERVED, Map.<OrderStatus, Set<Role>>of(
-        OrderStatus.COMPLETED, EnumSet.of(Role.CASHIER, Role.MANAGER, Role.OWNER, Role.STAFF)));
+        OrderStatus.COMPLETED, EnumSet.of(Role.CASHIER, Role.MANAGER, Role.OWNER)));
   }
 
   public OrderService(OrderRepository orders, DiningTableRepository tables, PaymentRepository payments,

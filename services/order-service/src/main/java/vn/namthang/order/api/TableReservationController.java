@@ -97,7 +97,7 @@ public class TableReservationController {
 
   /** Danh sách đặt bàn cho nhân viên/quản lý (tuỳ chọn lọc theo ngày yyyy-MM-dd). */
   @GetMapping
-  @PreAuthorize("hasAnyRole('STAFF','BARISTA','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('BARISTA','CASHIER','MANAGER','OWNER')")
   public List<Response> list(@RequestParam(required = false) String date) {
     return reservations.findAll().stream()
         .filter(r -> date == null || date.equals(r.visitDate))
@@ -228,7 +228,7 @@ public class TableReservationController {
 
   /** Khách đã tới quán — gộp CHECKED_IN + USING làm 1 bước (xem ghi chú ở BookingStatus). */
   @PostMapping("/{code}/check-in")
-  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public Response checkIn(@PathVariable String code) {
     TableReservation r = find(code);
     if (r.status != BookingStatus.CONFIRMED) {
@@ -246,7 +246,7 @@ public class TableReservationController {
 
   /** Khách rời quán — nhân viên xác nhận hoàn tất, bàn chuyển sang dọn dẹp. */
   @PostMapping("/{code}/complete")
-  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public Response complete(@PathVariable String code) {
     TableReservation r = find(code);
     if (r.status != BookingStatus.USING) throw ApiException.conflict("Đặt bàn chưa ở trạng thái đang sử dụng");
@@ -261,7 +261,7 @@ public class TableReservationController {
 
   /** Khách không tới — nhân viên đánh dấu thủ công. */
   @PostMapping("/{code}/no-show")
-  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public Response noShow(@PathVariable String code) {
     TableReservation r = find(code);
     if (r.status != BookingStatus.CONFIRMED) throw ApiException.conflict("Đặt bàn không ở trạng thái chờ khách tới");

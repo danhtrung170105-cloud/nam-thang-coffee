@@ -39,7 +39,7 @@ export default function InventoryManagement() {
       setLoadError(error.message || 'Không thể kết nối tới dịch vụ kho.');
     });
     api.get('/products').then(setProducts).catch(() => setProducts([]));
-    // Đối chiếu nhân viên đã nhập kho gì — vì giờ STAFF/BARISTA/CASHIER cũng được nhập, không chỉ MANAGER/OWNER.
+    // Đối chiếu nhân viên đã nhập kho gì — vì giờ BARISTA/CASHIER cũng được nhập, không chỉ MANAGER/OWNER.
     api.get('/inventory/stock-movements').then(setMovements).catch(() => setMovements([]));
   };
 

@@ -76,7 +76,7 @@ export default function App() {
         <Route
           path="/don-hang-cua-toi"
           element={
-            <ProtectedRoute roles={['CUSTOMER', 'STAFF', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
+            <ProtectedRoute roles={['CUSTOMER', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
               <MyOrders />
             </ProtectedRoute>
           }
@@ -84,7 +84,7 @@ export default function App() {
         <Route
           path="/tai-khoan"
           element={
-            <ProtectedRoute roles={['CUSTOMER', 'STAFF', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
+            <ProtectedRoute roles={['CUSTOMER', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
               <Account />
             </ProtectedRoute>
           }
@@ -92,7 +92,7 @@ export default function App() {
         <Route
           path="/diem-nam-thang"
           element={
-            <ProtectedRoute roles={['CUSTOMER', 'STAFF', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
+            <ProtectedRoute roles={['CUSTOMER', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
               <LoyaltyProgram />
             </ProtectedRoute>
           }
@@ -106,7 +106,7 @@ export default function App() {
       <Route
         path="/nhan-vien"
         element={
-          <ProtectedRoute roles={['STAFF', 'CASHIER']}>
+          <ProtectedRoute roles={['CASHIER']}>
             <Navigate to="/thu-ngan/ban" replace />
           </ProtectedRoute>
         }
@@ -122,7 +122,7 @@ export default function App() {
       <Route
         path="/thu-ngan"
         element={
-          <ProtectedRoute roles={['STAFF', 'CASHIER', 'OWNER']}>
+          <ProtectedRoute roles={['CASHIER', 'OWNER']}>
             <CashierPayments />
           </ProtectedRoute>
         }
@@ -130,7 +130,7 @@ export default function App() {
       <Route
         path="/thu-ngan/ban"
         element={
-          <ProtectedRoute roles={['STAFF', 'CASHIER', 'OWNER']}>
+          <ProtectedRoute roles={['CASHIER', 'OWNER']}>
             <WaiterTables />
           </ProtectedRoute>
         }
@@ -138,7 +138,7 @@ export default function App() {
       <Route
         path="/kho"
         element={
-          <ProtectedRoute roles={['STAFF', 'BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
+          <ProtectedRoute roles={['BARISTA', 'CASHIER', 'MANAGER', 'OWNER']}>
             <InventoryRestock />
           </ProtectedRoute>
         }

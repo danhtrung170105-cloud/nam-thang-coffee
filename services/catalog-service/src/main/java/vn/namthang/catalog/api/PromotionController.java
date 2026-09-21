@@ -31,7 +31,7 @@ public class PromotionController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public List<Promotion> all() {
     return repo.findAll();
   }

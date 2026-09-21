@@ -44,7 +44,7 @@ public class TableController {
       EnumSet.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED);
 
   @PatchMapping("/{id}/release")
-  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public DiningTable release(@PathVariable Long id) {
     DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
     table.status = TableStatus.AVAILABLE;
@@ -83,7 +83,7 @@ public class TableController {
   }
 
   @GetMapping
-  @PreAuthorize("hasAnyRole('STAFF','BARISTA','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('BARISTA','CASHIER','MANAGER','OWNER')")
   public List<DiningTable> all() {
     return repo.findAll().stream().sorted(Comparator.comparing(t -> t.code)).toList();
   }
@@ -106,7 +106,7 @@ public class TableController {
   }
 
   @PatchMapping("/{id}")
-  @PreAuthorize("hasAnyRole('STAFF','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public DiningTable update(@PathVariable Long id, @RequestBody DiningTable body) {
     DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
     if (body.name != null) table.name = body.name;
@@ -118,7 +118,7 @@ public class TableController {
   }
 
   @PatchMapping("/{id}/status")
-  @PreAuthorize("hasAnyRole('STAFF','CASHIER','MANAGER','OWNER')")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public DiningTable setStatus(@PathVariable Long id, @RequestParam TableStatus value) {
     DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
     table.status = value;

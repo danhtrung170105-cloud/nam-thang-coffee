@@ -8,7 +8,6 @@ import { api } from '../lib/api';
 
 const ROLE_HOME = {
   CUSTOMER: '/',
-  STAFF: '/thu-ngan/ban',
   BARISTA: '/pha-che',
   CASHIER: '/thu-ngan',
   MANAGER: '/quan-ly',

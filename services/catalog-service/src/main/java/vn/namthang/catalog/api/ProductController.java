@@ -100,7 +100,7 @@ public class ProductController {
   }
 
   @PatchMapping("/{id}/availability")
-  @PreAuthorize("hasAnyRole('MANAGER','OWNER','BARISTA','STAFF')")
+  @PreAuthorize("hasAnyRole('MANAGER','OWNER','BARISTA','CASHIER')")
   public Product setAvailability(@PathVariable Long id, @RequestParam boolean available) {
     Product product = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy sản phẩm"));
     product.available = available;

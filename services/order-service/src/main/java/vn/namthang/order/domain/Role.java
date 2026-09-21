@@ -7,5 +7,5 @@ package vn.namthang.order.domain;
  * phụ thuộc mã nguồn trực tiếp giữa các microservice.
  */
 public enum Role {
-  CUSTOMER, STAFF, BARISTA, CASHIER, MANAGER, OWNER
+  CUSTOMER, BARISTA, CASHIER, MANAGER, OWNER
 }
