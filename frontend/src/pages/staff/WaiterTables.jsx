@@ -224,9 +224,18 @@ export default function WaiterTables() {
             const isAnyActionBusy = Boolean(busyAction);
             const reminderDue = reservation?.status === 'USING' && reservation.reminderSent;
             const arrivalAttentionDue = reservation?.status === 'CONFIRMED' && reservation.arrivalAttentionSent;
+            // FIX: bàn có khách đặt trước (reservation CONFIRMED, chưa check-in) nhưng
+            // table.status vẫn là AVAILABLE (đúng thiết kế — bàn vẫn dùng được cho khách
+            // vãng lai tới trước giờ hẹn, xem ghi chú TableReservationController) khiến
+            // nhãn hiện "Trống" ngay phía trên khối "Đặt bàn 18:00..." — nhìn mâu thuẫn.
+            // Chỉ đổi NHÃN hiển thị ở đây (không đụng t.status thật) khi đang có đặt bàn
+            // chờ khách tới, dùng lại đúng kiểu "RESERVED" đã có sẵn style trong hệ thống.
+            const awaitingArrival = reservation?.status === 'CONFIRMED' && t.status === 'AVAILABLE';
+            const displayStatus = awaitingArrival ? 'RESERVED' : t.status;
+            const displayLabel = awaitingArrival ? TABLE_STATUS_LABEL.RESERVED : TABLE_STATUS_LABEL[t.status];
             return (
               <div className={`dine-table${reminderDue ? ' table-reminder-due' : ''}`} key={t.id}>
-                <span className={`table-status ${t.status}`}>{TABLE_STATUS_LABEL[t.status]}</span>
+                <span className={`table-status ${displayStatus}`}>{displayLabel}</span>
                 <h3>{t.name}</h3>
                 <p className="muted" style={{ margin: '0 0 10px', fontSize: 12 }}>
                   Sức chứa {t.capacity} người
@@ -306,7 +315,10 @@ export default function WaiterTables() {
                       {resettingTable && <LoaderCircle className="spin" size={14} />} {resettingTable ? 'Đang đặt lại…' : 'Đặt lại bàn'}
                     </button>
                   </>
-                ) : t.status === 'AVAILABLE' ? (
+                // FIX: đang có đặt bàn chờ khách tới (khối "Khách đã đến" ở trên đã hiện
+                // hành động cần làm) thì không hiện thêm "Tạo đơn hộ khách" nữa — 2 nút
+                // cùng lúc cho cùng 1 bàn dễ gây nhầm lẫn nhân viên nên làm cái nào trước.
+                ) : t.status === 'AVAILABLE' && !awaitingArrival ? (
                   <button className="btn dark" style={{ width: '100%' }} onClick={() => navigate(`/menu?table=${t.code}`)}>
                     <Plus size={14} /> Tạo đơn hộ khách
                   </button>
