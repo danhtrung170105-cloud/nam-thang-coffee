@@ -18,6 +18,9 @@ const RANGES = [
 ];
 
 const ACTIVE_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
+// Giống RESERVATION_ACTIONABLE ở trang Phục vụ & bàn (WaiterTables.jsx): các trạng thái đặt
+// bàn còn cần theo dõi (khách đã đặt chờ tới, hoặc đang ngồi dùng bàn).
+const RESERVATION_ACTIONABLE = new Set(['CONFIRMED', 'CHECKED_IN', 'USING']);
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function Dashboard() {
@@ -100,7 +103,21 @@ export default function Dashboard() {
   const peakHours = data.peakHours || [];
   const peakMax = Math.max(1, ...peakHours.map((p) => Number(p.count ?? p.orders ?? 0)));
   const activeOrders = live.orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status));
-  const occupiedTables = live.tables.filter((table) => ['OCCUPIED', 'PAYMENT_PENDING', 'RESERVED'].includes(table.status));
+  // FIX (thẻ "Bàn đang có khách / giữ chỗ" báo thiếu so với thực tế): table.status có thể
+  // vẫn là AVAILABLE dù bàn đang có đơn hoạt động (vd nhân viên bấm nhầm "Đặt lại bàn" trong
+  // lúc đơn vẫn mở) hoặc đang có khách đặt trước chờ tới (đúng thiết kế ở TableReservationController
+  // — bàn vẫn để vãng lai dùng được nên KHÔNG đổi table.status, xem WaiterTables.jsx). Đếm thêm
+  // 2 tín hiệu này thay vì chỉ tin tuyệt đối table.status để khớp với những gì trang Phục vụ & bàn
+  // đang hiển thị cho từng thẻ bàn.
+  const activeOrderTableCodes = new Set(activeOrders.filter((order) => order.table).map((order) => order.table.code));
+  const heldTableIds = new Set(
+    live.reservations.filter((reservation) => RESERVATION_ACTIONABLE.has(reservation.status)).map((reservation) => reservation.tableId)
+  );
+  const occupiedTables = live.tables.filter((table) =>
+    ['OCCUPIED', 'PAYMENT_PENDING', 'RESERVED'].includes(table.status)
+    || activeOrderTableCodes.has(table.code)
+    || heldTableIds.has(table.id)
+  );
   const waitingPrep = activeOrders.filter((order) => ['CREATED', 'CONFIRMED'].includes(order.status)).length;
   const preparing = activeOrders.filter((order) => order.status === 'PREPARING').length;
   const readyToServe = activeOrders.filter((order) => order.status === 'READY').length;

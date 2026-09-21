@@ -221,8 +221,18 @@ export default function WaiterTables() {
             // Chỉ đổi NHÃN hiển thị ở đây (không đụng t.status thật) khi đang có đặt bàn
             // chờ khách tới, dùng lại đúng kiểu "RESERVED" đã có sẵn style trong hệ thống.
             const awaitingArrival = reservation?.status === 'CONFIRMED' && t.status === 'AVAILABLE';
-            const displayStatus = awaitingArrival ? 'RESERVED' : t.status;
-            const displayLabel = awaitingArrival ? TABLE_STATUS_LABEL.RESERVED : TABLE_STATUS_LABEL[t.status];
+            // FIX: bàn vẫn đang có đơn hoạt động (order khác null, thấy rõ ở khối "#NT-..."
+            // ngay bên dưới) nhưng table.status lại là AVAILABLE — vd nhân viên bấm nhầm nút
+            // "Đặt lại bàn" trong lúc đơn vẫn còn mở. Badge nên tin tín hiệu đáng tin hơn (có
+            // đơn đang mở) thay vì table.status, tránh hiện "Trống" ngay trên 1 thẻ bàn đang
+            // rõ ràng có đơn — không đụng table.status thật, chỉ đổi nhãn hiển thị.
+            const occupiedByOpenOrder = Boolean(order) && t.status === 'AVAILABLE' && !awaitingArrival;
+            const displayStatus = awaitingArrival ? 'RESERVED' : occupiedByOpenOrder ? 'OCCUPIED' : t.status;
+            const displayLabel = awaitingArrival
+              ? TABLE_STATUS_LABEL.RESERVED
+              : occupiedByOpenOrder
+              ? TABLE_STATUS_LABEL.OCCUPIED
+              : TABLE_STATUS_LABEL[t.status];
             return (
               <div className={`dine-table${reminderDue ? ' table-reminder-due' : ''}`} key={t.id}>
                 <span className={`table-status ${displayStatus}`}>{displayLabel}</span>
