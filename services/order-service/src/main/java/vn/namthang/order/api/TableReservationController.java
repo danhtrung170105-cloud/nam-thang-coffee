@@ -120,6 +120,7 @@ public class TableReservationController {
     LocalDateTime end = start.plusHours(duration);
     Long customerId = requireSignedIn(principal);
     ensureCustomerIsNotDining(customerId, body.currentTableCode());
+    ensureNoActiveReservation(customerId);
     DiningTable table = validTableFor(body.tableId(), body.guests());
     ensureNoConflict(table, start, end, null);
     TableReservation r = new TableReservation();
@@ -424,6 +425,24 @@ public class TableReservationController {
    * một bàn khác trong cùng lúc — đây là quy tắc nghiệp vụ, nên phải kiểm tra ở server thay vì
    * chỉ ẩn nút ở giao diện.
    */
+  // MỚI (chặn đặt bàn trùng): 1 khách hàng chỉ được giữ 1 đặt bàn còn hiệu lực
+  // (CONFIRMED/CHECKED_IN/USING) cùng lúc. Trước đây không có chặn này nên khi luồng
+  // "Đổi vị trí" (TableReservation.jsx submit()) vì lý do nào đó rơi vào nhánh tạo mới
+  // (POST /reservations) thay vì sửa tại chỗ (PATCH /reservations/{code}), server vẫn
+  // âm thầm chấp nhận và tạo thêm 1 bản ghi đặt bàn song song với bản ghi cũ thay vì báo
+  // lỗi — 2 đặt bàn của cùng 1 khách chiếm 2 bàn khác nhau cùng giờ, khiến cả 2 bàn đó
+  // hiện "đã có khách / không phù hợp" trong bộ chọn vị trí dù thực chất là dữ liệu lỗi.
+  // Chặn cứng ở đây để lỗi hiện ra ngay lúc thao tác thay vì âm thầm sinh dữ liệu trùng.
+  private void ensureNoActiveReservation(Long customerId) {
+    List<TableReservation> active = reservations.findByCustomerIdAndStatusIn(customerId, ACTIVE);
+    if (!active.isEmpty()) {
+      TableReservation existing = active.get(0);
+      throw ApiException.conflict("Bạn đang có đặt bàn " + existing.table.code + " lúc " + existing.visitTime
+          + " ngày " + existing.visitDate + " còn hiệu lực (mã " + existing.code
+          + "). Vui lòng sửa hoặc hủy đặt bàn đó trước khi đặt bàn mới.");
+    }
+  }
+
   private void ensureCustomerIsNotDining(Long customerId, String currentTableCode) {
     if (currentTableCode == null || currentTableCode.isBlank()) return;
     if (orders.existsByCustomerIdAndOrderTypeAndTable_CodeIgnoreCaseAndStatusIn(
