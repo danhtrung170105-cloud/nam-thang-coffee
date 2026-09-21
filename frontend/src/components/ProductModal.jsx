@@ -56,7 +56,9 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
   };
 
   const handleAdd = () => {
-    if (maxQty != null && quantity > maxQty) {
+    const safeQuantity = quantity === '' || Number(quantity) < 1 ? 1 : Number(quantity);
+    if (safeQuantity !== quantity) setQuantity(safeQuantity);
+    if (maxQty != null && safeQuantity > maxQty) {
       push(maxQty === 0 ? 'Món này hiện tạm hết nguyên liệu.' : `Nguyên liệu hiện chỉ còn đủ pha tối đa ${maxQty} phần.`, 'error');
       return;
     }
@@ -72,7 +74,7 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
       push('Vui lòng chọn mức đá trước khi thêm vào giỏ', 'error');
       return;
     }
-    addItem(product, { size, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note });
+    addItem(product, { size, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note });
     push(`Đã thêm ${product.name} vào giỏ`, 'success');
     onClose();
   };
@@ -150,8 +152,22 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
             <button onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
               <Minus size={13} />
             </button>
-            {quantity}
-            <button disabled={maxQty != null && quantity >= maxQty} onClick={() => setQuantity((q) => (maxQty != null ? Math.min(maxQty, q + 1) : q + 1))}>
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max={maxQty != null ? maxQty : undefined}
+              value={quantity}
+              onChange={(event) => {
+                const raw = event.target.value;
+                if (raw === '') { setQuantity(''); return; }
+                const n = parseInt(raw, 10);
+                if (!Number.isFinite(n)) return;
+                setQuantity(maxQty != null ? Math.min(maxQty, Math.max(1, n)) : Math.max(1, n));
+              }}
+              onBlur={() => { if (quantity === '' || Number(quantity) < 1) setQuantity(1); }}
+            />
+            <button disabled={maxQty != null && quantity >= maxQty} onClick={() => setQuantity((q) => (maxQty != null ? Math.min(maxQty, Number(q) + 1) : Number(q) + 1))}>
               <Plus size={13} />
             </button>
           </div>
@@ -163,7 +179,7 @@ export default function ProductModal({ product, toppings, onClose, initialQuanti
         )}
 
         <button className="primary" onClick={handleAdd}>
-          Thêm vào giỏ · {formatVnd(unitPrice * quantity)}
+          Thêm vào giỏ · {formatVnd(unitPrice * (quantity === '' ? 0 : Number(quantity)))}
         </button>
       </div>
     </div>

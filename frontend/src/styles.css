@@ -97,6 +97,9 @@ aside { display: grid; gap: 14px; align-content: start; position: sticky; top: 1
 .cart-item small { display: block; color: #93857a; font-size: 11px; margin-top: 3px; }
 .counter { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
 .counter button { height: 23px; width: 23px; border-radius: 6px; background: #f1e8df; color: #765745; display: grid; place-items: center; }
+.counter input { width: 30px; border: none; background: transparent; text-align: center; font: inherit; color: inherit; padding: 0; -moz-appearance: textfield; }
+.counter input::-webkit-outer-spin-button, .counter input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.counter input:focus { outline: none; }
 .total { border-top: 1px solid #ece4dc; padding-top: 13px; display: flex; justify-content: space-between; font-size: 12px; color: #80746b; }
 .total b { color: var(--brown); font-size: 15px; }
 .primary { width: 100%; background: var(--brown); color: #fff; padding: 12px 13px; border-radius: 8px; margin-top: 15px; font-weight: 700; text-align: center; display: block; }

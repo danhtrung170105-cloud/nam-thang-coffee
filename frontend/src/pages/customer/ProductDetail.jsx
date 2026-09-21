@@ -61,8 +61,9 @@ export default function ProductDetail() {
 
   if (product === null) return <Loading />;
   if (!product) return <div className="product-not-found"><h2>Không tìm thấy món này</h2><button className="btn dark" onClick={() => navigate('/menu')}>Quay lại thực đơn</button></div>;
-  const addToCart = () => { addItem(product, { size: activeSize, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); push(`Đã thêm ${product.name} vào giỏ`, 'success'); };
-  const buyNow = () => { addItem(product, { size: activeSize, toppings: selectedToppings, quantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); navigate('/gio-hang'); };
+  const safeQuantity = quantity === '' || Number(quantity) < 1 ? 1 : Number(quantity);
+  const addToCart = () => { if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); push(`Đã thêm ${product.name} vào giỏ`, 'success'); };
+  const buyNow = () => { if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); navigate('/gio-hang'); };
 
   return <div className="product-detail">
     <button className="detail-back" onClick={() => navigate(-1)}><ArrowLeft size={17} /> Quay lại thực đơn</button>
@@ -79,10 +80,10 @@ export default function ProductDetail() {
           {isDrink && availableToppings.length > 0 && <div className="option-group"><h4>Topping thêm</h4><div className="option-list">{availableToppings.map((item) => <button key={item.name} className={`option-pill${selectedToppings.includes(item.name) ? ' selected' : ''}`} onClick={() => setSelectedToppings((current) => current.includes(item.name) ? current.filter((name) => name !== item.name) : [...current, item.name])}>{item.name} +{formatVnd(item.price)}</button>)}</div></div>}
           {isDrink && <><div className="option-group"><h4>Mức đường</h4><div className="option-list">{['0%', '30%', '50%', '70%', '100%'].map((item) => <button key={item} className={`option-pill${sugar === item ? ' selected' : ''}`} onClick={() => setSugar(item)}>{item}</button>)}</div></div><div className="option-group"><h4>Mức đá</h4><div className="option-list">{['Không đá', 'Ít đá', 'Bình thường'].map((item) => <button key={item} className={`option-pill${ice === item ? ' selected' : ''}`} onClick={() => setIce(item)}>{item}</button>)}</div></div></>}
           <div className="option-group"><h4>Ghi chú cho quán <small>(tuỳ chọn)</small></h4><textarea className="product-note" rows="2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="VD: tách riêng đá, giao ra bàn khi xong..." /></div>
-          <div className="detail-quantity"><h4>Số lượng</h4><div className="counter"><button onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={13} /></button>{quantity}<button onClick={() => setQuantity((current) => current + 1)}><Plus size={13} /></button></div></div>
+          <div className="detail-quantity"><h4>Số lượng</h4><div className="counter"><button onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={13} /></button><input type="number" inputMode="numeric" min="1" value={quantity} onChange={(event) => { const raw = event.target.value; if (raw === '') { setQuantity(''); return; } const n = parseInt(raw, 10); if (!Number.isFinite(n)) return; setQuantity(Math.max(1, n)); }} onBlur={() => { if (quantity === '' || Number(quantity) < 1) setQuantity(1); }} /><button onClick={() => setQuantity((current) => Number(current) + 1)}><Plus size={13} /></button></div></div>
         </div>
         <div className="detail-purchase-actions">
-          <button className="primary detail-add" disabled={!product.available} onClick={addToCart}>Thêm vào giỏ hàng · {formatVnd(unitPrice * quantity)}</button>
+          <button className="primary detail-add" disabled={!product.available} onClick={addToCart}>Thêm vào giỏ hàng · {formatVnd(unitPrice * safeQuantity)}</button>
           <button className="detail-buy-now" disabled={!product.available} onClick={buyNow}>Mua ngay</button>
         </div>
       </div>
