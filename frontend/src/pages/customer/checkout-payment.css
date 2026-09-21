@@ -13,7 +13,7 @@
 
 .payment-methods { display: grid; gap: 9px; margin: 16px 0; padding-top: 15px; border-top: 1px solid #eee1d7; }
 .payment-methods > span { color: #705446; font-size: 12px; font-weight: 800; }
-.payment-methods > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.payment-methods > div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .payment-methods button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 58px; border: 1.5px solid #e2d3c7; border-radius: 12px; background: #fffaf6; color: #684b3a; font-size: 11.5px; font-weight: 800; padding: 8px 4px; transition: .18s ease; }
 .payment-methods button svg { color: #a5765a; }
 .payment-methods button:hover { border-color: #d9b48a; }
@@ -49,7 +49,7 @@
 .checkout-summary .payment-methods-heading { display:flex; align-items:baseline; justify-content:space-between; }
 .checkout-summary .payment-methods-heading > span { color:#5d4538; font-size:12px; font-weight:850; }
 .checkout-summary .payment-methods-heading > small { color:#a28c7e; font-size:10px; }
-.checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.checkout-summary .payment-methods > div:not(.payment-methods-heading):not(.payment-note) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .checkout-summary .payment-methods button { min-height:78px; gap:7px; padding:10px 6px; border:1px solid #e5d7cd; border-radius:13px; background:#fff; color:#725747; font-size:11px; }
 .checkout-summary .payment-methods button span { white-space:nowrap; }
 .checkout-summary .payment-methods button > svg:first-child { color:#ad7055; }

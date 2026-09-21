@@ -1,7 +1,6 @@
-import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag, WalletCards } from 'lucide-react';
+import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import QRCode from 'qrcode';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -14,18 +13,6 @@ import './loyalty-checkout-feedback.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const WELCOME_POINTS = 50;
-function GatewayQr({ url, data, alt }) {
-  const [image, setImage] = useState(url || '');
-  useEffect(() => {
-    let active = true;
-    if (url) { setImage(url); return undefined; }
-    if (!data) { setImage(''); return undefined; }
-    QRCode.toDataURL(data, { width: 280, margin: 1 }).then((value) => active && setImage(value)).catch(() => active && setImage(''));
-    return () => { active = false; };
-  }, [url, data]);
-  return image ? <img className="momo-qr-image" src={image} alt={alt} /> : <p className="warning">Không tạo được ảnh QR. Bạn có thể mở ứng dụng qua nút bên dưới.</p>;
-}
-
 export default function Checkout() {
   const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear, restoreItems } = useCart();
   const { user } = useAuth();
@@ -63,7 +50,6 @@ export default function Checkout() {
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [pendingGatewayPayment, setPendingGatewayPayment] = useState(null);
   const [orderServiceStatus, setOrderServiceStatus] = useState('warming');
-  const [qrPayment, setQrPayment] = useState(null);
   const pendingPaymentStorageKey = `namthang.pending-online-payment.${user?.id || 'guest'}`;
 
   const rememberPendingOnlineCart = (order) => {
@@ -151,30 +137,6 @@ export default function Checkout() {
     return () => { active = false; window.clearTimeout(loadingTimeout); };
   }, [user, loyaltyReload]);
 
-  // ZaloPay confirms the payment server-to-server. Poll the order only while the
-  // QR dialog is open so a customer gets an immediate receipt even if they scanned
-  // with another device; the browser never marks an order paid on its own.
-  useEffect(() => {
-    if (!qrPayment?.orderCode) return undefined;
-    let active = true;
-    const check = async () => {
-      try {
-        const order = await api.get(`/orders/track/${encodeURIComponent(qrPayment.orderCode)}`);
-        if (active && order.paymentStatus === 'PAID') {
-          setQrPayment(null);
-          push(`Thanh toán ${qrPayment.provider} thành công. Cảm ơn bạn!`, 'success');
-          navigate(`/don-hang/${order.code}`);
-        }
-      } catch {
-        // Keep the QR available. The next poll will retry; a temporary network loss
-        // must not be presented as a failed payment.
-      }
-    };
-    check();
-    const timer = window.setInterval(check, 3000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [qrPayment?.orderCode, qrPayment?.provider, navigate, push]);
-
   const lookupTable = async (code) => {
     const requestId = ++tableLookupSeq.current;
     setTableError('');
@@ -199,6 +161,8 @@ export default function Checkout() {
         const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
         if (tableLookupSeq.current !== requestId) return;
         if (session.active) {
+          // Các đơn ZaloPay cũ còn chờ thanh toán vẫn phải được giữ nguyên để tránh
+          // cộng món nhầm vào một bill online dang dở; ZaloPay không còn là lựa chọn mới.
           if (['VNPAY', 'ZALOPAY'].includes(session.paymentMethod)) {
             setTableError(`Bàn ${table.name} đang có đơn #${session.orderCode} chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.`);
             return;
@@ -261,17 +225,6 @@ export default function Checkout() {
     window.location.replace(paymentUrl);
   };
 
-  const openZaloPay = async (order) => {
-    const payment = await api.post(`/payments/zalopay/create/${order.id}`);
-    if (!payment.qrCodeData && !payment.payUrl) {
-      throw new Error('ZaloPay chưa trả về mã QR cho giao dịch này');
-    }
-    setPendingGatewayPayment(null);
-    rememberPendingOnlineCart(order);
-    clear();
-    setQrPayment({ ...payment, provider: 'ZaloPay' });
-  };
-
   const submit = async () => {
     if (submitting) return;
     setError('');
@@ -281,16 +234,11 @@ export default function Checkout() {
     if (pendingGatewayPayment) {
       setSubmitting(true);
       try {
-        if (pendingGatewayPayment.provider === 'ZALOPAY') {
-          await openZaloPay(pendingGatewayPayment.order);
-        } else {
-          await openVnPay(pendingGatewayPayment.order);
-        }
+        await openVnPay(pendingGatewayPayment.order);
       } catch (payErr) {
         await cancelUnpaidOnlineOrder(pendingGatewayPayment.order);
         setPendingGatewayPayment(null);
-        const label = pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay';
-        setError(`Không thể kết nối ${label}; đơn chưa thanh toán đã được hủy. Các món vẫn ở trong giỏ hàng để bạn thử lại.`);
+        setError('Không thể kết nối VNPay; đơn chưa thanh toán đã được hủy. Các món vẫn ở trong giỏ hàng để bạn thử lại.');
       } finally {
         setSubmitting(false);
       }
@@ -363,17 +311,6 @@ export default function Checkout() {
         } catch (payErr) {
           await cancelUnpaidOnlineOrder(order);
           setError('Không thể mở VNPay. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
-          return;
-        }
-      }
-
-      if (paymentMethod === 'ZALOPAY') {
-        try {
-          await openZaloPay(order);
-          return;
-        } catch (payErr) {
-          await cancelUnpaidOnlineOrder(order);
-          setError('Không thể tạo mã ZaloPay. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
           return;
         }
       }
@@ -606,12 +543,10 @@ export default function Checkout() {
               <div>
                 <button type="button" disabled={submitting} className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
                 <button type="button" disabled={submitting} className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
-                <button type="button" disabled={submitting} className={paymentMethod === 'ZALOPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('ZALOPAY')}><WalletCards size={19} /><span>ZaloPay</span>{paymentMethod === 'ZALOPAY' && <Check size={13} />}</button>
               </div>
               <div className="payment-note">
                 {paymentMethod === 'CASH' && <small>{orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}{orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}{orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}</small>}
                 {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
-                {paymentMethod === 'ZALOPAY' && <small>Mã QR ZaloPay sẽ hiện ngay sau khi tạo đơn. Quán chỉ nhận thanh toán khi ZaloPay xác nhận giao dịch.</small>}
               </div></>
             )}
           </div>
@@ -619,7 +554,7 @@ export default function Checkout() {
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
           <button className="primary" aria-busy={submitting} disabled={submitting || tableBillPending || (orderType === 'DINE_IN' && (!tableInfo || Boolean(tableError))) || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
             {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
-            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : activeTableOrder ? `Gọi thêm món vào đơn #${activeTableOrder.orderCode}` : pendingGatewayPayment ? `Thử lại thanh toán ${pendingGatewayPayment.provider === 'ZALOPAY' ? 'ZaloPay' : 'VNPay'}` : 'Xác nhận đặt món'}
+            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : activeTableOrder ? `Gọi thêm món vào đơn #${activeTableOrder.orderCode}` : pendingGatewayPayment ? 'Thử lại thanh toán VNPay' : 'Xác nhận đặt món'}
           </button>
           {tableBillPending && (
             <div className="checkout-table-verification" role="status">
@@ -630,24 +565,6 @@ export default function Checkout() {
           )}
         </div>
       </aside>
-      {qrPayment && (
-        <div className="momo-qr-backdrop" role="dialog" aria-modal="true" aria-labelledby="momo-qr-title">
-          <section className="momo-qr-dialog">
-            <span className="receipt-kicker">THANH TOÁN {qrPayment.provider.toUpperCase()}</span>
-            <h2 id="momo-qr-title">Quét mã QR để thanh toán</h2>
-            <p>Đơn <b>#{qrPayment.orderCode}</b> đang chờ thanh toán. Sau khi {qrPayment.provider} xác nhận, hóa đơn sẽ tự cập nhật.</p>
-            <GatewayQr url={qrPayment.qrCodeUrl} data={qrPayment.qrCodeData} alt={`Mã QR thanh toán ${qrPayment.provider}`} />
-            <p className="momo-qr-total">{formatVnd(qrPayment.amount)}</p>
-            <div className="momo-qr-actions">
-              {(qrPayment.deeplink || qrPayment.payUrl) && (
-                <a className="btn dark" href={qrPayment.deeplink || qrPayment.payUrl} target="_blank" rel="noreferrer">Mở {qrPayment.provider}</a>
-              )}
-              <button type="button" className="btn" onClick={() => navigate(`/don-hang/${qrPayment.orderCode}`)}>Xem hóa đơn</button>
-            </div>
-            <small className="muted">Đừng đóng trang khi đang thanh toán. Bạn vẫn có thể xem hóa đơn nếu cần quay lại sau.</small>
-          </section>
-        </div>
-      )}
     </div>
   );
 }
