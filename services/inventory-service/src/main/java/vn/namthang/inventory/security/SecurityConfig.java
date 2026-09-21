@@ -2,6 +2,7 @@ package vn.namthang.inventory.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -19,7 +20,14 @@ import java.util.List;
 
 /**
  * Bản gốc bảo vệ TOÀN BỘ /api/inventory/** bằng @PreAuthorize class-level (không có GET
- * công khai nào) — service này giữ đúng như vậy: mọi request /api/** cần đăng nhập.
+ * công khai nào) — service này giữ đúng như vậy: mọi request /api/** cần đăng nhập, TRỪ
+ * đúng 1 ngoại lệ khai báo bên dưới (max-sellable-quantities).
+ *
+ * LƯU Ý: @PreAuthorize("permitAll()") đặt trên method của InventoryController KHÔNG đủ
+ * để mở công khai 1 endpoint — filter chain ở đây chặn "anyRequest().authenticated()"
+ * TRƯỚC KHI request chạm tới method-security, nên request không có JWT vẫn bị 401 ở tầng
+ * filter dù method có permitAll(). Phải khai báo permitAll() ngay tại filter chain (như
+ * dòng requestMatchers bên dưới) thì mới thực sự công khai được.
  */
 @Configuration
 @EnableWebSecurity
@@ -52,7 +60,12 @@ public class SecurityConfig {
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/internal/**").permitAll()
             .requestMatchers("/actuator/**").permitAll()
+            // MỚI: trang đặt món của khách (kể cả khách chưa đăng nhập) cần gọi được để
+            // biết số phần tối đa còn pha được theo tồn kho (xem ProductModal.jsx) — chỉ
+            // đọc, không đổi trạng thái gì, nên mở công khai đúng 1 đường dẫn GET này.
+            .requestMatchers(HttpMethod.GET, "/api/inventory/max-sellable-quantities").permitAll()
             .anyRequest().authenticated())
+
         .exceptionHandling(e -> e
             .authenticationEntryPoint(unauthorizedEntryPoint())
             .accessDeniedHandler(forbiddenHandler()))
