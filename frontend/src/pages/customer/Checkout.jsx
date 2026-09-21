@@ -13,6 +13,36 @@ import './loyalty-checkout-feedback.css';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const WELCOME_POINTS = 50;
+
+// Backend trả lỗi kỹ thuật kiểu "Không đủ nguyên liệu để pha chế: Cà phê thiếu 0.86 kg
+// (cần 2.27 kg, còn 1.41 kg)" — đúng và chi tiết cho quản trị, nhưng không phù hợp để
+// khách hàng đọc (lộ số liệu tồn kho nội bộ theo kg/L). Ở màn hình khách, đổi sang
+// thông báo theo "còn đủ pha mấy phần" cho đúng món khách đang đặt, dựa trên
+// /inventory/max-sellable-quantities (API công khai) — không đụng đến màn hình quản trị.
+const INVENTORY_SHORTAGE_PREFIX = 'Không đủ nguyên liệu để pha chế';
+
+async function friendlyStockShortageMessage(items) {
+  try {
+    const maxMap = await api.get('/inventory/max-sellable-quantities');
+    const totals = new Map();
+    items.forEach((item) => {
+      const prev = totals.get(item.productId) || { name: item.name, qty: 0 };
+      prev.qty += item.quantity;
+      totals.set(item.productId, prev);
+    });
+    const short = [];
+    totals.forEach(({ name, qty }, productId) => {
+      const hasMax = maxMap && Object.prototype.hasOwnProperty.call(maxMap, productId);
+      const max = hasMax ? Number(maxMap[productId]) : null;
+      if (max == null || !Number.isFinite(max) || qty <= max) return;
+      short.push(max === 0 ? `${name} hiện đã hết hàng` : `${name} hiện chỉ còn đủ pha ${max} phần (bạn đang đặt ${qty})`);
+    });
+    if (short.length === 0) return null;
+    return `Không đủ hàng cho: ${short.join('; ')}. Vui lòng giảm số lượng hoặc bỏ bớt món rồi thử lại.`;
+  } catch {
+    return null;
+  }
+}
 export default function Checkout() {
   const { items, subtotal, tableCode, setTableCode, fulfillment, setFulfillment, clear, restoreItems } = useCart();
   const { user } = useAuth();
@@ -319,7 +349,12 @@ export default function Checkout() {
       push('Đặt món thành công! Đang theo dõi đơn của bạn...', 'success');
       navigate(`/don-hang/${order.code}`);
     } catch (err) {
-      setError(err.message || 'Đặt món thất bại, vui lòng thử lại');
+      if (typeof err.message === 'string' && err.message.startsWith(INVENTORY_SHORTAGE_PREFIX)) {
+        const friendly = await friendlyStockShortageMessage(items);
+        setError(friendly || 'Một số món trong đơn hiện không đủ nguyên liệu để pha chế. Vui lòng giảm số lượng hoặc thử lại sau.');
+      } else {
+        setError(err.message || 'Đặt món thất bại, vui lòng thử lại');
+      }
     } finally {
       setSubmitting(false);
     }
