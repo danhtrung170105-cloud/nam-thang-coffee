@@ -41,7 +41,12 @@ public class InventoryService {
       "trân châu đen", new BigDecimal("0.04"),
       "thạch cà phê", new BigDecimal("0.04"),
       "kem cheese", new BigDecimal("0.05"),
-      "trứng nướng", BigDecimal.ONE);
+      "trứng nướng", BigDecimal.ONE,
+      // MỚI: topping "Kem lạnh" (50.000đ) được thêm ở catalog nhưng chưa có nguyên liệu
+      // + định lượng tương ứng trong kho — mọi đơn có topping này bị chặn bằng lỗi
+      // "chưa được đồng bộ vào kho". Đã tạo nguyên liệu "Kem lạnh" (đơn vị L, tồn ban
+      // đầu 2L, ngưỡng cảnh báo 0.5L) ở trang Quản lý kho; định lượng mỗi phần 0.1L.
+      "kem lạnh", new BigDecimal("0.1"));
   private final RecipeItemRepository recipeItems;
   private final IngredientRepository ingredients;
   private final StockMovementRepository stockMovements;
