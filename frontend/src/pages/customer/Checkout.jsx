@@ -23,12 +23,28 @@ const INVENTORY_SHORTAGE_PREFIX = 'Không đủ nguyên liệu để pha chế';
 
 async function friendlyStockShortageMessage(items) {
   try {
-    const maxMap = await api.get('/inventory/max-sellable-quantities');
+    // MỚI: trước đây chỉ gọi max-sellable-quantities (tính theo công thức món chính) nên
+    // khi thiếu hàng do TOPPING (VD "Kem lạnh" hết nguyên liệu riêng), hàm này không phát
+    // hiện ra gì (món chính vẫn đủ) -> short.length === 0 -> trả null -> Checkout.jsx rơi
+    // về thông báo chung chung không nói rõ món/topping nào, còn bao nhiêu. Gọi thêm
+    // max-sellable-toppings (song song) để bắt đúng cả trường hợp này.
+    const [maxMap, toppingMaxMap] = await Promise.all([
+      api.get('/inventory/max-sellable-quantities'),
+      api.get('/inventory/max-sellable-toppings'),
+    ]);
     const totals = new Map();
+    const toppingTotals = new Map();
     items.forEach((item) => {
       const prev = totals.get(item.productId) || { name: item.name, qty: 0 };
       prev.qty += item.quantity;
       totals.set(item.productId, prev);
+      (item.toppings || []).forEach((topping) => {
+        const key = String(topping).trim().toLowerCase();
+        if (!key) return;
+        const prevTopping = toppingTotals.get(key) || { label: topping, qty: 0 };
+        prevTopping.qty += item.quantity;
+        toppingTotals.set(key, prevTopping);
+      });
     });
     const short = [];
     totals.forEach(({ name, qty }, productId) => {
@@ -36,6 +52,14 @@ async function friendlyStockShortageMessage(items) {
       const max = hasMax ? Number(maxMap[productId]) : null;
       if (max == null || !Number.isFinite(max) || qty <= max) return;
       short.push(max === 0 ? `${name} hiện đã hết hàng` : `${name} hiện chỉ còn đủ pha ${max} phần (bạn đang đặt ${qty})`);
+    });
+    toppingTotals.forEach(({ label, qty }, key) => {
+      const hasMax = toppingMaxMap && Object.prototype.hasOwnProperty.call(toppingMaxMap, key);
+      const max = hasMax ? Number(toppingMaxMap[key]) : null;
+      if (max == null || !Number.isFinite(max) || qty <= max) return;
+      short.push(max === 0
+        ? `Topping "${label}" hiện đã hết hàng`
+        : `Topping "${label}" hiện chỉ còn đủ cho ${max} phần (bạn đang chọn cho ${qty} phần)`);
     });
     if (short.length === 0) return null;
     return `Không đủ hàng cho: ${short.join('; ')}. Vui lòng giảm số lượng hoặc bỏ bớt món rồi thử lại.`;

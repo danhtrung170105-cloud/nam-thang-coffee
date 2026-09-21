@@ -81,6 +81,17 @@ public class InventoryController {
     return inventoryService.maxSellableQuantities();
   }
 
+  /**
+   * MỚI: phần bù của max-sellable-quantities ở mức TOPPING — xem javadoc
+   * InventoryService.maxSellableToppingPortions(). Cũng công khai vì cùng mục đích: trang
+   * đặt món của khách cần gọi được để báo đúng topping nào hết/còn ít, không cần đăng nhập.
+   */
+  @PreAuthorize("permitAll()")
+  @GetMapping("/max-sellable-toppings")
+  public java.util.Map<String, Integer> maxSellableToppings() {
+    return inventoryService.maxSellableToppingPortions();
+  }
+
   @PatchMapping("/ingredients/{id}/stock")
   public Ingredient restock(@PathVariable Long id, @RequestBody RestockRequest body,
       @AuthenticationPrincipal CurrentUser principal) {

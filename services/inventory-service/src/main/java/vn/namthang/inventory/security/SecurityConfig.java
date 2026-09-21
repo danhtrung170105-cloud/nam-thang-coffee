@@ -64,6 +64,9 @@ public class SecurityConfig {
             // biết số phần tối đa còn pha được theo tồn kho (xem ProductModal.jsx) — chỉ
             // đọc, không đổi trạng thái gì, nên mở công khai đúng 1 đường dẫn GET này.
             .requestMatchers(HttpMethod.GET, "/api/inventory/max-sellable-quantities").permitAll()
+            // MỚI: xem javadoc InventoryController.maxSellableToppings() — cùng lý do
+            // công khai như max-sellable-quantities ở trên.
+            .requestMatchers(HttpMethod.GET, "/api/inventory/max-sellable-toppings").permitAll()
             .anyRequest().authenticated())
 
         .exceptionHandling(e -> e

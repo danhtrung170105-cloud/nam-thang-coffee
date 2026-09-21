@@ -251,4 +251,27 @@ public class InventoryService {
     });
     return result;
   }
+
+  /**
+   * MỚI: giống maxSellableQuantities() nhưng theo TOPPING thay vì công thức món chính.
+   * maxSellableQuantities() chỉ tính theo RecipeItem của món — khi hết nguyên liệu riêng
+   * của 1 topping (VD "Kem lạnh"), món chính vẫn còn đủ nguyên liệu nên map đó không phát
+   * hiện ra, khiến màn hình khách (Checkout.jsx) rơi về thông báo chung chung "một số món
+   * không đủ nguyên liệu" thay vì nêu rõ topping nào và còn bao nhiêu phần. Trả về map
+   * tên topping (đã chuẩn hoá thường, khớp key của TOPPING_QUANTITIES) -> số phần tối đa
+   * còn pha được. Topping chưa có nguyên liệu khớp tên trong kho thì không có mặt trong
+   * map này — cũng giống quy ước "không có trong map = không giới hạn theo kho".
+   */
+  public Map<String, Integer> maxSellableToppingPortions() {
+    Map<String, Ingredient> ingredientsByName = ingredients.findAll().stream()
+        .collect(Collectors.toMap(i -> normalizeName(i.name), i -> i, (first, ignored) -> first));
+    Map<String, Integer> result = new LinkedHashMap<>();
+    TOPPING_QUANTITIES.forEach((toppingName, qtyPerPortion) -> {
+      Ingredient ingredient = ingredientsByName.get(toppingName);
+      if (ingredient == null || qtyPerPortion.compareTo(BigDecimal.ZERO) <= 0) return;
+      int maxPortions = ingredient.stock.divide(qtyPerPortion, 0, RoundingMode.FLOOR).intValue();
+      result.put(toppingName, Math.max(maxPortions, 0));
+    });
+    return result;
+  }
 }
