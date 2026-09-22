@@ -10,6 +10,7 @@ import vn.namthang.identity.security.CurrentUser;
 import vn.namthang.identity.security.JwtService;
 import vn.namthang.identity.security.RateLimitService;
 import vn.namthang.identity.security.RefreshTokenService;
+import vn.namthang.identity.service.AddressService;
 import vn.namthang.identity.service.LoyaltyClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,15 +35,18 @@ public class AuthController {
   private final RefreshTokenService refreshTokens;
   private final RateLimitService rateLimit;
   private final LoyaltyClient loyalty;
+  private final AddressService addressService;
 
   public AuthController(UserRepository users, PasswordEncoder encoder, JwtService jwt,
-      RefreshTokenService refreshTokens, RateLimitService rateLimit, LoyaltyClient loyalty) {
+      RefreshTokenService refreshTokens, RateLimitService rateLimit, LoyaltyClient loyalty,
+      AddressService addressService) {
     this.users = users;
     this.encoder = encoder;
     this.jwt = jwt;
     this.refreshTokens = refreshTokens;
     this.rateLimit = rateLimit;
     this.loyalty = loyalty;
+    this.addressService = addressService;
   }
 
   /**
@@ -89,11 +93,10 @@ public class AuthController {
     User user = new User(email, encoder.encode(body.password()), body.fullName(), Role.CUSTOMER);
     user.username = username;
     user.phone = phone;
-    // MỚI: lưu địa chỉ giao hàng mặc định nếu khách có nhập/định vị lúc đăng ký; bỏ trống
-    // hợp lệ (khách vẫn nhập lại được ở bước Thanh toán như trước).
-    String address = body.address() != null ? body.address().trim() : null;
-    user.address = (address == null || address.isEmpty()) ? null : address;
     users.save(user);
+    // MỚI: nếu khách có nhập/định vị địa chỉ lúc đăng ký, tạo luôn địa chỉ đầu tiên (mặc
+    // định) trong sổ địa chỉ — khách quản lý tiếp (sửa/thêm/xoá) ở trang Thông tin & cài đặt.
+    addressService.createInitial(user.id, body.address(), body.fullName(), phone);
     return toResponse(user);
   }
 
@@ -128,12 +131,14 @@ public class AuthController {
     String accessToken = jwt.generateAccess(user.email, user.role.name(), user.id);
     String refreshToken = refreshTokens.issue(user.id);
     int points = loyalty.balanceOf(user.id);
-    return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points, user.address);
+    String defaultAddress = addressService.defaultAddressLineOf(user.id).orElse(null);
+    return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points, defaultAddress);
   }
 
   /** Hồ sơ phiên hiện tại; không cấp thêm token mỗi lần giao diện kiểm tra trạng thái. */
   private AuthResponse toProfile(User user) {
     int points = loyalty.balanceOf(user.id);
-    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points, user.address);
+    String defaultAddress = addressService.defaultAddressLineOf(user.id).orElse(null);
+    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points, defaultAddress);
   }
 }

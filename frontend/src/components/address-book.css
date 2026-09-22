@@ -1,0 +1,35 @@
+/* Sổ địa chỉ (Thông tin & cài đặt) — danh sách kiểu Shopee + modal thêm/sửa dùng lại khung
+   .modal-backdrop/.modal và .field/.auth-input sẵn có, chỉ thêm bố cục riêng cho thẻ địa chỉ. */
+.address-book-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.address-book-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.address-book-add { width: auto; display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; }
+
+.address-list { display: grid; gap: 12px; margin-top: 14px; }
+
+.address-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; transition: border-color .18s ease; }
+.address-card.is-default { border-color: #c99a6f; background: #fdf8f2; }
+.address-card-main { min-width: 0; }
+.address-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.address-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; background: #f1e8df; color: var(--brown); font-size: 11px; font-weight: 800; }
+.address-default-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #563c2e; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; }
+.address-card-main b { display: block; font-size: 14px; }
+.address-card-main p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+.address-card-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; flex: 0 0 auto; }
+.address-card-actions button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: #8d4e38; font-size: 12.5px; font-weight: 750; padding: 0; white-space: nowrap; }
+.address-card-actions button:hover:not(:disabled) { text-decoration: underline; }
+.address-card-actions button:disabled { opacity: .55; cursor: wait; }
+.address-card-delete { color: #b3392b !important; }
+
+/* Modal thêm/sửa địa chỉ */
+.address-form-modal { max-width: 480px; }
+.address-form { display: grid; }
+.address-label-chips { display: flex; gap: 8px; margin-bottom: 8px; }
+.address-optional-label { color: #a18c7e; font-weight: 600; text-transform: none; letter-spacing: 0; font-size: 11px; }
+.address-default-check { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; font-size: 13px; color: #4d382e; font-weight: 650; }
+.address-default-check input { width: auto; margin: 0; }
+
+@media (max-width: 560px) {
+  .address-card { flex-direction: column; }
+  .address-card-actions { flex-direction: row; align-items: center; }
+}

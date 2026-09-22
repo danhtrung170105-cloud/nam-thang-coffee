@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
 import { formatDateTime, formatVnd } from '../../lib/format';
 import Loading from '../../components/Loading';
+import AddressBook from '../../components/AddressBook';
 
 export default function Account() {
   const { user, logout } = useAuth();
@@ -38,6 +39,8 @@ export default function Account() {
             <LogOut size={14} /> Đăng xuất
           </button>
         </div>
+
+        <AddressBook />
 
         <div className="panel">
           <h2>Lịch sử điểm</h2>

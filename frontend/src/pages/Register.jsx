@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/BrandLogo';
 import { useLanguage } from '../lib/useLanguage';
 import { api } from '../lib/api';
+import { locateCurrentAddress } from '../lib/geolocation';
 
 export default function Register() {
   const { register } = useAuth();
@@ -30,41 +31,17 @@ export default function Register() {
 
   const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setError(english ? 'Your browser does not support location detection. Please type your address instead.' : 'Trình duyệt của bạn không hỗ trợ định vị. Vui lòng nhập địa chỉ thủ công.');
-      return;
-    }
+  const handleUseCurrentLocation = async () => {
     setError('');
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        try {
-          const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=${english ? 'en' : 'vi'}`);
-          if (!response.ok) throw new Error('reverse-geocode failed');
-          const data = await response.json();
-          if (data?.display_name) {
-            setForm((f) => ({ ...f, address: data.display_name }));
-          } else {
-            setForm((f) => ({ ...f, address: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}` }));
-          }
-        } catch {
-          // Không tra được địa chỉ dạng chữ (mất mạng/API chặn) — vẫn điền toạ độ để khách
-          // không phải bấm lại từ đầu, và họ luôn sửa tay được ngay trong ô bên dưới.
-          setForm((f) => ({ ...f, address: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}` }));
-        } finally {
-          setLocating(false);
-        }
-      },
-      (geoError) => {
-        setLocating(false);
-        setError(geoError.code === geoError.PERMISSION_DENIED
-          ? (english ? 'Location access was denied. Please type your address instead.' : 'Bạn đã từ chối quyền truy cập vị trí. Vui lòng nhập địa chỉ thủ công.')
-          : (english ? 'Could not get your current location. Please try again or type your address.' : 'Không thể lấy vị trí hiện tại. Vui lòng thử lại hoặc nhập địa chỉ thủ công.'));
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+    try {
+      const address = await locateCurrentAddress({ lang: english ? 'en' : 'vi' });
+      setForm((f) => ({ ...f, address }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLocating(false);
+    }
   };
 
   const validate = () => {
