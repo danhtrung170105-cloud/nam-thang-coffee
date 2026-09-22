@@ -81,9 +81,15 @@ services:
       # Catalog phát sự kiện để realtime-service cập nhật thực đơn cho giao diện.
       # Bên trong Docker network phải gọi hostname kafka, không phải localhost.
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Thiếu biến này thì InventoryClient tự nối về chính catalog-service (mặc định
+      # localhost:8084 = cổng của CHÍNH container này, không phải inventory-service) — tính
+      # năng "tự ẩn món hết nguyên liệu khỏi thực đơn" sẽ im lặng không hoạt động (bắt được
+      # lỗi, fallback hiện hết món) dù không báo lỗi gì rõ ràng.
+      INVENTORY_SERVICE_URL: http://inventory-service:8084
     depends_on:
       postgres: { condition: service_healthy }
       kafka: { condition: service_started }
+      inventory-service: { condition: service_started }
     ports: ["8082:8082"]
 
   order-service:
@@ -161,14 +167,19 @@ services:
       DB_PASSWORD: namthang
       CATALOG_SERVICE_URL: http://catalog-service:8082
       ORDER_SERVICE_URL: http://order-service:8083
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-3-5-haiku-20241022}
+      LOYALTY_SERVICE_URL: http://loyalty-service:8085
+      # ai-service gọi Google Gemini (xem GeminiClient.java) — application.yml đọc đúng
+      # GEMINI_API_KEY/GEMINI_MODEL, KHÔNG PHẢI ANTHROPIC_*. Tên biến sai trước đây khiến
+      # trợ lý AI luôn thiếu khóa dù .env điền đúng giá trị thật.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
       VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
       VOYAGE_MODEL: ${VOYAGE_MODEL:-voyage-3-lite}
     depends_on:
       postgres: { condition: service_healthy }
       catalog-service: { condition: service_started }
       order-service: { condition: service_started }
+      loyalty-service: { condition: service_started }
     ports: ["8087:8087"]
 
   realtime-service:

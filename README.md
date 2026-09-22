@@ -43,7 +43,7 @@ Sau khi lên xong:
 
 Tắt toàn bộ: `docker compose -f docker-compose.microservices.yml down` (thêm `-v` nếu muốn xóa luôn dữ liệu Postgres đã tạo).
 
-Một số tính năng cần khóa API thật mới hoạt động đầy đủ (thanh toán VNPay, chatbot AI) — nếu không cấu hình, các tính năng này tự tắt an toàn (báo lỗi rõ ràng thay vì crash), phần còn lại của hệ thống vẫn chạy bình thường. Muốn bật đầy đủ thì tạo file `.env` ở thư mục gốc (cùng cấp `docker-compose.microservices.yml`) với các biến: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` — xem tên đầy đủ các biến trong phần `environment` của từng service ở `docker-compose.microservices.yml`.
+Một số tính năng cần khóa API thật mới hoạt động đầy đủ (thanh toán VNPay, chatbot AI) — nếu không cấu hình, các tính năng này tự tắt an toàn (báo lỗi rõ ràng thay vì crash), phần còn lại của hệ thống vẫn chạy bình thường. Muốn bật đầy đủ thì tạo file `.env` ở thư mục gốc (cùng cấp `docker-compose.microservices.yml`) với các biến: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `GEMINI_API_KEY`, `VOYAGE_API_KEY` — xem tên đầy đủ các biến trong phần `environment` của từng service ở `docker-compose.microservices.yml`.
 
 ## 3. Chạy từng service riêng lẻ (không dùng Docker)
 
