@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import ProductCard from '../../components/ProductCard';
 import ProductModal from '../../components/ProductModal';
+import AuthRequiredModal from '../../components/AuthRequiredModal';
 import Loading from '../../components/Loading';
 import OrderFlowSteps from '../../components/OrderFlowSteps';
 import { useCart } from '../../context/CartContext';
@@ -40,6 +41,13 @@ export default function Menu() {
   const [toppings, setToppings] = useState(DEMO_TOPPINGS);
   const [activeCategory, setActiveCategory] = useState(null);
   const [openProduct, setOpenProduct] = useState(null);
+  // Khách chưa đăng ký chỉ được XEM thực đơn — bấm "đặt" (thêm vào giỏ) mới hiện lời mời
+  // đăng ký/đăng nhập, không chặn việc lướt xem món.
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
+  const requestAdd = (product) => {
+    if (!user) { setShowAuthPrompt(true); return; }
+    setOpenProduct(product);
+  };
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [tablePickerLoading, setTablePickerLoading] = useState(false);
   // Lưu đúng id bàn đang được gửi yêu cầu, để chỉ ô khách vừa bấm hiển thị loading.
@@ -256,7 +264,7 @@ export default function Menu() {
           ) : (
             <div className="products">
               {products.map((p) => (
-                <ProductCard key={p.id} product={p} onView={(product) => navigate(`/menu/${product.id}`, { state: { product } })} onAdd={setOpenProduct} />
+                <ProductCard key={p.id} product={p} onView={(product) => navigate(`/menu/${product.id}`, { state: { product } })} onAdd={requestAdd} />
               ))}
             </div>
           )}
@@ -268,6 +276,7 @@ export default function Menu() {
       </div>
 
       {openProduct && <ProductModal product={openProduct} toppings={toppings} onClose={() => setOpenProduct(null)} />}
+      {showAuthPrompt && <AuthRequiredModal returnTo="/menu" onClose={() => setShowAuthPrompt(false)} />}
       {tablePickerOpen && (
         <div className="modal-backdrop" onMouseDown={() => setTablePickerOpen(false)}>
           <section className="menu-table-picker" role="dialog" aria-modal="true" aria-labelledby="change-table-title" onMouseDown={(event) => event.stopPropagation()}>

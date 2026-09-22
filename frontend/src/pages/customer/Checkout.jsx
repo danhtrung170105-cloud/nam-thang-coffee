@@ -75,6 +75,15 @@ export default function Checkout() {
 
   const { orderType, customerName, customerPhone, deliveryAddress } = fulfillment;
 
+  // MỚI: khách đã lưu địa chỉ giao hàng lúc đăng ký thì tự điền sẵn khi chuyển sang
+  // "Giao hàng" và ô địa chỉ đang trống — khách vẫn sửa lại thoải mái, không ép buộc.
+  useEffect(() => {
+    if (orderType === 'DELIVERY' && !deliveryAddress?.trim() && user?.address) {
+      setFulfillment({ deliveryAddress: user.address });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderType, user?.address]);
+
   const [tableInput, setTableInput] = useState(tableCode || '');
   const [tableInfo, setTableInfo] = useState(null);
   const [activeTableOrder, setActiveTableOrder] = useState(null);
@@ -398,6 +407,20 @@ export default function Checkout() {
     setRedeemPoints((current) => current === points ? 0 : points);
   };
 
+  // An toàn hai lớp: giỏ hàng của khách chưa đăng ký luôn trống vì Thực đơn đã chặn thêm
+  // món, nhưng nếu khách vào thẳng /thanh-toan bằng URL thì vẫn nên thấy lời mời đăng ký
+  // rõ ràng thay vì một trang thanh toán trống khó hiểu.
+  if (!user) {
+    return (
+      <section className="reservation-login-required">
+        <span>ĐẶT MÓN THÀNH VIÊN</span>
+        <h1>Đăng ký để đặt món</h1>
+        <p>Đặt món chỉ dành cho khách có tài khoản, để bạn theo dõi đơn, lưu địa chỉ giao hàng và tích điểm mỗi lần ghé quán.</p>
+        <button className="btn dark" onClick={() => navigate('/dang-ky', { state: { from: { pathname: '/thanh-toan' } } })}>Đăng ký để tiếp tục</button>
+      </section>
+    );
+  }
+
   return (
     <div className="menu-layout">
       <div>
@@ -452,7 +475,7 @@ export default function Checkout() {
                   {tableError && <p className="warning">{tableError}</p>}
                 </>
               )}
-              {!user && <p className="muted" style={{ marginTop: 8 }}>Bạn đang đặt món với tư cách khách. Đăng nhập để tích điểm cho đơn này.</p>}
+
             </div>
           )}
 

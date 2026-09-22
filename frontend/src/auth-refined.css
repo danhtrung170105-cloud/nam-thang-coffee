@@ -78,3 +78,14 @@
   .auth-form-wrap-refined .auth-form h1 { font-size:37px; }
   .auth-form-wrap-refined .field input { height:50px; }
 }
+
+/* Địa chỉ giao hàng ở form đăng ký — ô nhập tay dạng textarea + nút dùng vị trí hiện tại. */
+.auth-form-wrap-refined .field .field-optional { color: #a18c7e; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.auth-input-address { align-items: flex-start; padding: 13px; }
+.auth-input-address svg { margin-top: 2px; }
+.auth-input-address textarea { flex: 1; min-width: 0; height: auto; min-height: 44px; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; color: #39281f; resize: vertical; font: inherit; background: transparent; }
+.auth-input-address textarea::placeholder { color: #b2a298; }
+.auth-location-btn { display: inline-flex; align-items: center; gap: 7px; margin-top: 9px; padding: 9px 13px; border: 1px solid #e4d9d1; border-radius: 9px; background: #fbf5ef; color: #8d4e38; font-size: 12.5px; font-weight: 800; transition: border-color .18s ease, background .18s ease; }
+.auth-location-btn:hover:not(:disabled) { border-color: #cfaa93; background: #f5e9e0; }
+.auth-location-btn:disabled { opacity: .7; cursor: wait; }
+.auth-form-wrap-refined .field-hint { margin: 7px 2px 0; color: #a18c7e; font-size: 11.5px; line-height: 1.5; }

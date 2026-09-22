@@ -8,8 +8,10 @@ import { productDescription } from '../../lib/productCopy';
 import { DEMO_PRODUCTS, DEMO_TOPPINGS, findDemoProduct } from '../../lib/demoCatalog';
 import Loading from '../../components/Loading';
 import ProductModal from '../../components/ProductModal';
+import AuthRequiredModal from '../../components/AuthRequiredModal';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import './product-detail.css';
 
 export default function ProductDetail() {
@@ -26,8 +28,12 @@ export default function ProductDetail() {
   const [quantity, setQuantity] = useState(1);
   const [related, setRelated] = useState([]);
   const [quickAdd, setQuickAdd] = useState(null);
+  // Khách chưa đăng ký chỉ được xem chi tiết món — "Thêm vào giỏ"/"Mua ngay"/thêm nhanh
+  // món liên quan đều là hành động "đặt" nên phải mời đăng ký trước.
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const { addItem } = useCart();
   const { push } = useToast();
+  const { user } = useAuth();
 
   useEffect(() => { api.get('/toppings').then(setToppings).catch(() => setToppings(DEMO_TOPPINGS)); }, []);
   useEffect(() => {
@@ -63,8 +69,9 @@ export default function ProductDetail() {
   if (!product) return <div className="product-not-found"><h2>Không tìm thấy món này</h2><button className="btn dark" onClick={() => navigate('/menu')}>Quay lại thực đơn</button></div>;
   const safeQuantity = quantity === '' || Number(quantity) < 1 ? 1 : Number(quantity);
   const soldOut = !product.available || product.outOfStock;
-  const addToCart = () => { if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); push(`Đã thêm ${product.name} vào giỏ`, 'success'); };
-  const buyNow = () => { if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); navigate('/gio-hang'); };
+  const addToCart = () => { if (!user) { setShowAuthPrompt(true); return; } if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); push(`Đã thêm ${product.name} vào giỏ`, 'success'); };
+  const buyNow = () => { if (!user) { setShowAuthPrompt(true); return; } if (safeQuantity !== quantity) setQuantity(safeQuantity); addItem(product, { size: activeSize, toppings: selectedToppings, quantity: safeQuantity, unitPrice, sugar: isDrink ? sugar : null, ice: isDrink ? ice : null, note }); navigate('/gio-hang'); };
+  const requestQuickAdd = (item) => { if (!user) { setShowAuthPrompt(true); return; } setQuickAdd(item); };
 
   return <div className="product-detail">
     <button className="detail-back" onClick={() => navigate(-1)}><ArrowLeft size={17} /> Quay lại thực đơn</button>
@@ -89,7 +96,8 @@ export default function ProductDetail() {
         </div>
       </div>
     </section>
-    {related.length > 0 && <section className="related-products"><div><span className="eyebrow">GỢI Ý CHO BẠN</span><h2>Có thể bạn sẽ thích</h2></div><div className="related-grid">{related.map((item) => <article className="related-card" key={item.id} role="button" tabIndex={0} onClick={() => navigate(`/menu/${item.id}`, { state: { product: item } })} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/menu/${item.id}`, { state: { product: item } }); }}><div className="related-photo"><img src={productImage(item)} alt={item.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackProductImage; }} /><button className="related-add" aria-label={`Thêm ${item.name} vào giỏ`} onClick={(event) => { event.stopPropagation(); setQuickAdd(item); }}><Plus size={18} /></button></div><span>{item.category?.name || 'Thực đơn'}</span><b>{item.name}</b><small>{formatVnd(item.basePrice)}</small><em>Xem chi tiết →</em></article>)}</div></section>}
+    {related.length > 0 && <section className="related-products"><div><span className="eyebrow">GỢI Ý CHO BẠN</span><h2>Có thể bạn sẽ thích</h2></div><div className="related-grid">{related.map((item) => <article className="related-card" key={item.id} role="button" tabIndex={0} onClick={() => navigate(`/menu/${item.id}`, { state: { product: item } })} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/menu/${item.id}`, { state: { product: item } }); }}><div className="related-photo"><img src={productImage(item)} alt={item.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackProductImage; }} /><button className="related-add" aria-label={`Thêm ${item.name} vào giỏ`} onClick={(event) => { event.stopPropagation(); requestQuickAdd(item); }}><Plus size={18} /></button></div><span>{item.category?.name || 'Thực đơn'}</span><b>{item.name}</b><small>{formatVnd(item.basePrice)}</small><em>Xem chi tiết →</em></article>)}</div></section>}
     {quickAdd && <ProductModal product={quickAdd} toppings={availableToppings} onClose={() => setQuickAdd(null)} />}
+    {showAuthPrompt && <AuthRequiredModal returnTo={`/menu/${id}`} onClose={() => setShowAuthPrompt(false)} />}
   </div>;
 }

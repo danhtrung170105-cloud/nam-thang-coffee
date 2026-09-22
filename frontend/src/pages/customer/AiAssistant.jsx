@@ -5,7 +5,9 @@ import { api } from '../../lib/api';
 import ProductCard from '../../components/ProductCard';
 import ProductModal from '../../components/ProductModal';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import AuthRequiredModal from '../../components/AuthRequiredModal';
 import './ai-assistant.css';
 
 const SUGGESTIONS = [
@@ -18,7 +20,11 @@ const SUGGESTIONS = [
 export default function AiAssistant() {
   const navigate = useNavigate();
   const { addItem } = useCart();
+  const { user } = useAuth();
   const { push } = useToast();
+  // Khách vãng lai chỉ được xem gợi ý — thêm vào giỏ (tự động qua chat hoặc bấm thẻ gợi ý)
+  // đều phải mời đăng ký trước, giống mọi lối thêm giỏ khác trên thực đơn.
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -49,6 +55,11 @@ export default function AiAssistant() {
 
   const applyAction = async (action) => {
     if (action?.type !== 'ADD_TO_CART' || !action.productId) return;
+    if (!user) {
+      setMessages((current) => [...current, { role: 'ai', text: 'Bạn cần đăng ký tài khoản Năm Tháng để mình thêm món vào giỏ giúp bạn nhé.', suggestions: [] }]);
+      setShowAuthPrompt(true);
+      return;
+    }
     try {
       const product = await api.get(`/products/${action.productId}`);
       const quantity = Math.max(1, Number(action.quantity) || 1);
@@ -71,6 +82,7 @@ export default function AiAssistant() {
   const viewProduct = (product) => navigate(`/menu/${product.id}`);
 
   const addProduct = async (product) => {
+    if (!user) { setShowAuthPrompt(true); return; }
     try {
       const [full, allToppings] = await Promise.all([
         api.get(`/products/${product.id}`),
@@ -105,5 +117,6 @@ export default function AiAssistant() {
     <div className="ai-bottom-area"><p className="ai-suggestion-caption">Gợi ý câu hỏi cho trợ lý</p><div className="ai-suggestion-grid">{SUGGESTIONS.map((suggestion) => <button type="button" key={suggestion} onClick={() => send(suggestion)} disabled={loading}><span>{suggestion}</span><ArrowUpRight size={15} /></button>)}</div><form className="ai-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Nhắn điều bạn muốn hỏi về Năm Tháng..." aria-label="Nhắn cho trợ lý AI" /><button type="submit" disabled={loading || !input.trim()} aria-label="Gửi câu hỏi"><Send size={18} /></button></form><p className="ai-privacy-note">Dùng dữ liệu thực đơn của quán · Nhấn Enter để gửi</p></div>
   </div>
   {openProduct && <ProductModal product={openProduct} toppings={toppings || []} initialQuantity={aiQuantity} onClose={() => setOpenProduct(null)} />}
+  {showAuthPrompt && <AuthRequiredModal returnTo="/ai" onClose={() => setShowAuthPrompt(false)} />}
   </section>;
 }

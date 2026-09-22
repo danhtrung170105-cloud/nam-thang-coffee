@@ -1,0 +1,56 @@
+/* Hộp thoại yêu cầu đăng ký/đăng nhập khi khách vãng lai bấm đặt món — dùng lại khung
+   .modal-backdrop/.modal có sẵn, chỉ thêm bố cục canh giữa + nhấn mạnh chuyên nghiệp. */
+.auth-required-modal {
+  position: relative;
+  max-width: 420px;
+  text-align: center;
+  padding: 34px 30px 28px;
+}
+
+.auth-required-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.auth-required-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f6ece1;
+  color: var(--brown, #6b4327);
+}
+
+.auth-required-kicker {
+  display: block;
+  color: #a66d4c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .11em;
+  margin-bottom: 8px;
+}
+
+.auth-required-modal h2 {
+  margin: 0 0 10px;
+}
+
+.auth-required-modal p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0 auto;
+  max-width: 340px;
+}
+
+.auth-required-actions {
+  margin-top: 22px;
+  display: grid;
+  gap: 8px;
+}
+
+.auth-required-actions .primary,
+.auth-required-actions .secondary {
+  margin-top: 0;
+}

@@ -89,6 +89,10 @@ public class AuthController {
     User user = new User(email, encoder.encode(body.password()), body.fullName(), Role.CUSTOMER);
     user.username = username;
     user.phone = phone;
+    // MỚI: lưu địa chỉ giao hàng mặc định nếu khách có nhập/định vị lúc đăng ký; bỏ trống
+    // hợp lệ (khách vẫn nhập lại được ở bước Thanh toán như trước).
+    String address = body.address() != null ? body.address().trim() : null;
+    user.address = (address == null || address.isEmpty()) ? null : address;
     users.save(user);
     return toResponse(user);
   }
@@ -124,12 +128,12 @@ public class AuthController {
     String accessToken = jwt.generateAccess(user.email, user.role.name(), user.id);
     String refreshToken = refreshTokens.issue(user.id);
     int points = loyalty.balanceOf(user.id);
-    return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points);
+    return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points, user.address);
   }
 
   /** Hồ sơ phiên hiện tại; không cấp thêm token mỗi lần giao diện kiểm tra trạng thái. */
   private AuthResponse toProfile(User user) {
     int points = loyalty.balanceOf(user.id);
-    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points);
+    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points, user.address);
   }
 }

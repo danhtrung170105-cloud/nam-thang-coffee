@@ -5,14 +5,20 @@ import { api } from '../lib/api';
 import { ambientTrackCredit, isAmbientPlaying, toggleAmbientSound } from '../lib/ambientSound';
 import { productImage } from '../lib/productImage';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ProductModal from './ProductModal';
+import AuthRequiredModal from './AuthRequiredModal';
 import './floating-actions.css';
 
 export default function FloatingActions() {
   const navigate = useNavigate();
   const { addItem } = useCart();
+  const { user } = useAuth();
   const { push } = useToast();
+  // Trợ lý AI tự thêm món khi khách vãng lai gõ "đặt giúp mình món..." — phải chặn đúng lúc
+  // này và mời đăng ký, thay vì âm thầm thêm vào giỏ của một khách chưa có tài khoản.
+  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [open, setOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -77,6 +83,11 @@ export default function FloatingActions() {
 
   const applyAiAction = async (action) => {
     if (action?.type !== 'ADD_TO_CART' || !action.productId) return;
+    if (!user) {
+      setAiMessages((current) => [...current, { role: 'ai', text: 'Bạn cần đăng ký tài khoản Năm Tháng để mình thêm món vào giỏ giúp bạn nhé.' }]);
+      setShowAuthPrompt(true);
+      return;
+    }
     try {
       const product = await api.get(`/products/${action.productId}`);
       const quantity = Math.max(1, Number(action.quantity) || 1);
@@ -137,5 +148,6 @@ export default function FloatingActions() {
     </div>
     {showTop && <button className="top-fab" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Về đầu trang"><ArrowUp size={20} /></button>}
     {openAiProduct && <ProductModal product={openAiProduct} toppings={aiToppings || []} initialQuantity={aiQuantity} onClose={() => setOpenAiProduct(null)} />}
+    {showAuthPrompt && <AuthRequiredModal onClose={() => setShowAuthPrompt(false)} />}
   </div>;
 }

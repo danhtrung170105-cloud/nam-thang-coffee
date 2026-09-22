@@ -15,7 +15,11 @@ public class AuthDtos {
       @NotBlank @Size(min = 8, message = "Mật khẩu tối thiểu 8 ký tự")
       @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$", message = "Mật khẩu cần có chữ hoa, chữ thường và số") String password,
       @NotBlank @Size(min = 2, max = 80) @Pattern(regexp = "^[\\p{L}]+(?: [\\p{L}]+)*$", message = "Họ tên chỉ dùng chữ cái và một khoảng trắng giữa các từ") String fullName,
-      @NotBlank @Pattern(regexp = "^(?:\\+84|0)(?:3|5|7|8|9)\\d{8}$", message = "Số điện thoại Việt Nam không hợp lệ") String phone) {}
+      @NotBlank @Pattern(regexp = "^(?:\\+84|0)(?:3|5|7|8|9)\\d{8}$", message = "Số điện thoại Việt Nam không hợp lệ") String phone,
+      // MỚI: địa chỉ giao hàng — tuỳ chọn, khách có thể gõ tay hoặc dùng định vị hiện tại ở
+      // form đăng ký. Không @NotBlank vì trình duyệt có thể chặn quyền định vị và khách vẫn
+      // phải đăng ký được trong trường hợp đó (nhập lại địa chỉ lúc đặt giao hàng như cũ).
+      @Size(max = 500, message = "Địa chỉ tối đa 500 ký tự") String address) {}
 
   public record RefreshRequest(@NotBlank String refreshToken) {}
 
@@ -36,5 +40,8 @@ public class AuthDtos {
       String username,
       String fullName,
       String role,
-      int loyaltyPoints) {}
+      int loyaltyPoints,
+      // MỚI, additive: địa chỉ giao hàng mặc định đã lưu trên tài khoản (có thể null) —
+      // frontend dùng để tự điền địa chỉ giao hàng ở Thanh toán, không phá field cũ nào.
+      String address) {}
 }

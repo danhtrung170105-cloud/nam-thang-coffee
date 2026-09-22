@@ -33,6 +33,12 @@ public class User {
   @Column(unique = true)
   public String phone;
 
+  // MỚI: địa chỉ giao hàng mặc định, thu thập ngay lúc đăng ký (tự điền qua định vị trình
+  // duyệt hoặc gõ tay) để khách đặt giao hàng không phải nhập lại từ đầu. Tuỳ chọn — tài
+  // khoản nhân sự và khách đăng ký trước khi có tính năng này có thể để trống.
+  @Column(length = 500)
+  public String address;
+
   @Enumerated(EnumType.STRING)
   public Role role = Role.CUSTOMER;
 
