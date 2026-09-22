@@ -17,6 +17,18 @@ Các service: `identity-service` (đăng nhập/JWT/phân quyền), `catalog-ser
 
 Yêu cầu: Docker Desktop đã cài và đang chạy.
 
+Trên Windows, cách thuận tiện nhất để demo dự phòng là chạy script sau trong PowerShell:
+
+```powershell
+.\start-demo-local.ps1 -Rebuild
+```
+
+Script tự kiểm tra Docker Desktop, tạo `.env` local từ mẫu nếu thiếu, khởi động Compose,
+chờ frontend/API Gateway và in sẵn link demo. Các lần sau chỉ cần chạy
+`.\start-demo-local.ps1` để dùng lại image đã build. Script không xóa dữ liệu demo.
+
+Hoặc chạy trực tiếp bằng Docker Compose:
+
 ```bash
 docker compose -f docker-compose.microservices.yml up --build
 ```
