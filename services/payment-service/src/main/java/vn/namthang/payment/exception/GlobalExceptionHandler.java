@@ -15,7 +15,7 @@ import java.util.Map;
 public class GlobalExceptionHandler {
   // FIX (log Render trống trơn khi thanh toán lỗi): trước đây các handler dưới đây chỉ trả lỗi
   // về cho khách, không ghi log gì — nên không có cách nào biết trên server thật sự đã xảy ra
-  // chuyện gì (gọi nhầm URL, ZaloPay/VNPay từ chối, order-service báo lỗi...). Ghi log đầy đủ ở
+  // chuyện gì (gọi nhầm URL, VNPay từ chối, order-service báo lỗi...). Ghi log đầy đủ ở
   // mọi handler bên dưới.
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -29,7 +29,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(HttpStatusCodeException.class)
   public ResponseEntity<Map<String, String>> upstream(HttpStatusCodeException ex) {
     // Log NGUYÊN VĂN status + body thô trả về từ nơi vừa gọi (order-service nội bộ, hoặc cổng
-    // thanh toán bên ngoài như ZaloPay) TRƯỚC khi rút gọn message cho khách — đây chính là chỗ
+    // thanh toán bên ngoài như VNPay) TRƯỚC khi rút gọn message cho khách — đây chính là chỗ
     // duy nhất còn biết được request thật sự đã đi tới đâu và bị từ chối ra sao.
     log.error("Loi tu upstream: status={} body={}", ex.getStatusCode(), ex.getResponseBodyAsString());
     String message = ex.getResponseBodyAsString();

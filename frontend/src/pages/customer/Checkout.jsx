@@ -224,9 +224,8 @@ export default function Checkout() {
         const session = await api.get(`/tables/${encodeURIComponent(table.code)}/active-order`);
         if (tableLookupSeq.current !== requestId) return;
         if (session.active) {
-          // Các đơn ZaloPay cũ còn chờ thanh toán vẫn phải được giữ nguyên để tránh
-          // cộng món nhầm vào một bill online dang dở; ZaloPay không còn là lựa chọn mới.
-          if (['VNPAY', 'ZALOPAY'].includes(session.paymentMethod)) {
+          // Đơn VNPay còn chờ thanh toán phải được giữ nguyên để tránh cộng món nhầm vào bill online dang dở.
+          if (session.paymentMethod === 'VNPAY') {
             setTableError(`Bàn ${table.name} đang có đơn #${session.orderCode} chờ thanh toán online. Vui lòng hoàn tất hoặc hủy giao dịch trước khi gọi thêm món.`);
             return;
           }

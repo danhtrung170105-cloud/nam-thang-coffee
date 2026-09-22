@@ -2,7 +2,7 @@
 
 Hệ thống quản lý quán cà phê (đề tài "Quản lý quán cà phê") — kiến trúc microservices: frontend React/Vite + 8 service Spring Boot (Java 21) giao tiếp qua REST nội bộ và Kafka, dữ liệu lưu Postgres (mỗi service 1 DB logic riêng), cache/rate-limit qua Redis.
 
-Các service: `identity-service` (đăng nhập/JWT/phân quyền), `catalog-service` (menu, danh mục, topping), `order-service` (đơn hàng, bàn, đặt bàn, dashboard), `inventory-service` (kho nguyên liệu), `loyalty-service` (điểm tích lũy), `payment-service` (VNPay/ZaloPay), `realtime-service` (WebSocket/STOMP), `ai-service` (chatbot AI, RAG).
+Các service: `identity-service` (đăng nhập/JWT/phân quyền), `catalog-service` (menu, danh mục, topping), `order-service` (đơn hàng, bàn, đặt bàn, dashboard), `inventory-service` (kho nguyên liệu), `loyalty-service` (điểm tích lũy), `payment-service` (VNPay), `realtime-service` (WebSocket/STOMP), `ai-service` (chatbot AI, RAG).
 
 ## 1. Xem nhanh bản đã triển khai (không cần cài gì)
 

@@ -7,14 +7,6 @@ vnpay:
   pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
   return-url: ${VNPAY_RETURN_URL:http://localhost:5173/vnpay-return}
 
-zalopay:
-  endpoint: ${ZALOPAY_ENDPOINT:https://sb-openapi.zalopay.vn}
-  app-id: ${ZALOPAY_APP_ID:}
-  key1: ${ZALOPAY_KEY1:}
-  key2: ${ZALOPAY_KEY2:}
-  callback-url: ${ZALOPAY_CALLBACK_URL:}
-  redirect-url: ${ZALOPAY_REDIRECT_URL:}
-
 services:
   order-base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
 

@@ -23,7 +23,7 @@ const COLUMNS = [
 
 const paymentDisplay = (order) => {
   if (order.paymentStatus === 'PAID') return `Đã thanh toán · ${PAYMENT_METHOD_LABEL[order.paymentMethod] || 'Thanh toán online'}`;
-  if (['VNPAY', 'MOMO', 'ZALOPAY'].includes(order.paymentMethod)) return `Chờ thanh toán ${PAYMENT_METHOD_LABEL[order.paymentMethod]}`;
+  if (order.paymentMethod === 'VNPAY') return `Chờ thanh toán ${PAYMENT_METHOD_LABEL[order.paymentMethod]}`;
   return 'Thanh toán tại quầy';
 };
 

@@ -45,7 +45,7 @@ public class OrderService {
   private static final Set<OrderStatus> ACTIVE_STATUSES =
       EnumSet.of(OrderStatus.CREATED, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.SERVED);
   private static final Set<PaymentMethod> ONLINE_PAYMENT_METHODS =
-      EnumSet.of(PaymentMethod.VNPAY, PaymentMethod.ZALOPAY);
+      EnumSet.of(PaymentMethod.VNPAY);
   private static final Duration ONLINE_PAYMENT_TIMEOUT = Duration.ofMinutes(15);
 
   private static final Map<OrderStatus, Map<OrderStatus, Set<Role>>> TRANSITIONS = new EnumMap<>(OrderStatus.class);
@@ -115,7 +115,7 @@ public class OrderService {
   @Transactional
   public CafeOrder markPaidByGateway(String orderCode, PaymentMethod method, BigDecimal amount) {
     // Trước đây quét toàn bảng đơn hàng bằng findAll().stream() cho MỖI lần webhook thanh
-    // toán (VNPay/Momo/ZaloPay) gọi tới — findByCodeIgnoreCase dùng index unique có sẵn
+    // toán (VNPay) gọi tới — findByCodeIgnoreCase dùng index unique có sẵn
     // trên cột "code", chỉ đọc đúng 1 dòng.
     CafeOrder order = orders.findByCodeIgnoreCase(orderCode)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + orderCode));

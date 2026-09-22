@@ -148,12 +148,6 @@ services:
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:5180/vnpay-return}
-      ZALOPAY_ENDPOINT: ${ZALOPAY_ENDPOINT:-https://sb-openapi.zalopay.vn}
-      ZALOPAY_APP_ID: ${ZALOPAY_APP_ID:-}
-      ZALOPAY_KEY1: ${ZALOPAY_KEY1:-}
-      ZALOPAY_KEY2: ${ZALOPAY_KEY2:-}
-      ZALOPAY_CALLBACK_URL: ${ZALOPAY_CALLBACK_URL:-}
-      ZALOPAY_REDIRECT_URL: ${ZALOPAY_REDIRECT_URL:-http://localhost:5180/thanh-toan}
     depends_on:
       order-service: { condition: service_started }
     ports: ["8086:8086"]

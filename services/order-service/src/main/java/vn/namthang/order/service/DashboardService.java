@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  * Tương đương bản gốc (vn.namthang.service.DashboardService), CỘNG THÊM 1 fix: doanh thu
  * (revenueToday/revenueTotal/revenueByDay/xếp hạng món) trước đây chỉ tính đơn đã
  * status=COMPLETED (tức phải xong TOÀN BỘ quy trình pha chế + bấm "hoàn tất" tại quầy) —
- * với đơn thanh toán online (VNPay/ZaloPay), tiền vào ngay khi khách thanh toán xong
+ * với đơn thanh toán online (VNPay), tiền vào ngay khi khách thanh toán xong
  * (paymentStatus=PAID) nhưng đơn có thể còn đứng ở "Sẵn sàng"/"Đã phục vụ" nhiều ngày nếu
  * nhân viên quên bấm hoàn tất, khiến "doanh thu hôm nay" báo 0đ dù tiền đã thực nhận. Đổi
  * điều kiện lọc sang paymentStatus=PAID (đúng bản chất "đã thu tiền thật") — với đơn tiền

@@ -36,7 +36,7 @@ export default function OrderTracking() {
   const stepIndex = order.status === 'CANCELLED' ? -1 : STEPS.indexOf(order.status);
   const paid = order.paymentStatus === 'PAID';
   const paymentMethod = PAYMENT_METHOD_LABEL[order.paymentMethod] || 'Tiền mặt';
-  const onlinePayment = ['VNPAY', 'MOMO', 'ZALOPAY'].includes(order.paymentMethod);
+  const onlinePayment = order.paymentMethod === 'VNPAY';
   const paymentMessage = paid
     ? `Thanh toán ${paymentMethod} đã thành công. Quán đang chuẩn bị đơn của bạn.`
     : onlinePayment

@@ -13,7 +13,7 @@ import { staffNavForRole } from './nav';
 // trang theo dõi đơn của khách và phiếu in ở pha chế.
 const METHODS = ['CASH', 'QR', 'CARD'].map((value) => ({ value, label: PAYMENT_METHOD_LABEL[value] }));
 
-const ONLINE_METHODS = new Set(['VNPAY', 'MOMO', 'ZALOPAY', 'QR', 'CARD']);
+const ONLINE_METHODS = new Set(['VNPAY', 'QR', 'CARD']);
 
 function paymentMethodLabel(order) {
   const method = order.paymentMethod || order.payment?.method;

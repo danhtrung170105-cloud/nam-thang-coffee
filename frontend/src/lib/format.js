@@ -68,8 +68,6 @@ export const PAYMENT_METHOD_LABEL = {
   QR: 'QR / Chuyển khoản',
   CARD: 'Thẻ',
   VNPAY: 'VNPay',
-  MOMO: 'MoMo',
-  ZALOPAY: 'ZaloPay',
 };
 
 // Khớp với LoyaltyService phía backend: 1 điểm / 10.000đ chi tiêu, 100 điểm đổi được 10.000đ giảm giá.
