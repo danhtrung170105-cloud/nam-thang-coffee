@@ -11,8 +11,6 @@ import './editorial-polish.css';
 import './auth-refined.css';
 import './mobile-responsive.css';
 import './font-safety.css';
-import './legacy-nav.js';
-import './language-toggle.js';
 import './i18n-customer.js';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
