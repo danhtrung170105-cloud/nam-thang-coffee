@@ -437,6 +437,16 @@ public class OrderService {
     List<OrderItem> kitchenItems = order.items.stream()
         .filter(item -> item.itemStatus == source)
         .toList();
+    // FIX ("Khách đã nhận hàng" ở thu ngân bị chặn dù đơn đang đúng READY): bước
+    // READY -> SERVED là hành động Ở CẤP ĐƠN (thu ngân xác nhận khách đã nhận toàn bộ
+    // đơn), khác với PREPARING/READY vốn xét theo itemStatus để hỗ trợ bàn nhiều vòng
+    // gọi món. Đơn cũ (tạo trước khi itemStatus được theo dõi đầy đủ, hoặc dữ liệu
+    // demo) có thể có itemStatus lệch với order.status nên không món nào khớp "READY"
+    // dù đơn thật sự đang READY — trường hợp này dùng chính order.status làm nguồn sự
+    // thật, coi toàn bộ món trong đơn là cần chuyển sang SERVED thay vì chặn.
+    if (kitchenItems.isEmpty() && target == OrderStatus.SERVED && order.status == source) {
+      kitchenItems = order.items;
+    }
     if (kitchenItems.isEmpty() && target != OrderStatus.COMPLETED && target != OrderStatus.CANCELLED) {
       throw ApiException.conflict("Không có món nào cần chuyển trạng thái");
     }
