@@ -306,7 +306,11 @@ export default function MenuManagement() {
                 <div className="grow">
                   {editingCategory?.id === c.id ? (
                     <div className="catalog-inline-edit">
-                      <input aria-label="Tên danh mục" value={editingCategory.name} onChange={(e) => setEditingCategory((item) => ({ ...item, name: e.target.value }))} />
+                      <span className="clearable-wrap"><input aria-label="Tên danh mục" value={editingCategory.name} onChange={(e) => setEditingCategory((item) => ({ ...item, name: e.target.value }))} />{editingCategory.name && (
+  <button type="button" className="input-clear-btn" onClick={() => setEditingCategory((item) => ({ ...item, name: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
                       <input aria-label="Thứ tự danh mục" type="number" value={editingCategory.sortOrder} onChange={(e) => setEditingCategory((item) => ({ ...item, sortOrder: e.target.value }))} />
                     </div>
                   ) : c.name}
@@ -318,7 +322,11 @@ export default function MenuManagement() {
               </div>
             ))}
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <input placeholder="Tên danh mục mới" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+              <input placeholder="Tên danh mục mới" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />{newCategory && (
+  <button type="button" className="input-clear-btn" onClick={() => setNewCategory('')} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
               <button className="btn dark" onClick={addCategory} disabled={submitting}>
                 {submitting ? <LoaderCircle className="spin" size={14} /> : 'Thêm'}
               </button>
@@ -332,7 +340,11 @@ export default function MenuManagement() {
                 <div className="grow">
                   {editingTopping?.id === t.id ? (
                     <div className="catalog-inline-edit">
-                      <input aria-label="Tên topping" value={editingTopping.name} onChange={(e) => setEditingTopping((item) => ({ ...item, name: e.target.value }))} />
+                      <span className="clearable-wrap"><input aria-label="Tên topping" value={editingTopping.name} onChange={(e) => setEditingTopping((item) => ({ ...item, name: e.target.value }))} />{editingTopping.name && (
+  <button type="button" className="input-clear-btn" onClick={() => setEditingTopping((item) => ({ ...item, name: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
                       <input aria-label="Giá topping" type="number" value={editingTopping.price} onChange={(e) => setEditingTopping((item) => ({ ...item, price: e.target.value }))} />
                     </div>
                   ) : <>{t.name} <small>{formatVnd(t.price)}</small></>}
@@ -344,7 +356,11 @@ export default function MenuManagement() {
               </div>
             ))}
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <input placeholder="Tên topping" value={newTopping.name} onChange={(e) => setNewTopping((f) => ({ ...f, name: e.target.value }))} />
+              <input placeholder="Tên topping" value={newTopping.name} onChange={(e) => setNewTopping((f) => ({ ...f, name: e.target.value }))} />{newTopping.name && (
+  <button type="button" className="input-clear-btn" onClick={() => setNewTopping((f) => ({ ...f, name: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
               <input type="number" min="0" placeholder="Giá (đ)" style={{ width: 105 }} value={newTopping.price} onChange={(e) => setNewTopping((f) => ({ ...f, price: e.target.value }))} />
               <button className="btn dark" onClick={addTopping} disabled={submitting}>
                 {submitting ? <LoaderCircle className="spin" size={14} /> : 'Thêm'}
@@ -365,7 +381,11 @@ export default function MenuManagement() {
             </div>
             <div className="field">
               <label>Tên món</label>
-              <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+              <span className="clearable-wrap"><input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />{form.name && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, name: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
             </div>
             <div className="field">
               <label>Danh mục</label>
@@ -387,14 +407,22 @@ export default function MenuManagement() {
             </div>
             <div className="field">
               <label>Đường dẫn ảnh (tuỳ chọn)</label>
-              <input value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} />
+              <span className="clearable-wrap"><input value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} />{form.imageUrl && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
             </div>
 
             <div className="option-group">
               <h4>Size (tuỳ chọn)</h4>
               {form.sizes.map((s, idx) => (
                 <div key={idx} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                  <input placeholder="Tên size" value={s.label} onChange={(e) => updateSizeRow(idx, 'label', e.target.value)} style={{ width: 90 }} />
+                  <input placeholder="Tên size" value={s.label} onChange={(e) => updateSizeRow(idx, 'label', e.target.value)} style={{ width: 90 }} />{s.label && (
+  <button type="button" className="input-clear-btn" onClick={() => updateSizeRow(idx, 'label', '')} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
                   <input type="number" placeholder="+ giá" value={s.priceDelta} onChange={(e) => updateSizeRow(idx, 'priceDelta', e.target.value)} style={{ width: 90 }} />
                   <button className="round" onClick={() => removeSizeRow(idx)}>
                     <Trash2 size={13} />

@@ -630,3 +630,13 @@ table.data-table tr:last-child td { border-bottom: 0; }
 .app-error-boundary h1 { margin: 14px 0 10px; }
 .app-error-boundary p { margin: 0 0 24px; color: var(--muted, #76685f); }
 .app-error-boundary button { border: 0; border-radius: 10px; padding: 12px 20px; background: var(--brown, #553c2d); color: #fff; font-weight: 700; cursor: pointer; }
+
+/* ---------- clearable text inputs (X to clear typed value), site-wide ---------- */
+.input-clear-btn { display:grid; place-items:center; flex:0 0 auto; width:22px; height:22px; padding:0; margin:0; border:0; border-radius:50%; background:rgba(73,52,43,.08); color:#8a7364; cursor:pointer; transition:background .15s ease, color .15s ease; }
+.input-clear-btn:hover { background:rgba(73,52,43,.16); color:var(--brown); }
+.input-clear-btn:focus-visible { outline:2px solid #aa694a; outline-offset:1px; }
+.clearable-wrap { position:relative; display:inline-flex; align-items:center; width:100%; min-width:0; }
+.clearable-wrap input,
+.clearable-wrap textarea { padding-right:34px !important; box-sizing:border-box; }
+.clearable-wrap .input-clear-btn { position:absolute; right:7px; top:50%; transform:translateY(-50%); }
+.clearable-wrap.clearable-wrap-top .input-clear-btn { top:12px; transform:none; }

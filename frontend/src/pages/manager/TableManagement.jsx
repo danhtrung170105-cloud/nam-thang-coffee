@@ -79,8 +79,16 @@ export default function TableManagement() {
           <Plus size={18} /> Thêm bàn mới
         </h2>
         <div className="table-create-form">
-          <label>Mã bàn<input placeholder="Ví dụ: T09" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} /></label>
-          <label>Tên hiển thị<input placeholder="Ví dụ: Bàn gần cửa sổ" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+          <label>Mã bàn<span className="clearable-wrap"><input placeholder="Ví dụ: T09" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />{form.code && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, code: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span></label>
+          <label>Tên hiển thị<span className="clearable-wrap"><input placeholder="Ví dụ: Bàn gần cửa sổ" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />{form.name && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, name: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span></label>
           <label>Sức chứa (người)<input type="number" min="1" placeholder="Ví dụ: 4" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} /></label>
           <button className="btn dark" onClick={addTable} disabled={submitting}>
             {submitting ? <LoaderCircle className="spin" size={14} /> : 'Thêm bàn'}

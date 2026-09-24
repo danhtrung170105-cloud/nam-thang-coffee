@@ -90,7 +90,11 @@ export default function PromotionManagement() {
           <Plus size={18} /> Tạo mã mới
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-          <input placeholder="Mã (VD: SUMMER10)" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />
+          <span className="clearable-wrap"><input placeholder="Mã (VD: SUMMER10)" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />{form.code && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, code: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
           <select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}>
             <option value="PERCENT">Giảm theo %</option>
             <option value="AMOUNT">Giảm số tiền cố định</option>
@@ -98,12 +102,16 @@ export default function PromotionManagement() {
           <input type="number" min="0" placeholder={form.type === 'PERCENT' ? 'Ví dụ: 10 (%)' : 'Ví dụ: 20000 (đ)'} value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))} />
           <input type="number" min="0" placeholder="Đơn tối thiểu (đ, để trống = không yêu cầu)" value={form.minOrderTotal} onChange={(e) => setForm((f) => ({ ...f, minOrderTotal: e.target.value }))} />
         </div>
-        <input
+        <span className="clearable-wrap"><input
           placeholder="Mô tả hiển thị cho khách"
           value={form.description}
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
           style={{ width: '100%', marginTop: 10 }}
-        />
+        />{form.description && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, description: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
         <button className="btn dark" style={{ marginTop: 10 }} onClick={create} disabled={submitting}>
           {submitting ? <LoaderCircle className="spin" size={14} /> : 'Tạo khuyến mãi'}
         </button>

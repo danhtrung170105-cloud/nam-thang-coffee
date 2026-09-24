@@ -60,7 +60,7 @@ export default function MemoryModeration() {
         <button className={status === 'APPROVED' ? 'active' : ''} onClick={() => setStatus('APPROVED')}><Check size={16} /> Đã duyệt</button>
       </div>
       {memories === null ? <Loading /> : memories.length === 0 ? <p className="memory-moderation-empty">{status === 'PENDING' ? 'Không có bài nào đang chờ duyệt.' : 'Chưa có kỷ niệm nào đã duyệt.'}</p> : <div className="memory-moderation-list">
-        {memories.map((memory) => <article key={memory.id}>
+        {memories.map((memory) => <article key={memory.id} className={memory.imageUrl ? undefined : 'no-image'}>
           {memory.imageUrl && <img src={memory.imageUrl} alt="" />}
           <div className="memory-moderation-copy"><span>{status === 'PENDING' ? 'CHỜ DUYỆT' : 'ĐÃ CÔNG KHAI'}</span><h2>{memory.title}</h2><p className="memory-moderation-meta">{memory.authorName} · gửi lúc {formatDateTime(memory.updatedAt || memory.createdAt)} · <Heart size={13} /> {memory.likes || 0}</p><p>{memory.content}</p></div>
           <div className="memory-moderation-actions">

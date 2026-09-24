@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, X} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -73,13 +73,21 @@ export default function Login() {
           {error && <div className="form-error">{error}</div>}
           <div className="field">
             <label>{english ? 'Username or email' : 'Tên đăng nhập hoặc email'}</label>
-            <div className="auth-input"><Mail size={18} /><input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={english ? 'Enter your username or email' : 'Nhập tên đăng nhập hoặc email'} required autoFocus /></div>
+            <div className="auth-input"><Mail size={18} /><input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={english ? 'Enter your username or email' : 'Nhập tên đăng nhập hoặc email'} required autoFocus />{identifier && (
+  <button type="button" className="input-clear-btn" onClick={() => setIdentifier('')} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div>
           </div>
           <div className="field">
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
             <div className="auth-input">
               <LockKeyhole size={18} />
-              <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={english ? 'Enter password' : 'Nhập mật khẩu'} required />
+              <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={english ? 'Enter password' : 'Nhập mật khẩu'} required />{password && (
+  <button type="button" className="input-clear-btn" onClick={() => setPassword('')} aria-label="Xóa mật khẩu" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
               <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? (english ? 'Hide password' : 'Ẩn mật khẩu') : (english ? 'Show password' : 'Hiện mật khẩu')}>
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>

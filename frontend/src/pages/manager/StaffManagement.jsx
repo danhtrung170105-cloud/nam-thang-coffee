@@ -97,10 +97,26 @@ export default function StaffManagement() {
       <section className="staff-create-card">
         <div className="staff-create-heading"><span className="staff-create-icon"><Plus size={18} /></span><div><h2>Thêm nhân sự</h2><p>Tạo tài khoản và phân quyền truy cập cho thành viên mới.</p></div></div>
         <div className="staff-create-fields">
-          <label><span>Họ và tên</span><div><UserRound size={16} /><input placeholder="Ví dụ: Nguyễn Minh Anh" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} /></div></label>
-          <label><span>Tên đăng nhập</span><div><AtSign size={16} /><input placeholder="minh_anh" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} /></div></label>
-          <label><span>Email công việc</span><div><Mail size={16} /><input type="email" placeholder="minhanh@namthang.local" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div></label>
-          <label><span>Mật khẩu tạm thời</span><div><LockKeyhole size={16} /><input type="password" placeholder="Tối thiểu 6 ký tự" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} /></div></label>
+          <label><span>Họ và tên</span><div><UserRound size={16} /><input placeholder="Ví dụ: Nguyễn Minh Anh" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />{form.fullName && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, fullName: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div></label>
+          <label><span>Tên đăng nhập</span><div><AtSign size={16} /><input placeholder="minh_anh" value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} />{form.username && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, username: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div></label>
+          <label><span>Email công việc</span><div><Mail size={16} /><input type="email" placeholder="minhanh@namthang.local" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />{form.email && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, email: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div></label>
+          <label><span>Mật khẩu tạm thời</span><div><LockKeyhole size={16} /><input type="password" placeholder="Tối thiểu 6 ký tự" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />{form.password && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, password: '' }))} aria-label="Xóa mật khẩu" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div></label>
           <label><span>Vai trò</span><select value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}>
             {ROLES.map((r) => (
               <option key={r} value={r}>

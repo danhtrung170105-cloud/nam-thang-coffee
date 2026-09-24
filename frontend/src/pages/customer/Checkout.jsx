@@ -1,4 +1,4 @@
-import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag } from 'lucide-react';
+import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag, X} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
@@ -466,7 +466,11 @@ export default function Checkout() {
                 <>
                   <label>Mã bàn (xem trên bàn hoặc mã QR)</label>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <input value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" />
+                    <input value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" />{tableInput && (
+  <button type="button" className="input-clear-btn" onClick={() => setTableInput('')} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
                     <button type="button" className="btn dark" onClick={() => { lookupTable(tableInput); setShowTableInput(false); }}>
                       Xác nhận
                     </button>
@@ -482,11 +486,19 @@ export default function Checkout() {
             <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
               <div className="field">
                 <label>Tên người nhận (tuỳ chọn)</label>
-                <input value={customerName} onChange={(e) => setFulfillment({ customerName: e.target.value })} placeholder="VD: Anh Tuấn" />
+                <span className="clearable-wrap"><input value={customerName} onChange={(e) => setFulfillment({ customerName: e.target.value })} placeholder="VD: Anh Tuấn" />{customerName && (
+  <button type="button" className="input-clear-btn" onClick={() => setFulfillment({ customerName: '' })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
               </div>
               <div className="field">
                 <label>Số điện thoại liên hệ</label>
-                <input value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" />
+                <span className="clearable-wrap"><input value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" />{customerPhone && (
+  <button type="button" className="input-clear-btn" onClick={() => setFulfillment({ customerPhone: '' })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
               </div>
               {orderType === 'DELIVERY' && (
                 <div className="field">
@@ -543,7 +555,11 @@ export default function Checkout() {
             <>
               <div className="promo-box">
                 <Tag size={16} />
-                <input placeholder="Mã khuyến mãi" value={promoCode} onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoPreview(null); setPromoError(''); setRedeemPoints(0); }} />
+                <input placeholder="Mã khuyến mãi" value={promoCode} onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromoPreview(null); setPromoError(''); setRedeemPoints(0); }} />{promoCode && (
+  <button type="button" className="input-clear-btn" onClick={() => { setPromoCode(''); setPromoPreview(null); setPromoError(''); setRedeemPoints(0); }} aria-label="Xóa mã" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
                 <button type="button" onClick={applyPromo}>Áp dụng</button>
               </div>
               {promoError && <p className="warning">{promoError}</p>}

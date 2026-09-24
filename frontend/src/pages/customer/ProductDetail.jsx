@@ -1,4 +1,4 @@
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, Minus, Plus, X} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -87,7 +87,11 @@ export default function ProductDetail() {
           {product.sizes?.length > 0 && <div className="option-group"><h4>Size</h4><div className="option-list">{product.sizes.map((item) => <button key={item.label} className={`option-pill${activeSize === item.label ? ' selected' : ''}`} onClick={() => setSize(item.label)}>{item.label} {Number(item.priceDelta) > 0 ? `+${formatVnd(item.priceDelta)}` : ''}</button>)}</div></div>}
           {isDrink && availableToppings.length > 0 && <div className="option-group"><h4>Topping thêm</h4><div className="option-list">{availableToppings.map((item) => <button key={item.name} className={`option-pill${selectedToppings.includes(item.name) ? ' selected' : ''}`} onClick={() => setSelectedToppings((current) => current.includes(item.name) ? current.filter((name) => name !== item.name) : [...current, item.name])}>{item.name} +{formatVnd(item.price)}</button>)}</div></div>}
           {isDrink && <><div className="option-group"><h4>Mức đường</h4><div className="option-list">{['0%', '30%', '50%', '70%', '100%'].map((item) => <button key={item} className={`option-pill${sugar === item ? ' selected' : ''}`} onClick={() => setSugar(item)}>{item}</button>)}</div></div><div className="option-group"><h4>Mức đá</h4><div className="option-list">{['Không đá', 'Ít đá', 'Bình thường'].map((item) => <button key={item} className={`option-pill${ice === item ? ' selected' : ''}`} onClick={() => setIce(item)}>{item}</button>)}</div></div></>}
-          <div className="option-group"><h4>Ghi chú cho quán <small>(tuỳ chọn)</small></h4><textarea className="product-note" rows="2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="VD: tách riêng đá, giao ra bàn khi xong..." /></div>
+          <div className="option-group"><h4>Ghi chú cho quán <small>(tuỳ chọn)</small></h4><span className="clearable-wrap clearable-wrap-top"><textarea className="product-note" rows="2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="VD: tách riêng đá, giao ra bàn khi xong..." />{note && (
+  <button type="button" className="input-clear-btn" onClick={() => setNote('')} aria-label="Xóa ghi chú" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span></div>
           <div className="detail-quantity"><h4>Số lượng</h4><div className="counter"><button onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={13} /></button><input type="number" inputMode="numeric" min="1" value={quantity} onChange={(event) => { const raw = event.target.value; if (raw === '') { setQuantity(''); return; } const n = parseInt(raw, 10); if (!Number.isFinite(n)) return; setQuantity(Math.max(1, n)); }} onBlur={() => { if (quantity === '' || Number(quantity) < 1) setQuantity(1); }} /><button onClick={() => setQuantity((current) => Number(current) + 1)}><Plus size={13} /></button></div></div>
         </div>
         <div className="detail-purchase-actions">

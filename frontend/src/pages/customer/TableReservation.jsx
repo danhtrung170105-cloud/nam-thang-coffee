@@ -6,7 +6,7 @@ import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, X} from 'lucide-react';
 import Loading from '../../components/Loading';
 import './table-reservation.css';
 import './table-reservation-polish.css';
@@ -603,15 +603,27 @@ export default function TableReservation() {
             </div>
             <label>
               Họ và tên
-              <input required value={form.name} onChange={change('name')} />
+              <span className="clearable-wrap"><input required value={form.name} onChange={change('name')} />{form.name && (
+  <button type="button" className="input-clear-btn" onClick={() => change('name')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
             </label>
             <label>
               Số điện thoại
-              <input required value={form.phone} onChange={change('phone')} />
+              <span className="clearable-wrap"><input required value={form.phone} onChange={change('phone')} />{form.phone && (
+  <button type="button" className="input-clear-btn" onClick={() => change('phone')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
             </label>
             <label>
               Nhắn quán
-              <textarea rows="3" value={form.note} onChange={change('note')} />
+              <span className="clearable-wrap clearable-wrap-top"><textarea rows="3" value={form.note} onChange={change('note')} />{form.note && (
+  <button type="button" className="input-clear-btn" onClick={() => change('note')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
             </label>
             <button className="primary" disabled={savingContact} aria-busy={savingContact}>
               {savingContact ? 'Đang lưu thay đổi…' : 'Lưu thay đổi'}
@@ -741,11 +753,19 @@ export default function TableReservation() {
             {!changingTable && <>
               <label>
                 Họ và tên
-                <input required value={form.name} onChange={change('name')} />
+                <span className="clearable-wrap"><input required value={form.name} onChange={change('name')} />{form.name && (
+  <button type="button" className="input-clear-btn" onClick={() => change('name')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
               </label>
               <label>
                 Số điện thoại
-                <input required value={form.phone} onChange={change('phone')} />
+                <span className="clearable-wrap"><input required value={form.phone} onChange={change('phone')} />{form.phone && (
+  <button type="button" className="input-clear-btn" onClick={() => change('phone')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
               </label>
             </>}
             {activeReservation && !changingTable && (
@@ -781,7 +801,11 @@ export default function TableReservation() {
             )}
             {!changingTable && <label>
               Nhắn quán
-              <textarea rows="3" value={form.note} onChange={change('note')} />
+              <span className="clearable-wrap clearable-wrap-top"><textarea rows="3" value={form.note} onChange={change('note')} />{form.note && (
+  <button type="button" className="input-clear-btn" onClick={() => change('note')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
             </label>}
             <button className="primary" disabled={submitting} aria-busy={submitting}>
               {submitting

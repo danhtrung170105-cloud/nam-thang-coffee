@@ -113,13 +113,18 @@ export default function CustomerManagement() {
       </div>
 
       <div className="customer-toolbar">
-        <div className="customer-search">
+        <div className="admin-customer-search">
           <Search size={16} />
           <input
             placeholder="Tìm theo tên, email, số điện thoại hoặc tên đăng nhập..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {query && (
+            <button type="button" className="input-clear-btn" onClick={() => setQuery('')} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
+              <X size={13} />
+            </button>
+          )}
         </div>
         <div className="customer-filters">
           {FILTERS.map((f) => (

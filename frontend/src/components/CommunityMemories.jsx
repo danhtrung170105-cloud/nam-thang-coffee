@@ -312,7 +312,7 @@ export default function CommunityMemories() {
               <X size={17} />
             </button>
           </div>
-          <input
+          <span className="clearable-wrap"><input
             required
             maxLength="120"
             placeholder="Một tiêu đề gợi nhớ…"
@@ -320,8 +320,12 @@ export default function CommunityMemories() {
             onChange={(e) =>
               setForm((current) => ({ ...current, title: e.target.value }))
             }
-          />
-          <textarea
+          />{form.title && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((current) => ({ ...current, title: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
+          <span className="clearable-wrap clearable-wrap-top"><textarea
             required
             maxLength="4000"
             rows="5"
@@ -330,7 +334,11 @@ export default function CommunityMemories() {
             onChange={(e) =>
               setForm((current) => ({ ...current, content: e.target.value }))
             }
-          />
+          />{form.content && (
+  <button type="button" className="input-clear-btn" onClick={() => setForm((current) => ({ ...current, content: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
           <label className="memory-upload">
             <ImagePlus size={16} /> Thêm ảnh cho câu chuyện
             <input type="file" accept="image/*" onChange={chooseImage} />

@@ -87,8 +87,16 @@ export default function CashierPayments() {
     () => (orders || []).filter((order) => !['CANCELLED', 'COMPLETED'].includes(order.status)),
     [orders]
   );
+  // FIX (pha chế báo "Sẵn sàng phục vụ" nhưng thu ngân không thấy đơn cần thu): đơn
+  // TAKEAWAY/DELIVERY không có bàn nên không ai bấm "Đã phục vụ" được (WaiterTables chỉ
+  // quản lý đơn có bàn) — đơn cứ đứng ở READY mãi, không bao giờ lên SERVED để hiện ở đây.
+  // Với đơn không có bàn, coi READY (đã pha xong, chờ khách tới lấy) cũng là đơn cần thu
+  // tại quầy luôn; bấm "Xác nhận thanh toán" sẽ tự chuyển sang SERVED rồi thu tiền (xem pay()).
   const cashPending = useMemo(
-    () => activeOrders.filter((order) => order.status === 'SERVED' && order.paymentStatus !== 'PAID' && !ONLINE_METHODS.has(order.paymentMethod)),
+    () => activeOrders.filter((order) =>
+      (order.status === 'SERVED' || (order.status === 'READY' && !order.table))
+      && order.paymentStatus !== 'PAID'
+      && !ONLINE_METHODS.has(order.paymentMethod)),
     [activeOrders]
   );
   // MỚI (chỉ hiện đơn trong ngày): trước đây giữ nguyên đơn PAID-chưa-hoàn-tất vô thời hạn —
@@ -120,6 +128,12 @@ export default function CashierPayments() {
     const method = methodByOrder[order.id] || 'CASH';
     setProcessingOrderId(order.id);
     try {
+      // Đơn mang về/giao hàng còn ở READY (chưa ai xác nhận đã giao) — API /pay chỉ nhận
+      // đơn SERVED, nên tự chuyển trạng thái trước khi thu tiền: với đơn tại quầy, thu tiền
+      // chính là lúc khách nhận hàng nên gộp làm một thao tác cho nhân viên.
+      if (order.status === 'READY') {
+        await api.patch(`/orders/${order.id}/status`, null, { value: 'SERVED' });
+      }
       await api.post(`/orders/${order.id}/pay`, { method });
       push(order.paymentStatus === 'PAID' ? `Đã hoàn tất đơn #${order.code}` : `Đã thu ${formatVnd(order.total)} cho đơn #${order.code}`, 'success');
       load();
@@ -159,7 +173,11 @@ export default function CashierPayments() {
       {hasOrders && (
         <div className="list-search" style={{ marginTop: 18 }}>
           <Search size={15} />
-          <input placeholder="Tìm theo mã đơn, SĐT hoặc tên bàn..." value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input placeholder="Tìm theo mã đơn, SĐT hoặc tên bàn..." value={query} onChange={(event) => setQuery(event.target.value)} />{query && (
+  <button type="button" className="input-clear-btn" onClick={() => setQuery('')} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
         </div>
       )}
 
@@ -169,10 +187,13 @@ export default function CashierPayments() {
           {searchedCash.map((order) => (
             <div className="order-card" key={order.id}>
               <OrderSummary order={order} />
+              {order.status === 'READY' && (
+                <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Đã pha xong, đang chờ khách tới lấy tại quầy.</p>
+              )}
               <div className="option-list" style={{ marginTop: 10 }}>
                 {METHODS.map((method) => <button key={method.value} className={`option-pill${(methodByOrder[order.id] || 'CASH') === method.value ? ' selected' : ''}`} onClick={() => setMethodByOrder((previous) => ({ ...previous, [order.id]: method.value }))} disabled={processingOrderId === order.id}>{method.label}</button>)}
               </div>
-              <footer><button onClick={() => pay(order)} disabled={processingOrderId === order.id}>{processingOrderId === order.id ? 'Đang xác nhận…' : 'Xác nhận thanh toán'}</button></footer>
+              <footer><button onClick={() => pay(order)} disabled={processingOrderId === order.id}>{processingOrderId === order.id ? 'Đang xác nhận…' : order.status === 'READY' ? 'Khách đã nhận — xác nhận thanh toán' : 'Xác nhận thanh toán'}</button></footer>
             </div>
           ))}
         </div>

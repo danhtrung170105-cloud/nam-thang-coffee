@@ -1,4 +1,4 @@
-import { ArrowUpRight, Send, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Send, Sparkles, X} from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -114,7 +114,11 @@ export default function AiAssistant() {
       </div>)}
       {loading && <div className="ai-typing"><i /><i /><i /><span>Đang tìm món phù hợp</span></div>}
     </div>
-    <div className="ai-bottom-area"><p className="ai-suggestion-caption">Gợi ý câu hỏi cho trợ lý</p><div className="ai-suggestion-grid">{SUGGESTIONS.map((suggestion) => <button type="button" key={suggestion} onClick={() => send(suggestion)} disabled={loading}><span>{suggestion}</span><ArrowUpRight size={15} /></button>)}</div><form className="ai-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Nhắn điều bạn muốn hỏi về Năm Tháng..." aria-label="Nhắn cho trợ lý AI" /><button type="submit" disabled={loading || !input.trim()} aria-label="Gửi câu hỏi"><Send size={18} /></button></form><p className="ai-privacy-note">Dùng dữ liệu thực đơn của quán · Nhấn Enter để gửi</p></div>
+    <div className="ai-bottom-area"><p className="ai-suggestion-caption">Gợi ý câu hỏi cho trợ lý</p><div className="ai-suggestion-grid">{SUGGESTIONS.map((suggestion) => <button type="button" key={suggestion} onClick={() => send(suggestion)} disabled={loading}><span>{suggestion}</span><ArrowUpRight size={15} /></button>)}</div><form className="ai-composer" onSubmit={(event) => { event.preventDefault(); send(); }}><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Nhắn điều bạn muốn hỏi về Năm Tháng..." aria-label="Nhắn cho trợ lý AI" />{input && (
+  <button type="button" className="input-clear-btn" onClick={() => setInput('')} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}<button type="submit" disabled={loading || !input.trim()} aria-label="Gửi câu hỏi"><Send size={18} /></button></form><p className="ai-privacy-note">Dùng dữ liệu thực đơn của quán · Nhấn Enter để gửi</p></div>
   </div>
   {openProduct && <ProductModal product={openProduct} toppings={toppings || []} initialQuantity={aiQuantity} onClose={() => setOpenProduct(null)} />}
   {showAuthPrompt && <AuthRequiredModal returnTo="/ai" onClose={() => setShowAuthPrompt(false)} />}

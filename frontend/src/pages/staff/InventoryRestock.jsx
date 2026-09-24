@@ -116,7 +116,11 @@ export default function InventoryRestock() {
           </div>
           <div className="list-search" style={{ marginBottom: 14 }}>
             <Search size={15} />
-            <input placeholder="Tìm nguyên liệu..." value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input placeholder="Tìm nguyên liệu..." value={query} onChange={(e) => setQuery(e.target.value)} />{query && (
+  <button type="button" className="input-clear-btn" onClick={() => setQuery('')} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
           </div>
           <div className="inventory-table" role="table">
             <div className="inventory-table-head" role="row"><span>Nguyên liệu</span><span>Tồn kho</span><span>Ngưỡng</span><span>Trạng thái</span><span>Thao tác</span></div>
@@ -133,7 +137,11 @@ export default function InventoryRestock() {
           </div>
         </div>
       )}
-      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="staff-restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} /></label><button className="btn dark" onClick={submit} disabled={submitting}>{submitting ? <LoaderCircle className="spin" size={14} /> : <PackagePlus size={14} />} {submitting ? 'Đang xử lý…' : 'Xác nhận nhập kho'}</button></div></section></div>}
+      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="staff-restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <span className="clearable-wrap"><input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} />{restockForm.note && (
+  <button type="button" className="input-clear-btn" onClick={() => setRestockForm((f) => ({ ...f, note: '' }))} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span></label><button className="btn dark" onClick={submit} disabled={submitting}>{submitting ? <LoaderCircle className="spin" size={14} /> : <PackagePlus size={14} />} {submitting ? 'Đang xử lý…' : 'Xác nhận nhập kho'}</button></div></section></div>}
     </StaffShell>
   );
 }

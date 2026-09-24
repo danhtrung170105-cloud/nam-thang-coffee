@@ -188,7 +188,11 @@ export default function WaiterTables() {
       {tables !== null && orders !== null && reservations !== null && tables.length > 0 && (
         <div className="list-search" style={{ marginTop: 18 }}>
           <Search size={15} />
-          <input placeholder="Tìm theo mã hoặc tên bàn..." value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder="Tìm theo mã hoặc tên bàn..." value={query} onChange={(e) => setQuery(e.target.value)} />{query && (
+  <button type="button" className="input-clear-btn" onClick={() => setQuery('')} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
         </div>
       )}
 

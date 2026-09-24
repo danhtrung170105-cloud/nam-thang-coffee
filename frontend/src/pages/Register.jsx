@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, LocateFixed, LockKeyhole, LoaderCircle, Mail, MapPin, Phone, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, ChevronLeft, LocateFixed, LockKeyhole, LoaderCircle, Mail, MapPin, Phone, ShieldCheck, UserRound, X} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -95,23 +95,43 @@ export default function Register() {
           {error && <div className="form-error">{error}</div>}
           <div className="field">
             <label>{english ? 'Full name' : 'Họ và tên'}</label>
-            <div className="auth-input"><UserRound size={18} /><input value={form.fullName} onChange={update('fullName')} placeholder="Nguyễn Minh Anh" required minLength={2} maxLength={80} autoFocus /></div>
+            <div className="auth-input"><UserRound size={18} /><input value={form.fullName} onChange={update('fullName')} placeholder="Nguyễn Minh Anh" required minLength={2} maxLength={80} autoFocus />{form.fullName && (
+  <button type="button" className="input-clear-btn" onClick={() => update('fullName')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div>
           </div>
           <div className="field">
             <label>{english ? 'Username' : 'Tên đăng nhập'}</label>
-            <div className="auth-input"><UserRound size={18} /><input value={form.username} onChange={update('username')} placeholder={english ? 'e.g. minh_anh' : 'Ví dụ: minh_anh'} required minLength={3} maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,39}" title="Không dùng khoảng trắng" /></div>
+            <div className="auth-input"><UserRound size={18} /><input value={form.username} onChange={update('username')} placeholder={english ? 'e.g. minh_anh' : 'Ví dụ: minh_anh'} required minLength={3} maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,39}" title="Không dùng khoảng trắng" />{form.username && (
+  <button type="button" className="input-clear-btn" onClick={() => update('username')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div>
           </div>
           <div className="field">
             <label>Email</label>
-            <div className="auth-input"><Mail size={18} /><input type="email" value={form.email} onChange={update('email')} placeholder="tenban@email.com" required /></div>
+            <div className="auth-input"><Mail size={18} /><input type="email" value={form.email} onChange={update('email')} placeholder="tenban@email.com" required />{form.email && (
+  <button type="button" className="input-clear-btn" onClick={() => update('email')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div>
           </div>
           <div className="field">
             <label>{english ? 'Phone number' : 'Số điện thoại'}</label>
-            <div className="auth-input"><Phone size={18} /><input type="tel" value={form.phone} onChange={update('phone')} placeholder="0901234567" required pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" title="Nhập số điện thoại Việt Nam, ví dụ 0901234567" /></div>
+            <div className="auth-input"><Phone size={18} /><input type="tel" value={form.phone} onChange={update('phone')} placeholder="0901234567" required pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" title="Nhập số điện thoại Việt Nam, ví dụ 0901234567" />{form.phone && (
+  <button type="button" className="input-clear-btn" onClick={() => update('phone')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div>
           </div>
           <div className="field">
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
-            <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={form.password} onChange={update('password')} placeholder={english ? '8+ chars, upper/lowercase and number' : '8+ ký tự, chữ hoa, chữ thường và số'} required minLength={8} /></div>
+            <div className="auth-input"><LockKeyhole size={18} /><input type="password" value={form.password} onChange={update('password')} placeholder={english ? '8+ chars, upper/lowercase and number' : '8+ ký tự, chữ hoa, chữ thường và số'} required minLength={8} />{form.password && (
+  <button type="button" className="input-clear-btn" onClick={() => update('password')({ target: { value: '' } })} aria-label="Xóa mật khẩu" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</div>
           </div>
           <div className="field">
             <label>{english ? 'Delivery address' : 'Địa chỉ giao hàng'} <span className="field-optional">{english ? '(optional)' : '(tuỳ chọn)'}</span></label>
@@ -123,7 +143,11 @@ export default function Register() {
                 onChange={update('address')}
                 placeholder={english ? 'House number, street, ward/commune...' : 'Số nhà, đường, phường/xã...'}
                 maxLength={500}
-              />
+              />{form.address && (
+  <button type="button" className="input-clear-btn" style={{ alignSelf: 'flex-start', marginTop: 2 }} onClick={() => update('address')({ target: { value: '' } })} aria-label="Xóa địa chỉ" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
             </div>
             <button type="button" className="auth-location-btn" onClick={handleUseCurrentLocation} disabled={locating}>
               {locating ? <LoaderCircle size={15} className="spin" /> : <LocateFixed size={15} />}

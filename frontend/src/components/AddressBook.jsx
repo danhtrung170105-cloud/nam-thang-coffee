@@ -83,21 +83,37 @@ function AddressFormModal({ initial, isOnlyAddress, onClose, onSaved }) {
                 </button>
               ))}
             </div>
-            <input value={form.label} onChange={update('label')} placeholder="VD: Nhà, Công ty, Nhà bố mẹ..." maxLength={40} />
+            <span className="clearable-wrap"><input value={form.label} onChange={update('label')} placeholder="VD: Nhà, Công ty, Nhà bố mẹ..." maxLength={40} />{form.label && (
+  <button type="button" className="input-clear-btn" onClick={() => update('label')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
           </div>
           <div className="field">
             <label>Tên người nhận</label>
-            <input value={form.recipientName} onChange={update('recipientName')} placeholder="VD: Nguyễn Minh Anh" required maxLength={80} />
+            <span className="clearable-wrap"><input value={form.recipientName} onChange={update('recipientName')} placeholder="VD: Nguyễn Minh Anh" required maxLength={80} />{form.recipientName && (
+  <button type="button" className="input-clear-btn" onClick={() => update('recipientName')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
           </div>
           <div className="field">
             <label>Số điện thoại</label>
-            <input type="tel" value={form.phone} onChange={update('phone')} placeholder="VD: 0901234567" required pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" title="Nhập số điện thoại Việt Nam, ví dụ 0901234567" />
+            <span className="clearable-wrap"><input type="tel" value={form.phone} onChange={update('phone')} placeholder="VD: 0901234567" required pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" title="Nhập số điện thoại Việt Nam, ví dụ 0901234567" />{form.phone && (
+  <button type="button" className="input-clear-btn" onClick={() => update('phone')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}</span>
           </div>
           <div className="field">
             <label>Địa chỉ</label>
             <div className="auth-input auth-input-address">
               <MapPin size={18} />
-              <textarea rows={2} value={form.addressLine} onChange={update('addressLine')} placeholder="Số nhà, đường, phường/xã..." maxLength={500} required />
+              <textarea rows={2} value={form.addressLine} onChange={update('addressLine')} placeholder="Số nhà, đường, phường/xã..." maxLength={500} required />{form.addressLine && (
+  <button type="button" className="input-clear-btn" style={{ alignSelf: 'flex-start', marginTop: 2 }} onClick={() => update('addressLine')({ target: { value: '' } })} aria-label="Xóa địa chỉ" tabIndex={-1}>
+    <X size={13} />
+  </button>
+)}
             </div>
             <button type="button" className="auth-location-btn" onClick={useCurrentLocation} disabled={locating}>
               {locating ? <LoaderCircle size={15} className="spin" /> : <LocateFixed size={15} />}
