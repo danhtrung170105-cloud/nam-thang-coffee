@@ -10,7 +10,7 @@ const spaces = [
 
 export default function CafeSpaces() {
   return <main className="discovery-page">
-    <section className="discovery-hero space-hero"><div><span>KHÔNG GIAN NĂM THÁNG</span><h1>Mỗi tầng, một nhịp riêng.</h1><p>Từ góc học bài yên tĩnh đến khoảng bàn hẹn hò đầy nắng — hãy chọn nơi hợp với cuộc gặp của bạn.</p><Link to="/dat-ban">Xem sơ đồ bàn <ArrowRight size={17} /></Link></div></section>
+    <section className="discovery-hero space-hero"><div><span>KHÔNG GIAN NĂM THÁNG</span><h1>Mỗi tầng, một nhịp riêng.</h1><p>Từ góc học bài yên tĩnh đến khoảng bàn hẹn hò đầy nắng — hãy chọn nơi hợp với cuộc gặp của bạn.</p><Link to="/dat-ban">Đặt bàn ngay <ArrowRight size={17} /></Link></div></section>
     <section className="discovery-intro"><div><span>06 TẦNG · 03 TRẢI NGHIỆM</span><h2>Một quán cà phê dành cho nhiều cách ở lại.</h2></div><p>Không gian được chia theo nhu cầu để bạn luôn tìm được chiếc bàn phù hợp: học tập, làm việc hoặc gặp gỡ.</p></section>
     <section className="space-card-grid">{spaces.map(({ icon: Icon, ...space }) => <article key={space.title}><img src={space.image} alt={space.title} /><div className="space-card-copy"><Icon size={20} /><span>{space.label}</span><h2>{space.title}</h2><p>{space.text}</p></div></article>)}</section>
     <section className="space-features"><div><Wifi size={19} /><b>Wifi ổn định</b><span>Phù hợp học và làm việc</span></div><div><Coffee size={19} /><b>Phục vụ tại bàn</b><span>Gọi món ngay tại chỗ</span></div><div><Users size={19} /><b>Đặt bàn trước</b><span>Chọn đúng góc bạn thích</span></div></section>

@@ -239,6 +239,12 @@ public class RagService {
           // thật (suggestions/actions) để hiện cho khách, kèm 1 câu trả lời trung tính.
           finalText = "Mình đã kiểm tra thông tin thật từ hệ thống, bạn xem chi tiết bên dưới nhé.";
         }
+        // Model đôi khi trả lời thẳng bằng tên món thật (vd "thử Cà phê sữa đá hoặc Bạc xỉu")
+        // mà không gọi search_menu/compare_menu_items — khi đó suggestions rỗng dù câu trả lời
+        // đã nhắc đúng món trong thực đơn, khiến khách phải tự gõ lại tên món để tìm thay vì
+        // bấm thẳng từ khung chat. Quét lại câu trả lời cuối để bù thẻ sản phẩm cho các món
+        // model đã nhắc tên, thay vì chỉ trông cậy vào việc model có chủ động gọi tool hay không.
+        if (suggestions.isEmpty()) suggestions.addAll(suggestionsFromText(finalText));
         // Model có thể gọi search_menu với từ khoá rất rộng rồi trả lời cụ thể về "bánh".
         // Thẻ sản phẩm phải khớp cả câu hỏi lẫn câu trả lời cuối, không được lẫn cà phê.
         return new ChatOutcome(finalText, capSuggestions(suggestions, message + " " + finalText), actions);
@@ -405,6 +411,21 @@ public class RagService {
     }
     actions.add(new CartAction("ADD_TO_CART", product.id(), product.name(), quantity));
     return "Đã thêm " + quantity + " " + product.name() + " (size mặc định) vào giỏ hàng thật của khách trên web — khách có thể mở giỏ hàng để đổi size/topping nếu muốn.";
+  }
+
+  // Tìm những món trong thực đơn được nhắc đúng tên trong một đoạn văn tự do (câu trả lời
+  // cuối của model). Chỉ khớp theo tên món còn phục vụ, so khớp không phân biệt hoa/thường —
+  // đủ dùng để bù thẻ sản phẩm, không cần NLP phức tạp.
+  private List<ProductInfo> suggestionsFromText(String text) {
+    if (text == null || text.isBlank()) return List.of();
+    String haystack = text.toLowerCase(Locale.ROOT);
+    List<ProductInfo> found = new ArrayList<>();
+    for (ProductInfo p : catalog.allProducts()) {
+      if (!p.available()) continue;
+      if (found.size() >= MAX_SUGGESTIONS) break;
+      if (haystack.contains(p.name().toLowerCase(Locale.ROOT))) found.add(p);
+    }
+    return found;
   }
 
   private void addSuggestions(List<ProductInfo> suggestions, List<ProductInfo> candidates) {
