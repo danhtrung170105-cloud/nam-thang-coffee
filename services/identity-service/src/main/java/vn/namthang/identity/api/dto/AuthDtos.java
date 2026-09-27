@@ -40,8 +40,5 @@ public class AuthDtos {
       String username,
       String fullName,
       String role,
-      int loyaltyPoints,
-      // MỚI, additive: địa chỉ giao hàng mặc định đã lưu trên tài khoản (có thể null) —
-      // frontend dùng để tự điền địa chỉ giao hàng ở Thanh toán, không phá field cũ nào.
-      String address) {}
+      int loyaltyPoints) {}
 }

@@ -131,14 +131,12 @@ public class AuthController {
     String accessToken = jwt.generateAccess(user.email, user.role.name(), user.id);
     String refreshToken = refreshTokens.issue(user.id);
     int points = loyalty.balanceOf(user.id);
-    String defaultAddress = addressService.defaultAddressLineOf(user.id).orElse(null);
-    return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points, defaultAddress);
+    return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points);
   }
 
   /** Hồ sơ phiên hiện tại; không cấp thêm token mỗi lần giao diện kiểm tra trạng thái. */
   private AuthResponse toProfile(User user) {
     int points = loyalty.balanceOf(user.id);
-    String defaultAddress = addressService.defaultAddressLineOf(user.id).orElse(null);
-    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points, defaultAddress);
+    return new AuthResponse(null, null, user.id, user.email, user.username, user.fullName, user.role.name(), points);
   }
 }

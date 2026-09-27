@@ -92,3 +92,13 @@
 .table-confirmed-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid #d7ead9; border-radius: 12px; background: #f3fbf4; }
 .table-confirmed-card .ok { margin: 0; }
 .table-change-link { flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+
+/* Chọn nhanh 1 địa chỉ đã lưu trong Sổ địa chỉ (trang Tài khoản) ngay tại bước thanh toán,
+   thay vì chỉ gõ tay — đồng bộ với địa chỉ mặc định đang hiển thị trong Sổ địa chỉ. */
+.saved-address-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.saved-address-pill { display: inline-flex; align-items: center; gap: 6px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 12.5px; color: var(--ink, #3c2b22); cursor: pointer; transition: .15s ease; }
+.saved-address-pill svg { color: #c99a6f; }
+.saved-address-pill span { color: var(--muted); }
+.saved-address-pill:hover { border-color: #c99a6f; }
+.saved-address-pill.selected { border-color: #8d4e38; background: #fdf8f2; box-shadow: 0 0 0 1px #8d4e38 inset; }
+.saved-address-field small { display: block; margin-top: 8px; }

@@ -35,7 +35,7 @@ public class User {
 
   // Địa chỉ giao hàng KHÔNG lưu trực tiếp ở đây — khách có thể có nhiều địa chỉ (nhà, công
   // ty...) nên chuyển sang bảng riêng vn.namthang.identity.domain.Address (sổ địa chỉ, một
-  // địa chỉ được đánh dấu mặc định). Xem AddressService.defaultAddressLineOf().
+  // địa chỉ được đánh dấu mặc định). Xem AddressController/AddressRepository.
 
   @Enumerated(EnumType.STRING)
   public Role role = Role.CUSTOMER;

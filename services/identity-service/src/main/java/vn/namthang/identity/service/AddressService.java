@@ -4,13 +4,14 @@ import org.springframework.stereotype.Service;
 import vn.namthang.identity.domain.Address;
 import vn.namthang.identity.repo.AddressRepository;
 
-import java.util.Optional;
-
 /**
- * Quy tắc dùng chung cho sổ địa chỉ — cả AuthController (tạo địa chỉ đầu tiên lúc đăng ký,
- * đọc địa chỉ mặc định để trả trong AuthResponse) lẫn AddressController (CRUD sổ địa chỉ ở
- * trang "Thông tin & cài đặt") đều gọi vào đây, để chỗ nào cũng tuân theo đúng một quy tắc:
- * tại một thời điểm, một khách chỉ có ĐÚNG một địa chỉ mặc định.
+ * Quy tắc dùng chung cho sổ địa chỉ — cả AuthController (tạo địa chỉ đầu tiên lúc đăng ký)
+ * lẫn AddressController (CRUD sổ địa chỉ ở trang "Thông tin & cài đặt") đều gọi vào đây, để
+ * chỗ nào cũng tuân theo đúng một quy tắc: tại một thời điểm, một khách chỉ có ĐÚNG một địa
+ * chỉ mặc định. Frontend luôn đọc trực tiếp GET /api/auth/addresses (AddressController) để
+ * biết địa chỉ mặc định hiện tại — không có bản sao/snapshot nào của địa chỉ nằm trong
+ * AuthResponse nữa, tránh lệch dữ liệu giữa Sổ địa chỉ và nơi dùng địa chỉ (đã từng xảy ra
+ * khi Thanh toán tự điền từ AuthResponse.address cũ, không đồng bộ khi khách đổi mặc định).
  */
 @Service
 public class AddressService {
@@ -31,10 +32,6 @@ public class AddressService {
     address.addressLine = addressLine.trim();
     address.isDefault = true;
     addresses.save(address);
-  }
-
-  public Optional<String> defaultAddressLineOf(Long userId) {
-    return addresses.findByUserIdAndIsDefaultTrue(userId).map(a -> a.addressLine);
   }
 
   /** Bỏ cờ mặc định ở mọi địa chỉ khác của khách này (trừ exceptId, nếu có). */

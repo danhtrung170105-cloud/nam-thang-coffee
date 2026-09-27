@@ -1,4 +1,4 @@
-import { Banknote, Check, CreditCard, Gift, LoaderCircle, Tag, X} from 'lucide-react';
+import { Banknote, Check, CreditCard, Gift, LoaderCircle, MapPin, Star, Tag, X} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
@@ -73,16 +73,35 @@ export default function Checkout() {
   const { push } = useToast();
   const navigate = useNavigate();
 
-  const { orderType, customerName, customerPhone, deliveryAddress } = fulfillment;
+  const { orderType, customerName, customerPhone, deliveryAddress, selectedAddressId } = fulfillment;
 
-  // MỚI: khách đã lưu địa chỉ giao hàng lúc đăng ký thì tự điền sẵn khi chuyển sang
-  // "Giao hàng" và ô địa chỉ đang trống — khách vẫn sửa lại thoải mái, không ép buộc.
+  // Đồng bộ với Sổ địa chỉ (trang Tài khoản): tải danh sách địa chỉ đã lưu, tự chọn địa chỉ
+  // MẶC ĐỊNH cho khách ngay khi vào các bước cần tên/SĐT/địa chỉ (Mang về, Giao hàng) —
+  // tránh tình trạng ô nhập vẫn giữ dữ liệu cũ đã gõ tay từ trước, khác với địa chỉ mặc định
+  // thật đang hiển thị trong Sổ địa chỉ. Khách bấm chọn địa chỉ khác hoặc tự sửa tay thì tôn
+  // trọng lựa chọn đó cho đơn hiện tại, không tự ghi đè lại nữa.
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const applyAddress = (addr) => setFulfillment({
+    selectedAddressId: addr.id,
+    customerName: addr.recipientName,
+    customerPhone: addr.phone,
+    deliveryAddress: addr.addressLine,
+  });
   useEffect(() => {
-    if (orderType === 'DELIVERY' && !deliveryAddress?.trim() && user?.address) {
-      setFulfillment({ deliveryAddress: user.address });
-    }
+    if (orderType === 'DINE_IN' || !user) return;
+    let active = true;
+    api.get('/auth/addresses').then((list) => {
+      if (!active) return;
+      const savedList = list || [];
+      setSavedAddresses(savedList);
+      if (!selectedAddressId) {
+        const def = savedList.find((a) => a.isDefault) || savedList[0];
+        if (def) applyAddress(def);
+      }
+    }).catch(() => active && setSavedAddresses([]));
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderType, user?.address]);
+  }, [orderType, user?.id]);
 
   const [tableInput, setTableInput] = useState(tableCode || '');
   const [tableInfo, setTableInfo] = useState(null);
@@ -479,6 +498,27 @@ export default function Checkout() {
                 </>
               )}
 
+            </div>
+          )}
+
+          {orderType !== 'DINE_IN' && savedAddresses.length > 0 && (
+            <div className="field saved-address-field" style={{ marginTop: 14 }}>
+              <label><MapPin size={14} /> Địa chỉ đã lưu</label>
+              <div className="saved-address-list">
+                {savedAddresses.map((addr) => (
+                  <button
+                    type="button"
+                    key={addr.id}
+                    className={`saved-address-pill${selectedAddressId === addr.id ? ' selected' : ''}`}
+                    onClick={() => applyAddress(addr)}
+                  >
+                    {addr.isDefault && <Star size={12} />}
+                    <b>{addr.label || 'Địa chỉ'}</b>
+                    <span>{addr.recipientName} · {addr.phone}</span>
+                  </button>
+                ))}
+              </div>
+              <small className="muted">Chọn 1 địa chỉ đã lưu, hoặc sửa trực tiếp bên dưới chỉ cho đơn này. Quản lý sổ địa chỉ trong trang Tài khoản.</small>
             </div>
           )}
 
