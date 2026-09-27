@@ -40,6 +40,8 @@ export default function Menu() {
   const [products, setProducts] = useState(DEMO_PRODUCTS);
   const [toppings, setToppings] = useState(DEMO_TOPPINGS);
   const [activeCategory, setActiveCategory] = useState(null);
+  // Gợi ý cá nhân hóa bằng AI thật (mean-pooling embedding các món khách đã mua rồi tìm món gần nhất khách CHƯA mua — xem RecommendationService bên ai-service), chỉ hiện khi khách đã đăng nhập và có lịch sử mua.
+  const [forYou, setForYou] = useState([]);
   const [openProduct, setOpenProduct] = useState(null);
   // Khách chưa đăng ký chỉ được XEM thực đơn — bấm "đặt" (thêm vào giỏ) mới hiện lời mời
   // đăng ký/đăng nhập, không chặn việc lướt xem món.
@@ -129,6 +131,20 @@ export default function Menu() {
     api.get('/toppings').then((items) => active && Array.isArray(items) && items.length && setToppings(items)).catch(() => {});
     return () => { active = false; };
   }, [catalogVersion]);
+
+  useEffect(() => {
+    if (!user) { setForYou([]); return; }
+    let active = true;
+    Promise.all([
+      api.get('/ai/recommendations/for-me').catch(() => []),
+      api.get('/products', { available: true }).catch(() => []),
+    ]).then(([recs, allProducts]) => {
+      if (!active) return;
+      const byId = new Map((allProducts || []).map((item) => [item.id, item]));
+      setForYou((recs || []).map((rec) => byId.get(rec.productId)).filter(Boolean).slice(0, 4));
+    });
+    return () => { active = false; };
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -242,6 +258,19 @@ export default function Menu() {
 
       <div className="menu-layout">
         <div>
+          {forYou.length > 0 && !searchQuery && activeCategory === null && (
+            <>
+              <div className="section-head">
+                <div><span className="eyebrow">GỢI Ý CÁ NHÂN HÓA</span><h2>Dành cho bạn</h2></div>
+              </div>
+              <div className="products">
+                {forYou.map((p) => (
+                  <ProductCard key={`fy-${p.id}`} product={p} onView={(product) => navigate(`/menu/${product.id}`, { state: { product } })} onAdd={requestAdd} />
+                ))}
+              </div>
+            </>
+          )}
+
           <div className="section-head">
             <div><h2>{english ? 'Menu' : 'Thực đơn'}</h2>{searchQuery && <small className="menu-search-result">{english ? `Results for “${searchQuery}”` : `Kết quả cho “${searchQuery}”`}</small>}</div>
           </div>

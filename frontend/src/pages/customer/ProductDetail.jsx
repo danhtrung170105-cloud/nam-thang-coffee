@@ -27,6 +27,7 @@ export default function ProductDetail() {
   const [note, setNote] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [related, setRelated] = useState([]);
+  const [frequentlyBought, setFrequentlyBought] = useState([]);
   const [quickAdd, setQuickAdd] = useState(null);
   // Khách chưa đăng ký chỉ được xem chi tiết món — "Thêm vào giỏ"/"Mua ngay"/thêm nhanh
   // món liên quan đều là hành động "đặt" nên phải mời đăng ký trước.
@@ -45,14 +46,39 @@ export default function ProductDetail() {
     api.get(`/products/${id}`).then((item) => active && setProduct(item)).catch(() => {});
     return () => { active = false; };
   }, [id]);
+  // Gợi ý sản phẩm bằng AI THẬT (không phải chatbot): "related" dùng k-nearest-neighbor trên
+  // embedding ngữ nghĩa của mô tả món (RecommendationService.similarProducts bên ai-service);
+  // "frequentlyBought" dùng thuật toán đếm đồng xuất hiện trong đơn hàng thật (market-basket,
+  // RecommendationService.frequentlyBoughtWith bên order-service) — hai tín hiệu khác nhau,
+  // một dựa nội dung món, một dựa hành vi mua thật. Vẫn giữ lùi về lọc theo danh mục nếu
+  // ai-service/order-service gián đoạn hoặc món quá mới chưa kịp đồng bộ embedding.
   useEffect(() => {
     if (!product) return;
-    api.get('/products', { available: true }).then((items) => {
-      const others = items.filter((item) => item.id !== product.id);
-      const differentCategory = others.filter((item) => item.category?.id !== product.category?.id);
-      const sameCategory = others.filter((item) => item.category?.id === product.category?.id);
-      setRelated([...differentCategory, ...sameCategory].slice(0, 4));
-    }).catch(() => setRelated(DEMO_PRODUCTS.filter((item) => item.id !== product.id).slice(0, 4)));
+    let active = true;
+    Promise.all([
+      api.get(`/ai/recommendations/similar/${product.id}`).catch(() => []),
+      api.get(`/orders/products/${product.id}/frequently-bought-with`).catch(() => []),
+      api.get('/products', { available: true }).catch(() => null),
+    ]).then(([aiRecs, comboRecs, allProducts]) => {
+      if (!active) return;
+      if (!allProducts) {
+        setRelated(DEMO_PRODUCTS.filter((item) => item.id !== product.id).slice(0, 4));
+        setFrequentlyBought([]);
+        return;
+      }
+      const byId = new Map(allProducts.map((item) => [item.id, item]));
+      const aiPicks = (aiRecs || []).map((rec) => byId.get(rec.productId)).filter(Boolean);
+      if (aiPicks.length > 0) {
+        setRelated(aiPicks.slice(0, 4));
+      } else {
+        const others = allProducts.filter((item) => item.id !== product.id);
+        const differentCategory = others.filter((item) => item.category?.id !== product.category?.id);
+        const sameCategory = others.filter((item) => item.category?.id === product.category?.id);
+        setRelated([...differentCategory, ...sameCategory].slice(0, 4));
+      }
+      setFrequentlyBought((comboRecs || []).map((row) => byId.get(row.productId)).filter(Boolean).slice(0, 4));
+    });
+    return () => { active = false; };
   }, [product]);
 
   const availableToppings = toppings.filter((item) => item.available);
@@ -101,6 +127,7 @@ export default function ProductDetail() {
       </div>
     </section>
     {related.length > 0 && <section className="related-products"><div><span className="eyebrow">GỢI Ý CHO BẠN</span><h2>Có thể bạn sẽ thích</h2></div><div className="related-grid">{related.map((item) => <article className="related-card" key={item.id} role="button" tabIndex={0} onClick={() => navigate(`/menu/${item.id}`, { state: { product: item } })} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/menu/${item.id}`, { state: { product: item } }); }}><div className="related-photo"><img src={productImage(item)} alt={item.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackProductImage; }} /><button className="related-add" aria-label={`Thêm ${item.name} vào giỏ`} onClick={(event) => { event.stopPropagation(); requestQuickAdd(item); }}><Plus size={18} /></button></div><span>{item.category?.name || 'Thực đơn'}</span><b>{item.name}</b><small>{formatVnd(item.basePrice)}</small><em>Xem chi tiết →</em></article>)}</div></section>}
+    {frequentlyBought.length > 0 && <section className="related-products frequently-bought"><div><span className="eyebrow">DỮ LIỆU ĐƠN HÀNG THẬT</span><h2>Khách mua món này cũng hay chọn thêm</h2></div><div className="related-grid">{frequentlyBought.map((item) => <article className="related-card" key={item.id} role="button" tabIndex={0} onClick={() => navigate(`/menu/${item.id}`, { state: { product: item } })} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/menu/${item.id}`, { state: { product: item } }); }}><div className="related-photo"><img src={productImage(item)} alt={item.name} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = fallbackProductImage; }} /><button className="related-add" aria-label={`Thêm ${item.name} vào giỏ`} onClick={(event) => { event.stopPropagation(); requestQuickAdd(item); }}><Plus size={18} /></button></div><span>{item.category?.name || 'Thực đơn'}</span><b>{item.name}</b><small>{formatVnd(item.basePrice)}</small><em>Xem chi tiết →</em></article>)}</div></section>}
     {quickAdd && <ProductModal product={quickAdd} toppings={availableToppings} onClose={() => setQuickAdd(null)} />}
     {showAuthPrompt && <AuthRequiredModal returnTo={`/menu/${id}`} onClose={() => setShowAuthPrompt(false)} />}
   </div>;

@@ -56,6 +56,7 @@ public class SecurityConfig {
             .requestMatchers("/actuator/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/ai/recommendation").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/ai/chat").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/ai/recommendations/similar/*").permitAll()
             .anyRequest().authenticated())
         .exceptionHandling(e -> e
             .authenticationEntryPoint(unauthorizedEntryPoint())
