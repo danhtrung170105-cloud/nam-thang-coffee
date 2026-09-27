@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { useConfirm } from "../context/ConfirmContext";
 import "./community-memories.css";
 import "./community-date-picker.css";
 import "./community-memories-feedback.css";
@@ -117,6 +118,7 @@ const localizeMemory = (memory, language) => language === "en" && memoryTranslat
 export default function CommunityMemories() {
   const { user } = useAuth();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [memories, setMemories] = useState(memoryFallback);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -216,7 +218,7 @@ export default function CommunityMemories() {
     setFormOpen(true);
   };
   const remove = async (id) => {
-    if (!window.confirm("Xoá kỷ niệm này?")) return;
+    if (!(await confirm({ message: "Xoá kỷ niệm này?", tone: "danger", confirmLabel: "Xoá" }))) return;
     try {
       await api.del(`/customer-memories/${id}`);
       load();

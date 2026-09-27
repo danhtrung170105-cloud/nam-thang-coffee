@@ -5,6 +5,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatVnd } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
@@ -25,6 +26,7 @@ export default function MenuManagement() {
   const [submitting, setSubmitting] = useState(false);
   const [outOfStockIds, setOutOfStockIds] = useState(new Set());
   const { push } = useToast();
+  const confirm = useConfirm();
 
   const load = () => {
     api.get('/categories').then(setCategories).catch(() => setCategories([]));
@@ -92,7 +94,7 @@ export default function MenuManagement() {
   };
 
   const deleteProduct = async (id) => {
-    if (!window.confirm('Xoá món này khỏi thực đơn? Thao tác này không thể hoàn tác.')) return;
+    if (!(await confirm({ message: 'Xoá món này khỏi thực đơn? Thao tác này không thể hoàn tác.', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setSubmitting(true);
     try {
       await api.del(`/products/${id}`);
@@ -132,7 +134,7 @@ export default function MenuManagement() {
   };
 
   const deleteCategory = async (id) => {
-    if (!window.confirm('Xoá danh mục này? Hãy chắc rằng danh mục không còn món nào.')) return;
+    if (!(await confirm({ message: 'Xoá danh mục này? Hãy chắc rằng danh mục không còn món nào.', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setSubmitting(true);
     try {
       await api.del(`/categories/${id}`);
@@ -180,7 +182,7 @@ export default function MenuManagement() {
   };
 
   const deleteTopping = async (id) => {
-    if (!window.confirm('Xoá topping này? Thao tác này không thể hoàn tác.')) return;
+    if (!(await confirm({ message: 'Xoá topping này? Thao tác này không thể hoàn tác.', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setSubmitting(true);
     try {
       await api.del(`/toppings/${id}`);
@@ -228,8 +230,8 @@ export default function MenuManagement() {
     setForm((f) => ({ ...f, sizes: f.sizes.map((s, i) => (i === idx ? { ...s, [key]: value } : s)) }));
   };
   const addSizeRow = () => setForm((f) => ({ ...f, sizes: [...f.sizes, { label: '', priceDelta: 0, isDefault: f.sizes.length === 0 }] }));
-  const removeSizeRow = (idx) => {
-    if (!window.confirm('Xoá size này khỏi món đang chỉnh sửa?')) return;
+  const removeSizeRow = async (idx) => {
+    if (!(await confirm({ message: 'Xoá size này khỏi món đang chỉnh sửa?', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setForm((f) => ({ ...f, sizes: f.sizes.filter((_, i) => i !== idx) }));
   };
 
@@ -286,7 +288,7 @@ export default function MenuManagement() {
                         <button className="round" onClick={() => openEdit(p)} disabled={submitting}>
                           <Pencil size={14} />
                         </button>
-                        <button className="round" onClick={() => deleteProduct(p.id)} disabled={submitting}>
+                        <button className="round danger" onClick={() => deleteProduct(p.id)} disabled={submitting}>
                           <Trash2 size={14} />
                         </button>
                       </td>
@@ -316,7 +318,7 @@ export default function MenuManagement() {
                   ) : c.name}
                 </div>
                 {editingCategory?.id === c.id ? <><button className="round" title="Lưu danh mục" onClick={saveCategory} disabled={submitting}><Check size={14} /></button><button className="round" title="Huỷ" onClick={() => setEditingCategory(null)} disabled={submitting}><X size={14} /></button></> : <button className="round" title="Sửa danh mục" onClick={() => setEditingCategory({ id: c.id, name: c.name, sortOrder: c.sortOrder })} disabled={submitting}><Pencil size={13} /></button>}
-                <button className="round" title="Xoá danh mục" onClick={() => deleteCategory(c.id)} disabled={submitting}>
+                <button className="round danger" title="Xoá danh mục" onClick={() => deleteCategory(c.id)} disabled={submitting}>
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -350,7 +352,7 @@ export default function MenuManagement() {
                   ) : <>{t.name} <small>{formatVnd(t.price)}</small></>}
                 </div>
                 {editingTopping?.id === t.id ? <><button className="round" title="Lưu topping" onClick={saveTopping} disabled={submitting}><Check size={14} /></button><button className="round" title="Huỷ" onClick={() => setEditingTopping(null)} disabled={submitting}><X size={14} /></button></> : <><button className={`catalog-availability ${t.available ? '' : 'sold-out'}`} onClick={() => toggleTopping(t)} disabled={submitting} title={t.available ? 'Đánh dấu topping hết hàng' : 'Bán lại topping'}>{t.available ? 'Đang bán' : 'Hết hàng'}</button><button className="round" title="Sửa topping" onClick={() => setEditingTopping({ id: t.id, name: t.name, price: t.price, available: t.available })} disabled={submitting}><Pencil size={13} /></button></>}
-                <button className="round" onClick={() => deleteTopping(t.id)} disabled={submitting}>
+                <button className="round danger" onClick={() => deleteTopping(t.id)} disabled={submitting}>
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -424,7 +426,7 @@ export default function MenuManagement() {
   </button>
 )}
                   <input type="number" placeholder="+ giá" value={s.priceDelta} onChange={(e) => updateSizeRow(idx, 'priceDelta', e.target.value)} style={{ width: 90 }} />
-                  <button className="round" onClick={() => removeSizeRow(idx)}>
+                  <button className="round danger" onClick={() => removeSizeRow(idx)}>
                     <Trash2 size={13} />
                   </button>
                 </div>

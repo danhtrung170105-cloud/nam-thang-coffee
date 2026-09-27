@@ -4,12 +4,14 @@ import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatDateTime } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 import './memory-moderation.css';
 
 export default function MemoryModeration() {
   const { push } = useToast();
+  const confirm = useConfirm();
   const [status, setStatus] = useState('PENDING');
   const [memories, setMemories] = useState(null);
   const [workingId, setWorkingId] = useState(null);
@@ -36,7 +38,7 @@ export default function MemoryModeration() {
     }
   };
   const remove = async (memory) => {
-    if (!window.confirm(`Xóa vĩnh viễn kỷ niệm “${memory.title}”?`)) return;
+    if (!(await confirm({ message: `Xóa vĩnh viễn kỷ niệm “${memory.title}”?`, tone: 'danger', confirmLabel: 'Xóa vĩnh viễn' }))) return;
     setWorkingId(memory.id);
     try {
       await api.del(`/customer-memories/${memory.id}`);

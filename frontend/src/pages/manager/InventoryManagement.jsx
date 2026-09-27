@@ -5,6 +5,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatDateTime, ROLE_LABEL } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
@@ -29,6 +30,7 @@ export default function InventoryManagement() {
   // trạng thái này thì bấm nút xong màn hình đứng im, dễ tưởng nhầm là chưa bấm được, bấm thêm lần nữa.
   const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
+  const confirm = useConfirm();
 
   const load = () => {
     api.get('/inventory/ingredients').then((data) => {
@@ -178,7 +180,7 @@ export default function InventoryManagement() {
   };
 
   const deleteRecipe = async (id) => {
-    if (!window.confirm('Xoá nguyên liệu này khỏi công thức của món?')) return;
+    if (!(await confirm({ message: 'Xoá nguyên liệu này khỏi công thức của món?', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setSubmitting(true);
     try {
       await api.del(`/inventory/recipes/${id}`);

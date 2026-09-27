@@ -104,7 +104,7 @@ export default function CustomerHeader() {
         <NavLink to="/cau-chuyen-nam-thang">{language === 'en' ? 'About us' : 'Về chúng tôi'}</NavLink>
         <NavLink to="/khong-gian-quan">{language === 'en' ? 'Our space' : 'Không gian quán'}</NavLink>
         <NavLink to="/khuyen-mai">{language === 'en' ? 'Offers' : 'Khuyến mãi'}</NavLink>
-        <NavLink to="/chinh-sach-doi-tra">{language === 'en' ? 'Warranty policy' : 'Chính sách bảo hành'}</NavLink>
+        <NavLink to="/chinh-sach-doi-tra">{language === 'en' ? 'Return policy' : 'Chính sách đổi trả'}</NavLink>
         <div className="language-picker"><button type="button" className="lang-btn" onClick={() => setLanguageOpen((open) => !open)}>{language === 'en' ? 'EN' : 'VI'}⌄</button>{languageOpen && <div className="language-options"><button type="button" onClick={() => changeLanguage('vi')}>VI&nbsp; {language === 'en' ? 'Vietnamese' : 'Tiếng Việt'}</button><button type="button" onClick={() => changeLanguage('en')}>EN&nbsp; English</button></div>}</div>
       </nav>
       <div className="head-actions">
@@ -152,7 +152,7 @@ export default function CustomerHeader() {
             <NavLink to="/cau-chuyen-nam-thang" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'About us' : 'Về chúng tôi'}</NavLink>
             <NavLink to="/khong-gian-quan" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Our space' : 'Không gian quán'}</NavLink>
             <NavLink to="/khuyen-mai" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Offers' : 'Khuyến mãi'}</NavLink>
-            <NavLink to="/chinh-sach-doi-tra" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Warranty policy' : 'Chính sách bảo hành'}</NavLink>
+            <NavLink to="/chinh-sach-doi-tra" onClick={() => setMobileNavOpen(false)}>{language === 'en' ? 'Return policy' : 'Chính sách đổi trả'}</NavLink>
             <div className="mobile-language-actions">
               <span>{language === 'en' ? 'Language' : 'Ngôn ngữ'}</span>
               <button type="button" className={language === 'vi' ? 'active' : ''} onClick={() => changeLanguage('vi')}>Tiếng Việt</button>

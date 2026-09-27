@@ -3,25 +3,35 @@ package vn.namthang.identity.config;
 import vn.namthang.identity.domain.Role;
 import vn.namthang.identity.domain.User;
 import vn.namthang.identity.repo.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** Tài khoản demo — phần tương ứng với đoạn tạo user trong SeedData.java gốc, để login demo hoạt động ngay. */
+/**
+ * Tài khoản demo — phần tương ứng với đoạn tạo user trong SeedData.java gốc, để login demo hoạt
+ * động ngay trên môi trường phát triển. Toàn bộ khối seed (mật khẩu "demo123" ai đọc mã nguồn
+ * cũng biết, kể cả tài khoản OWNER) chỉ chạy khi SEED_DEMO_USERS=true — mặc định TẮT để tài khoản
+ * demo không tự sinh ra trên production nếu ai đó quên đặt biến môi trường. docker-compose dùng
+ * cho máy dev đã tự bật biến này; Render (production) không đặt nên mặc định vẫn an toàn.
+ */
 @Configuration
 public class SeedData {
 
   @Bean
-  CommandLineRunner seedUsers(UserRepository users, PasswordEncoder encoder) {
+  CommandLineRunner seedUsers(UserRepository users, PasswordEncoder encoder,
+      @Value("${app.seed-demo-users:false}") boolean seedDemoUsers) {
     return args -> {
-      // Bổ sung username cho dữ liệu đã tạo ở các lần chạy phiên bản cũ.
+      // Bổ sung username cho dữ liệu đã tạo ở các lần chạy phiên bản cũ — đây là việc di trú dữ
+      // liệu thật (không tạo tài khoản mới), nên vẫn chạy bất kể SEED_DEMO_USERS.
       users.findAll().forEach(user -> {
         if (user.username == null || user.username.isBlank()) {
           user.username = User.usernameFromEmail(user.email);
           users.save(user);
         }
       });
+      if (!seedDemoUsers) return;
       if (users.count() == 0) {
         users.save(demo("manager", "manager@namthang.local", encoder, "Chị Quản lý", Role.MANAGER));
         users.save(demo("owner", "owner@namthang.local", encoder, "Chủ quán Năm Tháng", Role.OWNER));

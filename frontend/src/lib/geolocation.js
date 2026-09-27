@@ -14,11 +14,16 @@ export function locateCurrentAddress({ lang = 'vi' } = {}) {
           const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=${lang}`);
           if (!response.ok) throw new Error('reverse-geocode failed');
           const data = await response.json();
-          resolve(data?.display_name || `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
+          if (!data?.display_name) throw new Error('reverse-geocode empty');
+          resolve(data.display_name);
         } catch {
-          // Không tra được địa chỉ dạng chữ (mất mạng/API chặn) — vẫn trả toạ độ để khách
-          // không phải bấm lại từ đầu; họ luôn sửa tay được trong ô địa chỉ ngay sau đó.
-          resolve(`${latitude.toFixed(6)}, ${longitude.toFixed(6)}`);
+          // Không tra được địa chỉ dạng chữ (mất mạng/API chặn/không có kết quả) — không được
+          // âm thầm điền toạ độ thô vào ô địa chỉ như một địa chỉ hợp lệ, vì khách thường không
+          // để ý và lưu luôn, khiến người giao hàng nhận được "21.05, 105.73" thay vì địa chỉ
+          // đọc được. Báo lỗi để khách biết và tự gõ địa chỉ thay vào đó.
+          reject(new Error(lang === 'en'
+            ? 'Could not determine a readable address for your location. Please type your address instead.'
+            : 'Không xác định được địa chỉ dạng chữ từ vị trí của bạn. Vui lòng nhập địa chỉ thủ công.'));
         }
       },
       (geoError) => {

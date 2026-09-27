@@ -66,6 +66,9 @@ services:
       REDIS_PORT: 6379
       REDIS_DB: 0
       LOYALTY_SERVICE_URL: http://loyalty-service:8085
+      # Chỉ bật tài khoản demo (owner/manager/barista/cashier, mật khẩu "demo123") trên máy dev.
+      # KHÔNG đặt biến này trên môi trường production (Render...).
+      SEED_DEMO_USERS: "true"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

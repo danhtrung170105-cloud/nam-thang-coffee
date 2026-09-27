@@ -6,6 +6,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { TABLE_STATUS_LABEL } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
@@ -15,6 +16,7 @@ export default function TableManagement() {
   const [qrByCode, setQrByCode] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
+  const confirm = useConfirm();
 
   const load = () => {
     api.get('/tables').then(setTables).catch(() => setTables([]));
@@ -53,7 +55,7 @@ export default function TableManagement() {
   };
 
   const deleteTable = async (id) => {
-    if (!window.confirm('Xoá bàn này? Mã QR của bàn cũng sẽ không còn sử dụng được.')) return;
+    if (!(await confirm({ message: 'Xoá bàn này? Mã QR của bàn cũng sẽ không còn sử dụng được.', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setSubmitting(true);
     try {
       await api.del(`/tables/${id}`);
@@ -117,7 +119,7 @@ export default function TableManagement() {
                 <a className="btn" href={qrByCode[t.code]} download={`qr-${t.code}.png`}>
                   <Printer size={13} /> Tải QR
                 </a>
-                <button className="round" onClick={() => deleteTable(t.id)} disabled={submitting}>
+                <button className="round danger" onClick={() => deleteTable(t.id)} disabled={submitting}>
                   <Trash2 size={14} />
                 </button>
               </div>

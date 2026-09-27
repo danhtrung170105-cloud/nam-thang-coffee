@@ -5,6 +5,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatVnd } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
@@ -15,6 +16,7 @@ export default function PromotionManagement() {
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
+  const confirm = useConfirm();
 
   const load = () => {
     api.get('/promotions').then(setPromotions).catch(() => setPromotions([]));
@@ -62,7 +64,7 @@ export default function PromotionManagement() {
   };
 
   const remove = async (id) => {
-    if (!window.confirm('Xoá mã khuyến mãi này? Thao tác này không thể hoàn tác.')) return;
+    if (!(await confirm({ message: 'Xoá mã khuyến mãi này? Thao tác này không thể hoàn tác.', tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setSubmitting(true);
     try {
       await api.del(`/promotions/${id}`);
@@ -136,7 +138,7 @@ export default function PromotionManagement() {
               <button className={`btn ${p.active ? '' : 'danger'}`} onClick={() => toggleActive(p)} disabled={submitting}>
                 {p.active ? 'Đang áp dụng' : 'Đã tắt'}
               </button>
-              <button className="round" onClick={() => remove(p.id)} disabled={submitting}>
+              <button className="round danger" onClick={() => remove(p.id)} disabled={submitting}>
                 <Trash2 size={14} />
               </button>
             </div>

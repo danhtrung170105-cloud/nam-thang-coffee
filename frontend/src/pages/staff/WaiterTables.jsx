@@ -7,6 +7,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatVnd, TABLE_STATUS_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
@@ -35,6 +36,7 @@ export default function WaiterTables() {
   const [query, setQuery] = useState('');
   const [busyAction, setBusyAction] = useState(null);
   const { push } = useToast();
+  const confirm = useConfirm();
   const navigate = useNavigate();
 
   const load = async () => {
@@ -108,7 +110,7 @@ export default function WaiterTables() {
   });
 
   const freeTable = async (table) => {
-    if (!window.confirm(`Đặt lại ${table.name} về trạng thái trống? Hóa đơn hiện có sẽ được giữ nguyên để tiếp tục theo dõi/thanh toán.`)) return;
+    if (!(await confirm(`Đặt lại ${table.name} về trạng thái trống? Hóa đơn hiện có sẽ được giữ nguyên để tiếp tục theo dõi/thanh toán.`))) return;
     return runAction(`reset:${table.id}`, async () => {
       try {
         await api.patch(`/tables/${table.id}/status`, null, { value: 'AVAILABLE' });
@@ -127,7 +129,7 @@ export default function WaiterTables() {
   // bị huỷ, vẫn xem/thanh toán được qua "Xem chi tiết đơn" hoặc trang thu ngân) để thẻ bàn
   // chuyển hẳn về giao diện bàn trống như các bàn chưa ai đặt.
   const releaseTable = async (table) => {
-    if (!window.confirm(`Đặt lại ${table.name} về trạng thái trống? Hóa đơn hiện có sẽ được giữ nguyên để tiếp tục theo dõi/thanh toán.`)) return;
+    if (!(await confirm(`Đặt lại ${table.name} về trạng thái trống? Hóa đơn hiện có sẽ được giữ nguyên để tiếp tục theo dõi/thanh toán.`))) return;
     return runAction(`reset:${table.id}`, async () => {
       try {
         await api.patch(`/tables/${table.id}/release`);
@@ -150,7 +152,7 @@ export default function WaiterTables() {
   });
 
   const noShowReservation = async (reservation) => {
-    if (!window.confirm(`Xác nhận hủy đặt bàn ${reservation.tableName} vì khách ${reservation.name} không đến?`)) return;
+    if (!(await confirm({ message: `Xác nhận hủy đặt bàn ${reservation.tableName} vì khách ${reservation.name} không đến?`, tone: 'danger', confirmLabel: 'Xác nhận hủy' }))) return;
     return runAction(`no-show:${reservation.code}`, async () => {
       try {
         await api.post(`/reservations/${reservation.code}/no-show`);
@@ -163,7 +165,7 @@ export default function WaiterTables() {
   };
 
   const completeReservation = async (reservation, order) => {
-    if (!window.confirm(`Đặt lại ${reservation.tableName} về trạng thái trống?${order ? ` Hóa đơn #${order.code} vẫn được giữ để tiếp tục theo dõi/thanh toán.` : ''}`)) return;
+    if (!(await confirm(`Đặt lại ${reservation.tableName} về trạng thái trống?${order ? ` Hóa đơn #${order.code} vẫn được giữ để tiếp tục theo dõi/thanh toán.` : ''}`))) return;
     return runAction(`complete:${reservation.code}`, async () => {
       try {
         await api.post(`/reservations/${reservation.code}/complete`);

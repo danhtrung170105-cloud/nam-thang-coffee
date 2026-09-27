@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { TABLE_STATUS_LABEL, BOOKING_STATUS_LABEL } from '../../lib/format';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
@@ -152,6 +153,7 @@ function CurrentDineInCard({ order, tableCode }) {
 
 export default function TableReservation() {
   const { push } = useToast();
+  const confirm = useConfirm();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { tableCode, setTableCode, setFulfillment } = useCart();
@@ -459,7 +461,7 @@ export default function TableReservation() {
 
   const cancel = async () => {
     if (cancelling || !activeReservation) return;
-    if (!window.confirm('Bạn có chắc muốn huỷ đặt bàn này không?')) return;
+    if (!(await confirm({ message: 'Bạn có chắc muốn huỷ đặt bàn này không?', tone: 'danger', confirmLabel: 'Huỷ đặt bàn' }))) return;
     setCancelling(true);
     try {
       const cancelledTableCode = normalizeTableCode(reservationTableCode(activeReservation));

@@ -1,0 +1,63 @@
+/* Hộp thoại xác nhận dùng chung thay cho window.confirm() — dùng lại khung
+   .modal-backdrop/.modal có sẵn, chỉ thêm bố cục canh giữa + icon cảnh báo. */
+.confirm-dialog {
+  position: relative;
+  max-width: 400px;
+  text-align: center;
+  padding: 32px 28px 26px;
+}
+
+.confirm-dialog-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.confirm-dialog-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f6ece1;
+  color: var(--brown, #6b4327);
+}
+
+.confirm-dialog-icon.danger {
+  background: #fbe2e2;
+  color: #a3382f;
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 19px;
+}
+
+.confirm-dialog p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0 auto;
+  white-space: pre-line;
+}
+
+.confirm-dialog-actions {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.confirm-dialog-actions .primary,
+.confirm-dialog-actions .secondary {
+  margin-top: 0;
+  width: auto;
+}
+
+.confirm-dialog-actions .primary.danger {
+  background: #c0392b;
+}
+
+.confirm-dialog-actions .primary.danger:hover {
+  background: #a3382f;
+}

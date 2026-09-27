@@ -7,6 +7,7 @@ import { api } from '../../lib/api';
 import { formatDateTime, formatVnd, ORDER_TYPE_LABEL } from '../../lib/format';
 import StatusPill from '../../components/StatusPill';
 import AuthRequiredModal from '../../components/AuthRequiredModal';
+import { useConfirm } from '../../context/ConfirmContext';
 import './cart-shop.css';
 
 const orderTabs = [
@@ -46,6 +47,7 @@ function CartQtyInput({ item, updateQuantity, decreaseQuantity }) {
 export default function Cart() {
   const { items, updateQuantity, removeItem, subtotal } = useCart();
   const { user } = useAuth(); const navigate = useNavigate();
+  const confirm = useConfirm();
   const [orders, setOrders] = useState([]); const [tab, setTab] = useState('ALL');
   // An toàn hai lớp: món thêm vào giỏ đã bị chặn từ Thực đơn nếu chưa đăng ký, nhưng vẫn
   // kiểm tra lại ngay tại nút "Đặt món" phòng khi khách đăng xuất giữa chừng.
@@ -55,8 +57,8 @@ export default function Cart() {
   // đó tạo; chỉ khách vãng lai mới không có lịch sử theo tài khoản.
   useEffect(() => { if (user) api.get('/orders/mine').then(setOrders).catch(() => setOrders([])); else setOrders([]); }, [user]);
   const visibleOrders = useMemo(() => tab === 'ALL' ? orders : orders.filter((order) => order.status === tab), [orders, tab]);
-  const confirmRemoveItem = (key) => {
-    if (window.confirm('Bỏ món này khỏi giỏ hàng?')) removeItem(key);
+  const confirmRemoveItem = async (key) => {
+    if (await confirm({ message: 'Bỏ món này khỏi giỏ hàng?', tone: 'danger', confirmLabel: 'Bỏ món' })) removeItem(key);
   };
   const decreaseQuantity = (item) => {
     if (item.quantity === 1) return confirmRemoveItem(item.key);

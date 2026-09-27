@@ -39,7 +39,7 @@ export default function Footer() {
         <div className="footer-location-copy"><span>GHÉ NĂM THÁNG</span><h3>Một góc quen cạnh HaUI</h3><p><MapPin size={16} /> {DEMO_ADDRESS}</p><a href={DIRECTIONS_URL} target="_blank" rel="noreferrer">Mở chỉ đường trên Google Maps <ExternalLink size={14} /></a></div>
         <a className="footer-map" href={DIRECTIONS_URL} target="_blank" rel="noreferrer" aria-label="Mở chỉ đường đến Năm Tháng Coffee trên Google Maps"><iframe title="Bản đồ Năm Tháng Coffee" src={MAP_EMBED_URL} loading="lazy" /><span><MapPin size={17} /><b>Năm Tháng Coffee</b><small>Nhấn để xem chỉ đường</small></span></a>
       </section>
-      <div className="footer-bottom"><span>© {new Date().getFullYear()} Năm Tháng Coffee. All rights reserved.</span><span><Link to="/chinh-sach-doi-tra">Chính sách đổi trả</Link> · Điều khoản sử dụng</span></div>
+      <div className="footer-bottom"><span>© {new Date().getFullYear()} Năm Tháng Coffee. All rights reserved.</span><span><Link to="/chinh-sach-doi-tra">Chính sách đổi trả</Link> · <span>Điều khoản sử dụng</span></span></div>
     </footer>
   );
 }

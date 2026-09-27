@@ -6,6 +6,7 @@ import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
 import { useToast } from '../../context/ToastContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { formatDateTime, isTodayVN, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
@@ -56,6 +57,7 @@ export default function BaristaQueue() {
   // Hoàn thành nhảy sang "Đang xử lý…", gây hiểu nhầm là bấm nhầm nút).
   const [advancing, setAdvancing] = useState(null);
   const { push } = useToast();
+  const confirm = useConfirm();
 
   const load = () => {
     api.get('/orders').then(setOrders).catch(() => setOrders([]));
@@ -158,11 +160,14 @@ export default function BaristaQueue() {
 
   // Huỷ khi bấm nhầm "Bắt đầu pha chế": xác nhận lại rõ ràng vì đây là hành động khó undo
   // (đơn quay về trạng thái đã huỷ, khách sẽ thấy đơn bị huỷ) — chỉ dùng khi CHƯA pha món.
-  const cancelPreparing = (order) => {
+  const cancelPreparing = async (order) => {
     if (advancing) return;
-    const confirmed = window.confirm(
-      `Huỷ đơn #${order.code}?\n\nChỉ dùng khi bấm NHẦM "Bắt đầu pha chế" và chưa thật sự pha món này. Đơn sẽ chuyển sang đã huỷ, nguyên liệu được hoàn lại kho, và khách sẽ thấy đơn bị huỷ.`
-    );
+    const confirmed = await confirm({
+      title: `Huỷ đơn #${order.code}?`,
+      message: 'Chỉ dùng khi bấm NHẦM "Bắt đầu pha chế" và chưa thật sự pha món này. Đơn sẽ chuyển sang đã huỷ, nguyên liệu được hoàn lại kho, và khách sẽ thấy đơn bị huỷ.',
+      tone: 'danger',
+      confirmLabel: 'Huỷ đơn',
+    });
     if (!confirmed) return;
     advance(order.id, 'CANCELLED');
   };

@@ -28,6 +28,9 @@ app:
   rate-limit:
     login-max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
     login-window-seconds: ${LOGIN_WINDOW_SECONDS:900}
+  # Tài khoản demo (owner/manager/barista/cashier, mật khẩu "demo123") chỉ được tạo khi biến
+  # này = true. Mặc định false để production không tự sinh tài khoản có mật khẩu ai cũng biết.
+  seed-demo-users: ${SEED_DEMO_USERS:false}
 
 services:
   loyalty-base-url: ${LOYALTY_SERVICE_URL:http://localhost:8085}

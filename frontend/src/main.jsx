@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { ToastProvider } from './context/ToastContext';
+import { ConfirmProvider } from './context/ConfirmContext';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import './styles.css';
 import './editorial-polish.css';
@@ -18,11 +19,13 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <AppErrorBoundary>
       <BrowserRouter>
         <ToastProvider>
-          <AuthProvider>
-            <CartProvider>
-              <App />
-            </CartProvider>
-          </AuthProvider>
+          <ConfirmProvider>
+            <AuthProvider>
+              <CartProvider>
+                <App />
+              </CartProvider>
+            </AuthProvider>
+          </ConfirmProvider>
         </ToastProvider>
       </BrowserRouter>
     </AppErrorBoundary>

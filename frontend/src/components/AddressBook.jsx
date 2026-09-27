@@ -3,6 +3,7 @@ import { LoaderCircle, LocateFixed, MapPin, Pencil, Plus, Star, Trash2, X } from
 import { api } from '../lib/api';
 import { locateCurrentAddress } from '../lib/geolocation';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import Loading from './Loading';
 import './address-book.css';
 
@@ -138,6 +139,7 @@ function AddressFormModal({ initial, isOnlyAddress, onClose, onSaved }) {
 // địa chỉ duy nhất như trước.
 export default function AddressBook() {
   const { push } = useToast();
+  const confirm = useConfirm();
   const [addresses, setAddresses] = useState(null);
   const [modalTarget, setModalTarget] = useState(null); // null = đóng, {} = thêm mới, {...} = sửa
   const [busyId, setBusyId] = useState(null);
@@ -176,7 +178,7 @@ export default function AddressBook() {
 
   const removeAddress = async (address) => {
     if (busyId) return;
-    if (!window.confirm(`Xoá địa chỉ "${address.label || address.addressLine}"?`)) return;
+    if (!(await confirm({ message: `Xoá địa chỉ "${address.label || address.addressLine}"?`, tone: 'danger', confirmLabel: 'Xoá' }))) return;
     setBusyId(address.id);
     try {
       await api.del(`/auth/addresses/${address.id}`);
