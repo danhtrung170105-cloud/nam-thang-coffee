@@ -13,7 +13,7 @@ import { useLanguage } from '../../lib/useLanguage';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { TABLE_STATUS_LABEL } from '../../lib/format';
-import { DEMO_CATEGORIES, DEMO_PRODUCTS, DEMO_TOPPINGS, demoProducts } from '../../lib/demoCatalog';
+import { localizeCategoryName } from '../../lib/productCopy';
 import '../../components/order-flow-steps.css';
 import './menu-modern.css';
 
@@ -34,11 +34,11 @@ export default function Menu() {
   const { user } = useAuth();
   const { push } = useToast();
 
-  // Hiển thị menu dự phòng ngay lập tức. API thật chỉ chạy nền để thay dữ liệu khi
-  // catalog-service sẵn sàng; khách không còn phải nhìn "Đang tải" trong lúc chờ.
-  const [categories, setCategories] = useState(DEMO_CATEGORIES);
-  const [products, setProducts] = useState(DEMO_PRODUCTS);
-  const [toppings, setToppings] = useState(DEMO_TOPPINGS);
+  // Thực đơn chỉ lấy từ catalog-service. Không hiển thị món mẫu khi API chưa phản hồi,
+  // để tên món, giá và tình trạng còn hàng luôn là dữ liệu thật.
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [toppings, setToppings] = useState([]);
   const [activeCategory, setActiveCategory] = useState(null);
   // Gợi ý cá nhân hóa bằng AI thật (mean-pooling embedding các món khách đã mua rồi tìm món gần nhất khách CHƯA mua — xem RecommendationService bên ai-service), chỉ hiện khi khách đã đăng nhập và có lịch sử mua.
   const [forYou, setForYou] = useState([]);
@@ -55,6 +55,7 @@ export default function Menu() {
   // Lưu đúng id bàn đang được gửi yêu cầu, để chỉ ô khách vừa bấm hiển thị loading.
   const [switchingTableId, setSwitchingTableId] = useState(null);
   const tableContextVersion = useRef(0);
+  const explicitlyChosenTable = useRef(null);
   const [tablesForPicker, setTablesForPicker] = useState([]);
   // MỚI: Quản lý sửa món/danh mục/topping ở nơi khác thì trang này tự tải lại, không cần F5 —
   // xem CatalogEventsProducer (catalog-service) + CatalogInventoryFanoutConsumer (realtime-service).
@@ -64,6 +65,7 @@ export default function Menu() {
   useEffect(() => {
     const tableFromUrl = searchParams.get('table');
     if (tableFromUrl) {
+      explicitlyChosenTable.current = tableFromUrl;
       setTableCode(tableFromUrl);
       // Vào menu kèm ?table=... (nhân viên tạo đơn hộ khách tại bàn, hoặc link chia sẻ) luôn là
       // đơn uống tại quán — ép về DINE_IN phòng khi thiết bị này vừa dùng đặt mang về/giao hàng.
@@ -101,7 +103,7 @@ export default function Menu() {
       }
       if (!active || requestVersion !== tableContextVersion.current) return;
 
-      const activeReservation = reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)
+      const activeReservation = reservation && ['USING', 'CHECKED_IN'].includes(reservation.status)
         ? reservation
         : null;
       if (activeReservation) {
@@ -119,7 +121,7 @@ export default function Menu() {
         ACTIVE_DINE_IN_ORDER_STATUSES.has(order.status) &&
         normalizeTableCode(order.table?.code || order.table?.name) === currentCode
       );
-      if (!currentDineInOrder) setTableCode(null);
+      if (!currentDineInOrder && explicitlyChosenTable.current !== tableCode) setTableCode(null);
     };
     syncTableContext();
     return () => { active = false; };
@@ -127,8 +129,8 @@ export default function Menu() {
 
   useEffect(() => {
     let active = true;
-    api.get('/categories').then((items) => active && Array.isArray(items) && items.length && setCategories(items)).catch(() => {});
-    api.get('/toppings').then((items) => active && Array.isArray(items) && items.length && setToppings(items)).catch(() => {});
+    api.get('/categories').then((items) => active && setCategories(Array.isArray(items) ? items : [])).catch(() => active && setCategories([]));
+    api.get('/toppings').then((items) => active && setToppings(Array.isArray(items) ? items : [])).catch(() => active && setToppings([]));
     return () => { active = false; };
   }, [catalogVersion]);
 
@@ -148,12 +150,9 @@ export default function Menu() {
 
   useEffect(() => {
     let active = true;
-    // Đổi tab/tìm kiếm phản hồi tức thì với dữ liệu đã có; request nền không được phép
-    // làm trống danh sách nếu server cloud chậm hoặc chưa được triển khai.
-    setProducts(demoProducts({ categoryId: activeCategory, q: searchQuery }));
     api.get('/products', { categoryId: activeCategory || undefined, q: searchQuery || undefined, available: true })
       .then((items) => active && Array.isArray(items) && setProducts(items))
-      .catch(() => {});
+      .catch(() => active && setProducts([]));
     return () => { active = false; };
   }, [activeCategory, searchQuery, catalogVersion]);
 
@@ -210,7 +209,7 @@ export default function Menu() {
       // Nếu khách có lịch hẹn đang hiệu lực, “Đổi bàn” tại thực đơn cũng là đổi vị trí
       // của lịch đó. Không chỉ thay mã trong giỏ, tránh T08 ở thực đơn nhưng T03 ở đặt bàn.
       const reservation = await api.get('/reservations/mine/active').catch(() => null);
-      if (reservation) {
+      if (reservation && ['USING', 'CHECKED_IN'].includes(reservation.status)) {
         const updatedReservation = reservation.status === 'USING'
           ? await api.post(`/reservations/${reservation.code}/move-table`, undefined, { tableId: table.id })
           : reservation.canModify
@@ -230,10 +229,11 @@ export default function Menu() {
           throw new Error('Quán chưa xác nhận được bàn mới. Vui lòng thử lại.');
         }
       }
+      explicitlyChosenTable.current = table.code;
       setTableCode(table.code);
       setFulfillment({ orderType: 'DINE_IN' });
       setTablePickerOpen(false);
-      push(reservation ? `Đã đổi lịch đặt và phiên gọi món sang ${table.name}` : `Đã chuyển phiên gọi món sang ${table.name}`, 'success');
+      push(reservation && ['USING', 'CHECKED_IN'].includes(reservation.status) ? `Đã chuyển phiên dùng bàn sang ${table.name}` : `Đã chọn ${table.name} để gọi món`, 'success');
     } catch (error) {
       push(error.message || 'Không thể đổi bàn', 'error');
     } finally {
@@ -259,29 +259,29 @@ export default function Menu() {
       <div className="menu-layout">
         <div>
           {forYou.length > 0 && !searchQuery && activeCategory === null && (
-            <>
+            <section className="menu-recommendations" aria-label={english ? 'Picked for you' : 'Dành cho bạn'}>
               <div className="section-head">
-                <div><span className="eyebrow">GỢI Ý CÁ NHÂN HÓA</span><h2>Dành cho bạn</h2></div>
+                <div><h2>{english ? 'Picked for you' : 'Dành cho bạn'}</h2></div>
               </div>
               <div className="products">
                 {forYou.map((p) => (
                   <ProductCard key={`fy-${p.id}`} product={p} onView={(product) => navigate(`/menu/${product.id}`, { state: { product } })} onAdd={requestAdd} />
                 ))}
               </div>
-            </>
+            </section>
           )}
 
-          <div className="section-head">
+          <div className="section-head menu-catalog-heading">
             <div><h2>{english ? 'Menu' : 'Thực đơn'}</h2>{searchQuery && <small className="menu-search-result">{english ? `Results for “${searchQuery}”` : `Kết quả cho “${searchQuery}”`}</small>}</div>
           </div>
 
           <div className="chips">
-            <button className={activeCategory === null ? 'selected' : ''} onClick={() => setActiveCategory(null)}>
+            <button className={activeCategory === null ? 'selected' : ''} aria-pressed={activeCategory === null} onClick={() => setActiveCategory(null)}>
               {english ? 'All' : 'Tất cả'}
             </button>
             {categories.map((c) => (
-              <button key={c.id} className={activeCategory === c.id ? 'selected' : ''} onClick={() => setActiveCategory(c.id)}>
-                {c.name}
+              <button key={c.id} className={activeCategory === c.id ? 'selected' : ''} aria-pressed={activeCategory === c.id} onClick={() => setActiveCategory(c.id)}>
+                {localizeCategoryName(c.name, english ? 'en' : 'vi')}
               </button>
             ))}
           </div>
@@ -305,7 +305,7 @@ export default function Menu() {
       </div>
 
       {openProduct && <ProductModal product={openProduct} toppings={toppings} onClose={() => setOpenProduct(null)} />}
-      {showAuthPrompt && <AuthRequiredModal returnTo="/menu" onClose={() => setShowAuthPrompt(false)} />}
+      {showAuthPrompt && <AuthRequiredModal returnTo={`/menu${searchParams.toString() ? `?${searchParams.toString()}` : ''}`} onClose={() => setShowAuthPrompt(false)} />}
       {tablePickerOpen && (
         <div className="modal-backdrop" onMouseDown={() => setTablePickerOpen(false)}>
           <section className="menu-table-picker" role="dialog" aria-modal="true" aria-labelledby="change-table-title" onMouseDown={(event) => event.stopPropagation()}>

@@ -56,8 +56,6 @@ public class SecurityConfig {
             .requestMatchers("/actuator/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/tables/lookup/**", "/api/tables/available", "/api/tables/*/active-order").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/orders").permitAll()
-            .requestMatchers(HttpMethod.POST, "/api/orders/*/items").permitAll()
-            .requestMatchers(HttpMethod.POST, "/api/orders/add-items-to-table").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/orders/track/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/orders/products/*/frequently-bought-with").permitAll()
             .anyRequest().authenticated())

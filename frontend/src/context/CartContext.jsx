@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
@@ -113,7 +113,14 @@ export function CartProvider({ children }) {
     }
   }, [cartKey, checkoutStorage, fulfillment, fulfillmentKey, hydratedKey]);
 
-  const setFulfillment = (patch) => setFulfillmentState((prev) => ({ ...prev, ...patch }));
+  // Giữ hàm ổn định giữa các lần render. Menu dùng hàm này trong effect để nhận bàn từ QR/
+  // URL; nếu hàm đổi ở mỗi render thì effect tự gọi lại vô hạn khi có ?table=T01.
+  const setFulfillment = useCallback((patch) => {
+    setFulfillmentState((prev) => {
+      const changed = Object.entries(patch).some(([key, value]) => prev[key] !== value);
+      return changed ? { ...prev, ...patch } : prev;
+    });
+  }, []);
 
   const addItem = (product, { size, toppings = [], quantity = 1, unitPrice, sugar, ice, note }) => {
     const key = itemKey(product.id, size, toppings, sugar, ice, note);

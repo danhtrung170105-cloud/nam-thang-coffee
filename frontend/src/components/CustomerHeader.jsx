@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Gift, LayoutDashboard, LogOut, Menu, Search, Settings, ShoppingBag, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../lib/api';
-import { DEMO_PRODUCTS } from '../lib/demoCatalog';
 import BrandLogo from './BrandLogo';
 import './customer-header-clean.css';
 
@@ -18,15 +17,18 @@ const STAFF_HOME = {
 
 export default function CustomerHeader() {
   const { user, logout } = useAuth();
+  const accountName = user?.fullName?.trim() || user?.username?.trim() || user?.email?.split('@')[0] || '';
+  const accountInitial = accountName.normalize('NFC').split(/\s+/).pop()?.charAt(0).toLocaleUpperCase('vi') || '?';
   const { count } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
   const searchInputRef = useRef(null);
   const searchFormRef = useRef(null);
   const [placeholder, setPlaceholder] = useState('');
   const [searchText, setSearchText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
-  const [products, setProducts] = useState(DEMO_PRODUCTS);
+  const [products, setProducts] = useState([]);
   const [language, setLanguage] = useState(() => localStorage.getItem('nam-thang-language') || 'vi');
   const [languageOpen, setLanguageOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -42,11 +44,23 @@ export default function CustomerHeader() {
     });
   };
   useEffect(() => {
-    // Giao diện khách dùng cùng quyền lợi theo tài khoản, kể cả khi chủ quán/nhân sự
-    // mở nó để tự đặt món bằng chính tài khoản của mình.
-    if (!user) { setLoyaltyPoints(null); return; }
-    api.get('/loyalty/me').then((balance) => setLoyaltyPoints(balance.points)).catch(() => setLoyaltyPoints(null));
-  }, [user]);
+    // Luôn lấy số dư mới nhất. Số điểm có thể thay đổi ngay khi đổi ưu đãi hoặc đơn
+    // hoàn tất, nên không dùng lại con số đã tải lúc đăng nhập.
+    if (!user?.id) { setLoyaltyPoints(null); return undefined; }
+    let active = true;
+    const refreshLoyaltyPoints = () => {
+      setLoyaltyPoints(null);
+      api.get('/loyalty/me')
+        .then((balance) => { if (active) setLoyaltyPoints(Number(balance?.points || 0)); })
+        .catch(() => { if (active) setLoyaltyPoints(null); });
+    };
+    refreshLoyaltyPoints();
+    window.addEventListener('namthang-loyalty-change', refreshLoyaltyPoints);
+    return () => {
+      active = false;
+      window.removeEventListener('namthang-loyalty-change', refreshLoyaltyPoints);
+    };
+  }, [user?.id]);
   useEffect(() => {
     const phrases = language === 'en' ? ['Try Matcha', 'Search Vietnamese iced coffee', 'What would you like to drink?'] : ['Thử Matcha', 'Tìm cà phê sữa đá', 'Bạn muốn uống gì hôm nay?'];
     let phrase = 0, position = 0, deleting = false, pause = 0;
@@ -68,7 +82,7 @@ export default function CustomerHeader() {
     return () => window.clearInterval(timer);
   }, [language]);
   const changeLanguage = (nextLanguage) => { setLanguage(nextLanguage); setLanguageOpen(false); localStorage.setItem('nam-thang-language', nextLanguage); window.dispatchEvent(new CustomEvent('namthang-language-change', { detail: nextLanguage })); };
-  useEffect(() => { api.get('/products', { available: true }).then(setProducts).catch(() => setProducts(DEMO_PRODUCTS)); }, []);
+  useEffect(() => { api.get('/products', { available: true }).then(setProducts).catch(() => setProducts([])); }, []);
   useEffect(() => {
     const term = searchKey(searchText.trim());
     if (!searchOpen || !term) { setSuggestions([]); return; }
@@ -120,20 +134,20 @@ export default function CustomerHeader() {
         {user ? (
           <>
             <div className="account-menu">
-              <button className="account-menu-trigger" onClick={() => setAccountOpen((open) => !open)} title={user.fullName} aria-label="Mở menu tài khoản" aria-expanded={accountOpen}>
-                <User size={17} /><span><b>{user.fullName || user.username}</b><small>{user.username ? `@${user.username}` : 'Tài khoản'}</small></span>
+              <button className="account-menu-trigger" onClick={() => { setAccountOpen((open) => !open); window.dispatchEvent(new Event('namthang-loyalty-change')); }} title={user.fullName} aria-label={language === 'en' ? 'Open account menu' : 'Mở menu tài khoản'} aria-expanded={accountOpen}>
+                <b className="account-initial" aria-hidden="true">{accountInitial}</b><span><b>{user.fullName || user.username}</b><small>{user.username ? `@${user.username}` : (language === 'en' ? 'Account' : 'Tài khoản')}</small></span>
               </button>
               {accountOpen && <div className="account-dropdown">
-                <div className="account-dropdown-user"><span>{user.fullName?.trim().split(/\s+/).slice(-2).map((name) => name[0]).join('').toUpperCase()}</span><div><b>{user.fullName}</b><small>{user.email}</small></div></div>
-                <button onClick={() => { navigate('/tai-khoan'); setAccountOpen(false); }}><Settings size={16} /> Thông tin &amp; cài đặt</button>
-                <button onClick={() => { navigate('/diem-nam-thang'); setAccountOpen(false); }}><Gift size={16} /> Điểm Năm Tháng{loyaltyPoints !== null ? ` · ${loyaltyPoints.toLocaleString('vi-VN')} điểm` : ''}</button>
-                {STAFF_HOME[user.role] && <button onClick={() => { navigate(STAFF_HOME[user.role]); setAccountOpen(false); }}><LayoutDashboard size={16} /> {user.role === 'OWNER' ? 'Trở về trang quản trị' : user.role === 'MANAGER' ? 'Trở về trang quản lý' : 'Trở về trang làm việc'}</button>}
-                <button className="account-dropdown-logout" onClick={() => { setAccountOpen(false); logout(); navigate('/'); }}><LogOut size={16} /> Đăng xuất</button>
+                <div className="account-dropdown-user"><span>{accountInitial}</span><div><b>{accountName}</b><small>{user.email}</small></div></div>
+                <button onClick={() => { navigate('/tai-khoan'); setAccountOpen(false); }}><Settings size={16} /> {language === 'en' ? 'Account settings' : 'Thông tin & cài đặt'}</button>
+                <button onClick={() => { navigate('/diem-nam-thang'); setAccountOpen(false); }}><Gift size={16} /> {language === 'en' ? 'Năm Tháng points' : 'Điểm Năm Tháng'}{loyaltyPoints !== null ? ` · ${loyaltyPoints.toLocaleString(language === 'en' ? 'en-US' : 'vi-VN')} ${language === 'en' ? 'points' : 'điểm'}` : ''}</button>
+                {STAFF_HOME[user.role] && <button onClick={() => { navigate(STAFF_HOME[user.role]); setAccountOpen(false); }}><LayoutDashboard size={16} /> {language === 'en' ? (user.role === 'OWNER' ? 'Management dashboard' : user.role === 'MANAGER' ? 'Management workspace' : 'Staff workspace') : (user.role === 'OWNER' ? 'Trở về trang quản trị' : user.role === 'MANAGER' ? 'Trở về trang quản lý' : 'Trở về trang làm việc')}</button>}
+                <button className="account-dropdown-logout" onClick={() => { setAccountOpen(false); logout(); navigate('/'); }}><LogOut size={16} /> {language === 'en' ? 'Sign out' : 'Đăng xuất'}</button>
               </div>}
             </div>
           </>
         ) : (
-          <button className="account-entry" onClick={() => navigate('/dang-nhap')}>
+            <button className="account-entry" aria-label={language === 'en' ? 'Sign in' : 'Đăng nhập'} onClick={() => navigate('/dang-nhap', {state: {from: {pathname: location.pathname + location.search}}})}>
             <User size={17} /><span><b>{language === 'en' ? 'Account' : 'Tài khoản'}</b><small>{language === 'en' ? 'Sign in' : 'Đăng nhập'}</small></span>
           </button>
         )}

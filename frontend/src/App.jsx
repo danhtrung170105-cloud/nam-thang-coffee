@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
 import Register from './pages/Register';
+import SocialCallback from './pages/SocialCallback';
 import Menu from './pages/customer/Menu';
 import ProductDetail from './pages/customer/ProductDetail';
 import Cart from './pages/customer/Cart';
@@ -28,6 +29,7 @@ import CafeSpaces from './pages/customer/CafeSpaces';
 import Promotions from './pages/customer/Promotions';
 
 import WaiterTables from './pages/staff/WaiterTables';
+import StaffOrder from './pages/staff/StaffOrder';
 import BaristaQueue from './pages/staff/BaristaQueue';
 import CashierPayments from './pages/staff/CashierPayments';
 import InventoryRestock from './pages/staff/InventoryRestock';
@@ -102,6 +104,7 @@ export default function App() {
       <Route path="/dang-nhap" element={<Login />} />
       <Route path="/quen-mat-khau" element={<ForgotPassword />} />
       <Route path="/dang-ky" element={<Register />} />
+      <Route path="/auth/social/callback" element={<SocialCallback />} />
 
       <Route
         path="/nhan-vien"
@@ -135,6 +138,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/thu-ngan/tao-don/:code" element={<ProtectedRoute roles={['CASHIER', 'MANAGER', 'OWNER']}><StaffOrder /></ProtectedRoute>} />
       <Route
         path="/kho"
         element={

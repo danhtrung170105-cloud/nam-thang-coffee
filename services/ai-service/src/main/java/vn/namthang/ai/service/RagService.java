@@ -5,6 +5,7 @@ import vn.namthang.ai.api.dto.DashboardDtos.ProductRank;
 import vn.namthang.ai.client.CatalogClient;
 import vn.namthang.ai.client.CatalogClient.ProductInfo;
 import vn.namthang.ai.client.CatalogClient.PromotionInfo;
+import vn.namthang.ai.client.InventoryClient;
 import vn.namthang.ai.client.LoyaltyClient;
 import vn.namthang.ai.embedding.EmbeddingService;
 import vn.namthang.ai.repo.KnowledgeChunkRepository;
@@ -54,10 +55,13 @@ import java.util.regex.Pattern;
 public class RagService {
   private static final Pattern PRICE_PATTERN =
       Pattern.compile("(\\d{2,3})([.,]?\\d{3})?\\s*(k|nghìn|ngàn|đ|d|vnd)", Pattern.CASE_INSENSITIVE);
+  private static final Pattern QUANTITY_PATTERN =
+      Pattern.compile("\\b(\\d{1,4})\\s*(?:cốc|ly|món|phần)\\b", Pattern.CASE_INSENSITIVE);
   private static final int MAX_TOOL_ROUNDS = 3;
   private static final int MAX_SUGGESTIONS = 3;
 
   private final CatalogClient catalog;
+  private final InventoryClient inventory;
   private final LoyaltyClient loyaltyClient;
   private final EmbeddingService embeddings;
   private final KnowledgeChunkRepository chunks;
@@ -65,9 +69,10 @@ public class RagService {
   private final int retrievalTopK;
   private final ObjectMapper mapper = new ObjectMapper();
 
-  public RagService(CatalogClient catalog, LoyaltyClient loyaltyClient, EmbeddingService embeddings,
+  public RagService(CatalogClient catalog, InventoryClient inventory, LoyaltyClient loyaltyClient, EmbeddingService embeddings,
       KnowledgeChunkRepository chunks, GeminiClient llm, @Value("${ai.retrieval-top-k:6}") int retrievalTopK) {
     this.catalog = catalog;
+    this.inventory = inventory;
     this.loyaltyClient = loyaltyClient;
     this.embeddings = embeddings;
     this.chunks = chunks;
@@ -76,6 +81,83 @@ public class RagService {
   }
 
   public record Recommendation(List<ProductInfo> suggestions, String message) {}
+  public record ChatTurn(String role, String text) {}
+
+  /** Trả lời dữ liệu menu thật cho câu chỉ gồm tên món, thay vì để model viết lời mời mơ hồ. */
+  private ChatOutcome productDetailsFromExactName(String message) {
+    String asked = message == null ? "" : message.trim();
+    if (asked.isBlank()) return null;
+    ProductInfo product = catalog.allProducts().stream()
+        .filter(p -> p.name() != null && p.name().equalsIgnoreCase(asked))
+        .findFirst().orElse(null);
+    if (product == null) return null;
+
+    if (!product.available()) {
+      return new ChatOutcome(product.name() + " có trong thực đơn nhưng hiện tạm hết do nguyên liệu chưa đủ. "
+          + "Mình chưa thể nhận đặt món này lúc này.", List.of(), List.of());
+    }
+    String reply = product.name() + " có giá " + formatVnd(product.basePrice()) + ". "
+        + (product.description() == null || product.description().isBlank()
+            ? "Món hiện đang phục vụ." : product.description());
+    try {
+      Integer maximum = inventory.maxSellableQuantities().get(product.id());
+      if (maximum != null) reply += " Theo tồn nguyên liệu hiện tại, quán còn pha được tối đa " + maximum
+          + " phần; số này chưa giữ hàng.";
+    } catch (Exception ignored) {
+      // Thông tin menu vẫn đúng nếu inventory-service tạm gián đoạn; không tự đoán số lượng.
+    }
+    return new ChatOutcome(reply, List.of(product), List.of());
+  }
+
+  /** Hiểu tham chiếu như "70 cốc này" từ món AI vừa nhắc và kiểm tra giới hạn pha chế thật. */
+  private ChatOutcome bulkAvailabilityFromContext(String message, List<ChatTurn> history) {
+    if (message == null) return null;
+    Matcher quantityMatch = QUANTITY_PATTERN.matcher(message.toLowerCase(Locale.ROOT));
+    if (!quantityMatch.find()) return null;
+    int requested;
+    try {
+      requested = Integer.parseInt(quantityMatch.group(1));
+    } catch (NumberFormatException ignored) {
+      return null;
+    }
+    if (requested < 1) return null;
+
+    List<ProductInfo> products = catalog.allProducts();
+    ProductInfo product = products.stream()
+        .filter(p -> p.name() != null && message.toLowerCase(Locale.ROOT).contains(p.name().toLowerCase(Locale.ROOT)))
+        .findFirst().orElse(null);
+    if (product == null && history != null) {
+      for (int index = history.size() - 1; index >= 0 && product == null; index--) {
+        ChatTurn turn = history.get(index);
+        if (!"ai".equalsIgnoreCase(turn.role()) || turn.text() == null) continue;
+        String previousReply = turn.text().toLowerCase(Locale.ROOT);
+        product = products.stream().filter(p -> p.name() != null && previousReply.contains(p.name().toLowerCase(Locale.ROOT)))
+            .findFirst().orElse(null);
+      }
+    }
+    if (product == null) return null;
+    if (!product.available()) {
+      return new ChatOutcome(product.name() + " hiện tạm hết do nguyên liệu chưa đủ nên chưa thể nhận "
+          + requested + " phần.", List.of(), List.of());
+    }
+    try {
+      Integer maximum = inventory.maxSellableQuantities().get(product.id());
+      if (maximum == null) {
+        return new ChatOutcome("Quán chưa có định lượng nguyên liệu đầy đủ cho " + product.name()
+            + ", nên mình chưa thể xác nhận " + requested + " phần. Bạn vui lòng liên hệ quán để được kiểm tra.",
+            List.of(product), List.of());
+      }
+      if (requested <= maximum) {
+        return new ChatOutcome("Có thể phục vụ " + requested + " " + product.name() + ". Hệ thống kiểm tra theo tồn nguyên liệu hiện tại và còn pha được tối đa "
+            + maximum + " phần. Đây mới là kiểm tra tồn kho, chưa giữ hàng hoặc tạo đơn.", List.of(product), List.of());
+      }
+      return new ChatOutcome("Chưa thể xác nhận " + requested + " " + product.name() + ". Theo tồn nguyên liệu hiện tại, quán pha được tối đa "
+          + maximum + " phần; bạn cần giảm " + (requested - maximum) + " phần hoặc liên hệ quán để đặt trước.", List.of(product), List.of());
+    } catch (Exception ignored) {
+      return new ChatOutcome("Mình chưa thể kiểm tra tồn nguyên liệu cho " + product.name()
+          + " lúc này, nên chưa thể xác nhận " + requested + " phần. Bạn thử lại sau nhé.", List.of(product), List.of());
+    }
+  }
 
   /** Một hành động THẬT mà trợ lý đã thực hiện thay khách — frontend đọc actions này để thực thi
    * trên giao diện (vd gọi CartContext.addItem thật) chứ ai-service không tự có giỏ hàng. */
@@ -86,7 +168,10 @@ public class RagService {
   public Recommendation recommend(String query) {
     String text = query == null ? "" : query.toLowerCase(Locale.ROOT);
     boolean wantsCoffee = text.contains("cà phê") || text.contains("cafe") || text.contains("coffee");
+    boolean wantsTea = text.contains("trà") || text.contains("tea");
+    boolean wantsMilkTea = text.contains("trà sữa") || text.contains("milk tea") || text.contains("boba");
     boolean wantsPastry = text.contains("bánh") || text.contains("croissant") || text.contains("flan") || text.contains("ăn nhẹ");
+    boolean wantsSweet = text.contains("ngọt") || text.contains("béo") || text.contains("ngậy");
     boolean wantsEnergy = text.contains("tỉnh táo") || text.contains("tỉnh") || text.contains("deadline")
         || text.contains("mệt") || text.contains("buồn ngủ");
     List<ProductInfo> allProducts = catalog.allProducts();
@@ -106,12 +191,21 @@ public class RagService {
     List<ProductInfo> candidates = available.stream()
         // "Tôi muốn chút cafe" phải chỉ nhận gợi ý thuộc cà phê, không lẫn bánh vì rẻ hơn.
         .filter(p -> !wantsCoffee || isCoffee(p))
+        .filter(p -> !wantsTea || categoryIs(p, "trà") || categoryIs(p, "trà sữa"))
+        .filter(p -> !wantsMilkTea || categoryIs(p, "trà sữa"))
         // Danh mục thật là "Bánh & Ăn nhẹ", nên không thể so khớp bằng equals("bánh").
         .filter(p -> !wantsPastry || isPastry(p))
+        // Trợ lý này mặc định tư vấn đồ uống. Khi khách chỉ nói "muốn ngọt" hoặc mô tả
+        // khẩu vị mà không hề nhắc bánh/ăn nhẹ, không được đẩy bánh lên trước chỉ vì giá rẻ.
+        // Bánh chỉ được gợi ý khi khách thể hiện rõ ý định ăn bánh hoặc đồ ăn nhẹ.
+        .filter(p -> wantsPastry || !isPastry(p))
         .filter(p -> !wantsEnergy || isCoffee(p))
         .filter(p -> !text.contains("không cà phê") || !categoryIs(p, "cà phê"))
+        // Đồ uống cà phê vẫn có thể pha ít ngọt/không đường qua lựa chọn đường ở giao diện.
+        // Trước đây điều kiện này loại TOÀN BỘ cà phê, nên câu như "cà phê ít ngọt"
+        // tạo hai tiêu chí mâu thuẫn và chatbot kết luận sai là quán không có món nào.
         .filter(p -> !(text.contains("ít ngọt") || text.contains("không đường"))
-            || categoryIs(p, "trà") || categoryIs(p, "matcha") || categoryIs(p, "nước ép"))
+            || wantsCoffee || categoryIs(p, "trà") || categoryIs(p, "matcha") || categoryIs(p, "nước ép"))
         .filter(p -> !text.contains("sinh tố") || categoryIs(p, "sinh tố"))
         .filter(p -> !text.contains("matcha") || categoryIs(p, "matcha"))
         .filter(p -> !text.contains("trà sữa") || categoryIs(p, "trà sữa"))
@@ -127,7 +221,10 @@ public class RagService {
     // lại nhận bánh ngọt trong gợi ý. Với các tiêu chí khác, fallback toàn menu vẫn hợp lý.
     if (candidates.isEmpty() && !wantsCoffee && !wantsPastry && !wantsEnergy) candidates = available;
     List<ProductInfo> top = candidates.stream()
-        .sorted(Comparator.comparing(ProductInfo::basePrice))
+        // Khi khách nói rõ muốn vị ngọt/béo, ưu tiên đúng nhóm đồ uống đó trước,
+        // sau đó mới xét giá; không biến "món rẻ nhất" thành lời khuyên mặc định.
+        .sorted(Comparator.comparing((ProductInfo p) -> wantsSweet && isSweetDrink(p) ? 0 : 1)
+            .thenComparing(ProductInfo::basePrice))
         .limit(3)
         .toList();
 
@@ -142,12 +239,20 @@ public class RagService {
 
   /** Điểm vào chính của trợ lý chat — user null nếu khách chưa đăng nhập (vẫn trả lời được, chỉ
    * riêng check_loyalty_points là cần đăng nhập). */
-  public ChatOutcome chat(String message, DashboardResponse dashboard, CurrentUser user) {
+  public ChatOutcome chat(String message, List<ChatTurn> history, DashboardResponse dashboard, CurrentUser user, String locale) {
+    boolean english = "en".equalsIgnoreCase(locale);
+    List<ChatTurn> safeHistory = history == null ? List.of() : history.stream().limit(8).toList();
     if (isOutsideCafeScope(message)) {
       return new ChatOutcome(
-          "Ôi, mình chỉ là trợ lý nhỏ của Năm Tháng Coffee thôi nên chưa thể viết code được. Nhưng nếu bạn đang cần một ly tỉnh táo để code tiếp, mình có thể gợi ý món phù hợp nhé — hoặc hỗ trợ thực đơn, đặt bàn, đơn hàng và ưu đãi.",
+          english
+              ? "I am Năm Tháng Coffee's menu assistant, so I cannot help with that request. I can help you choose from the menu, place an order, book a table or check offers."
+              : "Ôi, mình chỉ là trợ lý nhỏ của Năm Tháng Coffee thôi nên chưa thể viết code được. Nhưng nếu bạn đang cần một ly tỉnh táo để code tiếp, mình có thể gợi ý món phù hợp nhé — hoặc hỗ trợ thực đơn, đặt bàn, đơn hàng và ưu đãi.",
           List.of(), List.of());
     }
+    ChatOutcome bulkOutcome = english ? null : bulkAvailabilityFromContext(message, safeHistory);
+    if (bulkOutcome != null) return bulkOutcome;
+    ChatOutcome productOutcome = english ? null : productDetailsFromExactName(message);
+    if (productOutcome != null) return productOutcome;
     List<SearchResult> retrieved = List.of();
     try {
       float[] queryEmbedding = embeddings.embedQuery(message);
@@ -158,11 +263,11 @@ public class RagService {
     }
 
     if (llm.isConfigured()) {
-      ChatOutcome outcome = runAgenticChat(message, dashboard, user, retrieved);
+      ChatOutcome outcome = runAgenticChat(message, safeHistory, dashboard, user, retrieved, english);
       if (outcome != null) return outcome;
     }
 
-    String reply = ruleBasedReply(message, dashboard);
+    String reply = ruleBasedReply(message, dashboard, english);
     List<ProductInfo> suggestions = isInfoOnlyQuestion(message) ? List.of() : recommend(message).suggestions();
     return new ChatOutcome(reply, suggestions, List.of());
   }
@@ -180,13 +285,18 @@ public class RagService {
    * như Anthropic, khớp theo tên tool trong cùng lượt là đủ vì Gemini không cho gọi trùng tên tool
    * 2 lần trong 1 lượt.
    */
-  private ChatOutcome runAgenticChat(String message, DashboardResponse dashboard, CurrentUser user, List<SearchResult> retrieved) {
+  private ChatOutcome runAgenticChat(String message, List<ChatTurn> history, DashboardResponse dashboard, CurrentUser user, List<SearchResult> retrieved, boolean english) {
     List<Map<String, Object>> contents = new ArrayList<>();
+    for (ChatTurn turn : history) {
+      String role = "ai".equalsIgnoreCase(turn.role()) ? "model" : "user";
+      String text = turn.text() == null ? "" : turn.text().trim();
+      if (!text.isBlank()) contents.add(Map.of("role", role, "parts", List.of(Map.of("text", text))));
+    }
     contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", message == null ? "" : message))));
 
     List<ProductInfo> suggestions = new ArrayList<>();
     List<CartAction> actions = new ArrayList<>();
-    String systemPrompt = buildAgentSystemPrompt(retrieved, dashboard, user);
+    String systemPrompt = buildAgentSystemPrompt(retrieved, dashboard, user, english);
     List<Map<String, Object>> tools = buildTools();
 
     for (int call = 1; call <= MAX_TOOL_ROUNDS; call++) {
@@ -237,17 +347,22 @@ public class RagService {
           if (functionResponseParts.isEmpty()) return null;
           // Model dùng hết lượt gọi tool cho phép mà chưa kịp trả lời bằng chữ — vẫn có dữ liệu
           // thật (suggestions/actions) để hiện cho khách, kèm 1 câu trả lời trung tính.
-          finalText = "Mình đã kiểm tra thông tin thật từ hệ thống, bạn xem chi tiết bên dưới nhé.";
+          finalText = english ? "I have checked the live information. Please see the details below." : "Mình đã kiểm tra thông tin thật từ hệ thống, bạn xem chi tiết bên dưới nhé.";
         }
-        // Model đôi khi trả lời thẳng bằng tên món thật (vd "thử Cà phê sữa đá hoặc Bạc xỉu")
-        // mà không gọi search_menu/compare_menu_items — khi đó suggestions rỗng dù câu trả lời
-        // đã nhắc đúng món trong thực đơn, khiến khách phải tự gõ lại tên món để tìm thay vì
-        // bấm thẳng từ khung chat. Quét lại câu trả lời cuối để bù thẻ sản phẩm cho các món
-        // model đã nhắc tên, thay vì chỉ trông cậy vào việc model có chủ động gọi tool hay không.
-        if (suggestions.isEmpty()) suggestions.addAll(suggestionsFromText(finalText));
+        // Ưu tiên thẻ sản phẩm đúng với tên món mà model vừa trả lời. Trước đây chỉ bổ sung
+        // khi suggestions rỗng: một lần search_menu rộng có thể đã thêm bánh, sau đó model
+        // nói về trà sữa nhưng UI vẫn hiện những thẻ bánh không liên quan.
+        List<ProductInfo> namedInReply = suggestionsFromText(finalText);
+        if (!namedInReply.isEmpty()) {
+          List<ProductInfo> merged = new ArrayList<>(namedInReply);
+          merged.addAll(suggestions);
+          suggestions = merged;
+        }
         // Model có thể gọi search_menu với từ khoá rất rộng rồi trả lời cụ thể về "bánh".
         // Thẻ sản phẩm phải khớp cả câu hỏi lẫn câu trả lời cuối, không được lẫn cà phê.
-        return new ChatOutcome(finalText, capSuggestions(suggestions, message + " " + finalText), actions);
+        // Chỉ dùng Ý ĐỊNH của khách để lọc thẻ. Không dùng finalText vì model có thể tự nhắc
+        // thêm "bánh flan" trong câu trả lời cho yêu cầu đồ uống, rồi làm UI hiện toàn bánh.
+        return new ChatOutcome(finalText, capSuggestions(suggestions, message), actions);
       }
 
       contents.add(Map.of("role", "model", "parts", modelParts));
@@ -265,6 +380,9 @@ public class RagService {
 
     List<ProductInfo> filtered = suggestions.stream().distinct()
         .filter(p -> !asksPastry || isPastry(p))
+        // Với câu hỏi chung về vị ngọt/khẩu vị, chatbot là trợ lý chọn ĐỒ UỐNG;
+        // chỉ hiện bánh khi khách nói rõ muốn bánh hoặc món ăn nhẹ.
+        .filter(p -> asksPastry || !isPastry(p))
         .filter(p -> !asksCoffee || isCoffee(p))
         .limit(MAX_SUGGESTIONS)
         .toList();
@@ -493,8 +611,27 @@ public class RagService {
   }
 
   /** Bộ trả lời quy tắc — dùng khi chưa cấu hình GEMINI_API_KEY hoặc gọi LLM lỗi hoàn toàn, giữ hành vi đúng như bản gốc để không bao giờ "không trả lời được". */
-  private String ruleBasedReply(String message, DashboardResponse dashboard) {
+  private String ruleBasedReply(String message, DashboardResponse dashboard, boolean english) {
     String text = message == null ? "" : message.toLowerCase(Locale.ROOT);
+
+    if (english) {
+      if (text.contains("opening") || text.contains("open") || text.contains("hours")) {
+        return "Năm Tháng is open daily from 7:00 to 22:00.";
+      }
+      if (text.contains("address") || text.contains("where") || text.contains("location")) {
+        return "You can find Năm Tháng's current address and directions in the Contact section.";
+      }
+      if (text.contains("wifi")) return "Free Wi-Fi is available for guests at the café.";
+      if (text.contains("best seller") || text.contains("popular") || text.contains("hot")) {
+        return dashboard != null && !dashboard.topProducts().isEmpty()
+            ? "Here are the drinks guests have ordered most recently. You can open a card below to see the details."
+            : "There is not enough completed-order data to rank the most popular items yet.";
+      }
+      if (text.contains("menu") || text.contains("what do you have") || text.contains("what's available")) {
+        return "The menu includes coffee, tea, milk tea, matcha, juice, smoothies and light bites. What flavour or budget are you looking for?";
+      }
+      return "Here are a few options currently available. Open a card to see the details or add it to your cart.";
+    }
 
     if (text.contains("giờ mở cửa") || text.contains("mấy giờ")) {
       return "Năm Tháng mở cửa từ 7:00 đến 22:00 tất cả các ngày trong tuần, kể cả cuối tuần và lễ.";
@@ -543,16 +680,19 @@ public class RagService {
    * tool thay vì tự bịa dữ liệu. Ngữ cảnh RAG (retrieved) chỉ là thông tin NỀN tham khảo thêm
    * (chính sách, câu chuyện thương hiệu...), không thay thế cho việc tra cứu tool khi cần số liệu
    * chính xác (món/giá/mã giảm giá/điểm). */
-  private String buildAgentSystemPrompt(List<SearchResult> retrieved, DashboardResponse dashboard, CurrentUser user) {
+  private String buildAgentSystemPrompt(List<SearchResult> retrieved, DashboardResponse dashboard, CurrentUser user, boolean english) {
     StringBuilder sb = new StringBuilder();
     sb.append("Bạn là trợ lý AI của quán cà phê Năm Tháng, trò chuyện trực tiếp với khách trên website. ")
-        .append("Trả lời ngắn gọn (2-4 câu), thân thiện, tự nhiên như người thật, bằng tiếng Việt, không dùng markdown hay gạch đầu dòng.\n\n")
+        .append(english
+            ? "Reply only in natural English, even though menu data and tool results may be in Vietnamese. Keep answers concise (2-4 sentences), friendly and do not use markdown or bullet points.\n\n"
+            : "Trả lời ngắn gọn (2-4 câu), thân thiện, tự nhiên như người thật, bằng tiếng Việt, không dùng markdown hay gạch đầu dòng.\n\n")
         .append("Bạn có các công cụ (tools) để lấy DỮ LIỆU THẬT từ hệ thống của quán — LUÔN dùng tool thay vì tự đoán khi khách hỏi về: ")
         .append("món ăn/thức uống cụ thể hoặc xin gợi ý (search_menu), so sánh giữa các món (compare_menu_items), ")
         .append("mã giảm giá/khuyến mãi (check_discount_code), điểm tích luỹ của khách (check_loyalty_points), ")
         .append("hoặc khi khách muốn thêm món vào giỏ hàng ngay trong lúc trò chuyện (add_to_cart). ")
         .append("TUYỆT ĐỐI không tự bịa tên món, giá, mã giảm giá hay số điểm — nếu tool báo không tìm thấy thì nói thật là không có, đừng đoán. ")
         .append("Nếu tool ghi TẠM HẾT HÀNG thì nói rõ món có trong menu nhưng đang tạm hết do thiếu nguyên liệu; không nói quán không có món đó, và không gợi ý/thêm món tạm hết vào giỏ.\n\n")
+        .append("Khi khách chỉ mô tả khẩu vị như 'muốn ngọt', 'ít ngọt' hoặc 'dễ uống' mà không nhắc bánh/ăn nhẹ, hãy ưu tiên đồ uống và không ghép thêm bánh. Chỉ gợi ý bánh khi khách hỏi rõ bánh, tráng miệng, ăn nhẹ hoặc xin combo.\n\n")
         .append("Chỉ gọi add_to_cart khi khách đã nói rõ muốn thêm/đặt một món CỤ THỂ (đã biết đúng id thật qua search_menu trước đó), ")
         .append("không tự ý thêm khi khách còn đang phân vân hoặc chỉ hỏi thăm chung chung. Sau khi thêm, xác nhận ngắn gọn với khách rồi thôi, không lặp lại toàn bộ thông tin món.\n\n");
 
@@ -636,6 +776,14 @@ public class RagService {
     String category = p.category() == null || p.category().name() == null ? "" : p.category().name();
     String label = (p.name() + " " + category).toLowerCase(Locale.ROOT);
     return label.contains("bánh") || label.contains("croissant") || label.contains("flan") || label.contains("ăn nhẹ");
+  }
+
+  private boolean isSweetDrink(ProductInfo p) {
+    String category = p.category() == null || p.category().name() == null ? "" : p.category().name();
+    String label = (p.name() + " " + (p.description() == null ? "" : p.description()) + " " + category)
+        .toLowerCase(Locale.ROOT);
+    return label.contains("trà sữa") || label.contains("matcha") || label.contains("chocolate")
+        || label.contains("sinh tố") || label.contains("sữa") || label.contains("caramel");
   }
 
   private BigDecimal extractPrice(String text) {

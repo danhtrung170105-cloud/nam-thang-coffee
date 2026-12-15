@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Bell, Clock, Timer } from 'lucide-react';
 import { api } from '../lib/api';
@@ -16,6 +16,7 @@ export default function NotificationBell() {
   const [lowStock, setLowStock] = useState([]);
   const [stale, setStale] = useState([]);
   const [dueReservations, setDueReservations] = useState([]);
+  const bellRef = useRef(null);
 
   const load = () => {
     api.get('/inventory/low-stock').then(setLowStock).catch(() => setLowStock([]));
@@ -51,17 +52,32 @@ export default function NotificationBell() {
     return () => window.clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    const closeOnOutsidePress = (event) => {
+      if (bellRef.current && !bellRef.current.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsidePress);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsidePress);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
   const count = lowStock.length + stale.length + dueReservations.length;
 
   return (
-    <div className="notif-bell-wrap" onMouseLeave={() => setOpen(false)}>
-      <button className="notif-bell" onClick={() => setOpen((o) => !o)} aria-label="Thông báo">
+    <div className="notif-bell-wrap" ref={bellRef}>
+      <button className="notif-bell" type="button" onClick={() => setOpen((o) => !o)} aria-label="Thông báo" aria-expanded={open}>
         <Bell size={18} />
         {count > 0 && <span className="notif-badge">{count > 9 ? '9+' : count}</span>}
       </button>
       {open && (
         <div className="notif-dropdown">
-          <h4>Thông báo</h4>
+          <div className="notif-dropdown-head"><div><span>Cần lưu ý</span><h4>Thông báo</h4></div>{count > 0 && <b>{count}</b>}</div>
           {count === 0 && <p className="empty">Không có gì cần chú ý.</p>}
           {stale.map((o) => (
             <Link to={`/don-hang/${o.code}`} key={`o-${o.id}`} className="notif-item" onClick={() => setOpen(false)}>

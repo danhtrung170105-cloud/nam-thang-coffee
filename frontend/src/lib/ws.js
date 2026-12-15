@@ -19,6 +19,8 @@ function ensureClient() {
     webSocketFactory: () => new SockJS(WS_URL),
     reconnectDelay: 4000,
     onConnect: () => {
+      // STOMP subscriptions thuộc phiên kết nối cũ, phải đăng ký lại sau reconnect.
+      subscriptions.clear();
       for (const topic of listeners.keys()) {
         subscribeTopic(topic);
       }

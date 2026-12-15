@@ -45,6 +45,9 @@
 .auth-input svg { flex: 0 0 auto; color: #9c7d6d; }
 .auth-form-wrap-refined .field input { min-width: 0; height: 53px; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; color: #39281f; }
 .auth-form-wrap-refined .field input::placeholder { color: #b2a298; }
+/* Dùng một nút hiện/ẩn do giao diện cung cấp; không để Edge chèn thêm nút mặc định. */
+.auth-form-wrap-refined .field input::-ms-reveal,
+.auth-form-wrap-refined .field input::-ms-clear { display: none; }
 .auth-password-toggle { display: grid; width: 32px; height: 32px; place-items: center; flex: 0 0 auto; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #8c7568; box-shadow: none; }
 .auth-password-toggle:hover { background: #f4e7de; color: #563a2c; }
 .auth-password-toggle:focus-visible { outline: 2px solid #a55f43; outline-offset: 1px; }

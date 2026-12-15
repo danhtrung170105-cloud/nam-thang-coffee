@@ -1,0 +1,20 @@
+-------------------------------------------------------------------------------
+Test set: vn.namthang.order.api.OrderPrivacyTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.837 s -- in vn.namthang.order.api.OrderPrivacyTest
+-------------------------------------------------------------------------------
+Test set: vn.namthang.order.api.OrderValidationTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.685 s -- in vn.namthang.order.api.OrderValidationTest
+-------------------------------------------------------------------------------
+Test set: vn.namthang.order.api.TableEventsTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.043 s -- in vn.namthang.order.api.TableEventsTest
+-------------------------------------------------------------------------------
+Test set: vn.namthang.order.service.PaymentIntegrityTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.543 s -- in vn.namthang.order.service.PaymentIntegrityTest
+-------------------------------------------------------------------------------
+Test set: vn.namthang.order.service.ReservationPolicyTest
+-------------------------------------------------------------------------------
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.075 s -- in vn.namthang.order.service.ReservationPolicyTest

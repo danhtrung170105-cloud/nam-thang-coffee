@@ -97,10 +97,38 @@ public class DashboardService {
         (int) inventoryClient.lowStockCount(), (int) identityClient.countByRole("CUSTOMER"));
 
     List<DayRevenue> revenueByDay = buildRevenueByDay(completed, days, endDate);
-    List<ProductRank> ranked = rankProducts(completed);
-    List<ProductRank> top = ranked.stream().sorted(Comparator.comparingLong(ProductRank::quantitySold).reversed()).limit(5).toList();
-    List<ProductRank> slow = ranked.stream().sorted(Comparator.comparingLong(ProductRank::quantitySold)).limit(5).toList();
-    List<HourBucket> peakHours = buildPeakHours(all);
+    // Hai thẻ hiệu suất phải dùng đúng khoảng thời gian quản lý đang xem, đồng thời không
+    // được dùng chung một món. Nếu doanh số bằng nhau, chưa đủ cơ sở gọi món nào là "bán chậm".
+    LocalDate reportEnd = endDate == null ? todayStart.toLocalDate() : endDate;
+    LocalDate reportStart = reportEnd.minusDays(days - 1L);
+    List<ProductRank> ranked = rankProducts(completed.stream()
+        .filter(order -> {
+          LocalDate orderDate = order.createdAt.atZone(ZONE).toLocalDate();
+          return !orderDate.isBefore(reportStart) && !orderDate.isAfter(reportEnd);
+        })
+        .toList());
+    List<ProductRank> descending = ranked.stream()
+        .sorted(Comparator.comparingLong(ProductRank::quantitySold).reversed()
+            .thenComparing(ProductRank::productName, String.CASE_INSENSITIVE_ORDER))
+        .toList();
+    int topCount = Math.min(3, (descending.size() + 1) / 2);
+    List<ProductRank> top = descending.subList(0, topCount);
+    long topCutoff = top.isEmpty() ? Long.MIN_VALUE : top.get(top.size() - 1).quantitySold();
+    List<ProductRank> slow = descending.stream()
+        .skip(topCount)
+        .filter(product -> product.quantitySold() < topCutoff)
+        .sorted(Comparator.comparingLong(ProductRank::quantitySold)
+            .thenComparing(ProductRank::productName, String.CASE_INSENSITIVE_ORDER))
+        .limit(3)
+        .toList();
+    // Chỉ dùng đơn đã thanh toán trong chính khoảng báo cáo; không tạo các giờ "0 đơn"
+    // để lấp biểu đồ vì chúng dễ bị hiểu nhầm là dữ liệu thống kê thực tế.
+    List<HourBucket> peakHours = buildPeakHours(completed.stream()
+        .filter(order -> {
+          LocalDate orderDate = order.createdAt.atZone(ZONE).toLocalDate();
+          return !orderDate.isBefore(reportStart) && !orderDate.isAfter(reportEnd);
+        })
+        .toList());
 
     return new DashboardResponse(summary, revenueByDay, top, slow, peakHours);
   }
@@ -145,8 +173,10 @@ public class DashboardService {
   private List<HourBucket> buildPeakHours(List<CafeOrder> all) {
     Map<Integer, Long> byHour = all.stream()
         .collect(Collectors.groupingBy(o -> o.createdAt.atZone(ZONE).getHour(), Collectors.counting()));
-    List<HourBucket> buckets = new ArrayList<>();
-    for (int h = 0; h < 24; h++) buckets.add(new HourBucket(h, byHour.getOrDefault(h, 0L)));
-    return buckets;
+    // Trả đủ 24 khung giờ để biểu đồ luôn có trục thời gian thực; giờ không phát sinh đơn là 0,
+    // không phải dữ liệu giả.
+    return java.util.stream.IntStream.range(0, 24)
+        .mapToObj(hour -> new HourBucket(hour, byHour.getOrDefault(hour, 0L)))
+        .toList();
   }
 }

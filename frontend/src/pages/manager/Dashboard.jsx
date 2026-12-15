@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, ArrowRight, Armchair, BarChart3, ClipboardList, Clock,
-  CreditCard, Sparkles, TrendingDown, TrendingUp,
+  CreditCard, TrendingDown, TrendingUp,
 } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import RevenueChart from '../../components/RevenueChart';
 import { api } from '../../lib/api';
+import { useRealtime } from '../../lib/ws';
 import { formatVnd } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
@@ -21,17 +22,33 @@ const ACTIVE_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'REA
 // Giống RESERVATION_ACTIONABLE ở trang Phục vụ & bàn (WaiterTables.jsx): các trạng thái đặt
 // bàn còn cần theo dõi (khách đã đặt chờ tới, hoặc đang ngồi dùng bàn).
 const RESERVATION_ACTIONABLE = new Set(['CONFIRMED', 'CHECKED_IN', 'USING']);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 export default function Dashboard() {
   const [days, setDays] = useState(7);
   const [endDate, setEndDate] = useState(today());
   const [data, setData] = useState(null);
   const [insight, setInsight] = useState('');
+  const [hoveredPeak, setHoveredPeak] = useState(null);
   const [dashboardError, setDashboardError] = useState(false);
   const [dashboardRetry, setDashboardRetry] = useState(0);
   const [live, setLive] = useState({ tables: [], orders: [], reservations: [] });
+  const [liveReady, setLiveReady] = useState(false);
+  const [liveError, setLiveError] = useState(false);
   const navigate = useNavigate();
+
+  const loadLive = useCallback(async () => {
+    try {
+      const [tables, orders, reservations] = await Promise.all([
+        api.get('/tables'), api.get('/orders'), api.get('/reservations', { date: today() }),
+      ]);
+      setLive({ tables, orders, reservations });
+      setLiveReady(true);
+      setLiveError(false);
+    } catch {
+      setLiveError(true);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -57,7 +74,7 @@ export default function Dashboard() {
       }
     };
     loadDashboard();
-    return () => window.clearTimeout(retryTimer);
+    return () => { active = false; window.clearTimeout(retryTimer); };
   }, [days, endDate, dashboardRetry]);
 
   useEffect(() => {
@@ -65,22 +82,18 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const loadLive = async () => {
-      const [tables, orders, reservations] = await Promise.all([
-        api.get('/tables').catch(() => []),
-        api.get('/orders').catch(() => []),
-        api.get('/reservations', { date: today() }).catch(() => []),
-      ]);
-      if (active) setLive({ tables, orders, reservations });
-    };
     loadLive();
     const interval = window.setInterval(loadLive, 30000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, []);
+    return () => window.clearInterval(interval);
+  }, [loadLive]);
+
+  // Số liệu vận hành của quản trị phải đổi cùng thời điểm với pha chế/thu ngân;
+  // polling 30 giây chỉ còn là lớp dự phòng khi kết nối realtime bị gián đoạn.
+  useRealtime('/topic/orders', () => {
+    loadLive();
+    setDashboardRetry((value) => value + 1);
+  });
+  useRealtime('/topic/tables', loadLive);
 
   if (!data && !dashboardError) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
 
@@ -99,9 +112,10 @@ export default function Dashboard() {
     );
   }
 
+  const topProducts = data.topProducts || [];
   const slowProducts = data.slowProducts || [];
   const peakHours = data.peakHours || [];
-  const peakMax = Math.max(1, ...peakHours.map((p) => Number(p.count ?? p.orders ?? 0)));
+  const peakMax = Math.max(1, ...peakHours.map((p) => Number(p.orderCount ?? p.count ?? p.orders ?? 0)));
   const activeOrders = live.orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status));
   // FIX (thẻ "Bàn đang có khách / giữ chỗ" báo thiếu so với thực tế): table.status có thể
   // vẫn là AVAILABLE dù bàn đang có đơn hoạt động (vd nhân viên bấm nhầm "Đặt lại bàn" trong
@@ -151,8 +165,7 @@ export default function Dashboard() {
     <StaffShell navItems={MANAGER_NAV}>
       <div className="work-top">
         <div>
-          <h1>Tổng quan quán</h1>
-          <p>Số liệu cập nhật theo thời gian thực từ đơn hàng thật.</p>
+          <h1>Tổng quan</h1>
         </div>
       </div>
 
@@ -165,48 +178,43 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="work-stats">
-        <div className="stat">
-          <span>DOANH THU HÔM NAY</span>
+      <section className="dashboard-metrics">
+        <article className="dashboard-metric-card is-revenue">
+          <span>Doanh thu hôm nay</span>
           <h2>{formatVnd(data.summary.revenueToday)}</h2>
-        </div>
-        <div className="stat">
-          <span>TỔNG ĐƠN</span>
+        </article>
+        <article className="dashboard-metric-card">
+          <span>Tổng đơn</span>
           <h2>{data.summary.totalOrders}</h2>
           <em>{data.summary.ordersToday} đơn hôm nay</em>
-        </div>
-        <div className="stat">
-          <span>ĐƠN ĐANG XỬ LÝ</span>
+        </article>
+        <article className="dashboard-metric-card">
+          <span>Đơn đang xử lý</span>
           <h2>{data.summary.activeOrders}</h2>
-        </div>
-        <div className="stat">
-          <span>NGUYÊN LIỆU SẮP HẾT</span>
-          <h2 style={{ color: data.summary.lowStockItems > 0 ? 'var(--warn)' : undefined }}>{data.summary.lowStockItems}</h2>
-        </div>
-      </div>
-
-      <div className="work-stats" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: -12 }}>
-        <div className="stat">
-          <span>DOANH THU TUẦN NÀY</span>
+        </article>
+        <article className="dashboard-metric-card is-warning">
+          <span>Nguyên liệu sắp hết</span>
+          <h2>{data.summary.lowStockItems}</h2>
+        </article>
+        <article className="dashboard-metric-card">
+          <span>Doanh thu tuần này</span>
           <h2>{formatVnd(data.summary.revenueThisWeek)}</h2>
           <em>Tính từ thứ Hai</em>
-        </div>
-        <div className="stat">
-          <span>DOANH THU THÁNG NÀY</span>
+        </article>
+        <article className="dashboard-metric-card">
+          <span>Doanh thu tháng này</span>
           <h2>{formatVnd(data.summary.revenueThisMonth)}</h2>
           <em>Tính từ ngày 1</em>
-        </div>
-      </div>
+        </article>
+      </section>
 
       <section className="dashboard-operations" aria-label="Tình hình vận hành ca hiện tại">
         <div className="dashboard-section-heading">
           <div>
-            <span>VẬN HÀNH CA HIỆN TẠI</span>
             <h2>Tình hình quán ngay lúc này</h2>
           </div>
-          <small>Tự làm mới mỗi 30 giây</small>
         </div>
-        <div className="dashboard-live-grid">
+        {liveError ? <p role="status">Chưa cập nhật được tình hình vận hành. <button className="btn" onClick={loadLive}>Thử lại</button></p> : !liveReady ? <Loading label="Đang cập nhật tình hình vận hành…" /> : <div className="dashboard-live-grid">
           <div className="dashboard-live-card">
             <Armchair size={20} />
             <div><span>Bàn đang có khách / giữ chỗ</span><b>{occupiedTables.length}<small> / {live.tables.length || 0} bàn</small></b></div>
@@ -223,15 +231,15 @@ export default function Dashboard() {
             <Armchair size={20} />
             <div><span>Lịch hẹn cần đón hôm nay</span><b>{upcomingReservations}<small> lượt</small></b></div>
           </div>
-        </div>
+        </div>}
       </section>
 
       <div className="dashboard-action-grid">
         <section className="panel dashboard-action-panel">
           <div className="dashboard-section-heading compact">
-            <div><span>ƯU TIÊN</span><h2>Việc cần xử lý</h2></div>
+            <div><h2>Việc cần xử lý</h2></div>
           </div>
-          {urgentItems.length ? urgentItems.map((item) => {
+          {!liveReady || liveError ? <p className="empty">Đang chờ số liệu vận hành để xác định việc cần xử lý.</p> : urgentItems.length ? urgentItems.map((item) => {
             const Icon = item.icon;
             return <button className={`dashboard-urgent ${item.tone}`} key={item.label} onClick={() => navigate(item.to)}>
               <Icon size={18} /><span><b>{item.label}</b><small>{item.detail}</small></span><ArrowRight size={17} />
@@ -241,13 +249,9 @@ export default function Dashboard() {
       </div>
 
       {insight && (
-        <div className="ai" style={{ marginTop: 6 }}>
-          <div className="ai-icon">
-            <Sparkles size={18} />
-          </div>
-          <h3>Nhận xét từ AI</h3>
-          <p style={{ marginTop: 8 }}>{insight}</p>
-        </div>
+        <section className="dashboard-insight">
+          <div><h2>Gợi ý vận hành</h2><p>{insight}</p></div>
+        </section>
       )}
 
       <div className="panel" style={{ marginTop: 24 }}>
@@ -277,8 +281,8 @@ export default function Dashboard() {
           <h2>
             <TrendingUp size={18} /> Món bán chạy
           </h2>
-          {data.topProducts.length === 0 && <p className="empty">Chưa có dữ liệu.</p>}
-          {data.topProducts.map((p, idx) => (
+          {topProducts.length === 0 && <p className="empty">Chưa có dữ liệu trong khoảng thời gian này.</p>}
+          {topProducts.map((p, idx) => (
             <div className="row" key={p.productId}>
               <div className="grow">
                 <b>
@@ -295,7 +299,7 @@ export default function Dashboard() {
           <h2>
             <TrendingDown size={18} /> Món bán chậm
           </h2>
-          {slowProducts.length === 0 && <p className="empty">Chưa có dữ liệu.</p>}
+          {slowProducts.length === 0 && <p className="empty">{topProducts.length ? 'Doanh số các món đang tương đương — chưa có món bán chậm.' : 'Chưa có dữ liệu trong khoảng thời gian này.'}</p>}
           {slowProducts.map((p) => (
             <div className="row" key={p.productId}>
               <div className="grow">
@@ -308,25 +312,26 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {peakHours.length > 0 && (
-        <div className="panel" style={{ marginTop: 20 }}>
-          <h2>
-            <Clock size={18} /> Giờ cao điểm
-          </h2>
+      <div className="panel" style={{ marginTop: 20 }}>
+        <h2>
+          <Clock size={18} /> Giờ cao điểm
+        </h2>
+        {peakHours.length > 0 ? (
           <div className="peak-hours">
             {peakHours.map((p) => {
-              const count = Number(p.count ?? p.orders ?? 0);
+              const count = Number(p.orderCount ?? p.count ?? p.orders ?? 0);
               const h = Math.max(2, (count / peakMax) * 60);
               return (
-                <div className="peak-hour-col" key={p.hour} title={`${p.hour}h — ${count} đơn`}>
-                  <div className="peak-hour-bar" style={{ height: h }} />
-                  {p.hour % 3 === 0 && <span>{p.hour}h</span>}
-                </div>
+                <button className={`peak-hour-col${hoveredPeak === p.hour ? ' is-hovered' : ''}`} key={p.hour} type="button" onMouseEnter={() => setHoveredPeak(p.hour)} onMouseLeave={() => setHoveredPeak(null)} onFocus={() => setHoveredPeak(p.hour)} onBlur={() => setHoveredPeak(null)} aria-label={`${p.hour}:00, ${count} đơn`}>
+                  <span className="peak-hour-tip">{String(p.hour).padStart(2, '0')}:00 · {count} đơn</span>
+                  <span className="peak-hour-bar" style={{ height: h }} />
+                  <span className="peak-hour-label">{p.hour % 3 === 0 ? `${p.hour}h` : ''}</span>
+                </button>
               );
             })}
           </div>
-        </div>
-      )}
+        ) : <p className="empty">Chưa có đơn đã thanh toán trong khoảng thời gian này.</p>}
+      </div>
     </StaffShell>
   );
 }

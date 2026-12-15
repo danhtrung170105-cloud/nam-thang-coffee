@@ -1,3 +1,5 @@
+import { createAmbientController } from './ambientController';
+
 /**
  * Nhạc nền quán: "Coffee Lounge" của PeriTune.
  * Nguồn: Wikimedia Commons, giấy phép CC BY 3.0.
@@ -9,7 +11,7 @@ const PLAYER_KEY = '__namThangAmbientPlayer__';
 const LEGACY_TRACK = '609562 migfus20 background-music.ogg';
 
 let audio = null;
-let playing = false;
+
 
 // Xóa hoàn toàn trình phát cũ khi website được cập nhật, nhất là bản nhạc
 // Migfus20 trước đó. Nhờ vậy không còn âm thanh cũ chạy ngầm/chồng lớp.
@@ -37,38 +39,12 @@ function getPlayer() {
   audio.preload = 'none';
   audio.volume = 0.16;
   if (typeof window !== 'undefined') window[PLAYER_KEY] = audio;
-  audio.addEventListener('pause', () => { playing = false; });
-  audio.addEventListener('playing', () => { playing = true; });
   return audio;
 }
 
-export function isAmbientPlaying() {
-  return playing;
-}
+const controller = createAmbientController(getPlayer);
 
-export function stopAmbientSound() {
-  if (!audio) return false;
-  audio.pause();
-  audio.currentTime = 0;
-  playing = false;
-  return false;
-}
-
-export async function toggleAmbientSound() {
-  const player = getPlayer();
-  if (playing) {
-    player.pause();
-    return false;
-  }
-  try {
-    await player.play();
-    playing = true;
-    return true;
-  } catch {
-    // Trình duyệt chỉ cho phát khi có thao tác bấm của khách.
-    playing = false;
-    return false;
-  }
-}
-
-export const ambientTrackCredit = '“Coffee Lounge” · PeriTune · CC BY 3.0';
+export const getAmbientStatus = controller.status;
+export const subscribeAmbientSound = controller.subscribe;
+export const stopAmbientSound = controller.stop;
+export const toggleAmbientSound = controller.toggle;

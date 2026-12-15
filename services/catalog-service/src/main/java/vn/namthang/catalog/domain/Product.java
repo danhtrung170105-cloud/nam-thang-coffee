@@ -17,6 +17,8 @@ public class Product {
   @Column(length = 1000)
   public String description;
 
+  /** URL ngoài, đường dẫn public hoặc data URL ảnh được quản trị viên kéo-thả vào món. */
+  @Column(columnDefinition = "TEXT")
   public String imageUrl;
 
   @ManyToOne

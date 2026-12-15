@@ -7,7 +7,7 @@ import { useRealtime } from '../../lib/ws';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { LoaderCircle, X} from 'lucide-react';
+import { ArrowRight, CalendarDays, Clock3, LoaderCircle, ShieldCheck, X } from 'lucide-react';
 import Loading from '../../components/Loading';
 import './table-reservation.css';
 import './table-reservation-polish.css';
@@ -19,7 +19,9 @@ import './table-reservation-feedback.css';
 // thời lượng (1-4 giờ) + số khách TRƯỚC, hệ thống tính giờ kết thúc và chỉ cho chọn những
 // bàn THỰC SỰ trống suốt khung giờ đó (qua /reservations/search-tables) — một bàn có thể
 // vẫn "còn trống" ngay bây giờ nhưng đã có khách khác đặt đúng khung giờ khách muốn.
-const today = new Date().toISOString().slice(0, 10);
+const cafeDate = (offset = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + offset * 86400000));
+const today = cafeDate();
+const maxDate = cafeDate(7);
 const floorCopy = { 1: ['Tầng 1 · Học tập', 'Gần quầy bar, thuận tiện lấy nước và học nhóm ngắn.'], 2: ['Tầng 2 · Học tập', 'Yên tĩnh, nhiều ánh sáng tự nhiên và gần kệ sách.'], 3: ['Tầng 3 · Làm việc', 'Bàn dài, ổ cắm riêng và booth gọi điện.'], 4: ['Tầng 4 · Làm việc', 'Không gian họp nhỏ, pantry và khu làm việc chung.'], 5: ['Tầng 5 · Gặp gỡ', 'Sofa lounge, phù hợp những cuộc trò chuyện riêng tư.'], 6: ['Tầng 6 · Gặp gỡ', 'Sân thượng thoáng, đón gió và ngắm hoàng hôn.'] };
 const floorPlan = { 1: { zone: 'Quầy bar & nhận món', detail: 'Lối vào chính · tiện lấy nước', access: 'Cửa chính', side: 'Quầy bánh', stairs: 'Cầu thang\nthang máy', window: 'Cửa kính mặt tiền' }, 2: { zone: 'Khu học yên tĩnh', detail: 'Ánh sáng dịu · kệ sách', access: 'Hành lang tầng 2', side: 'Kệ sách', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 3: { zone: 'Bàn dài làm việc', detail: 'Ổ cắm tại mỗi bàn', access: 'Hành lang tầng 3', side: 'Phone booth', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 4: { zone: 'Khu làm việc chung', detail: 'Gần pantry · hợp họp nhỏ', access: 'Hành lang tầng 4', side: 'Pantry', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ dài' }, 5: { zone: 'Sofa lounge', detail: 'Không gian trò chuyện ấm cúng', access: 'Hành lang tầng 5', side: 'Góc sách', stairs: 'Cầu thang\nthang máy', window: 'Cửa sổ panorama' }, 6: { zone: 'Sân thượng gặp gỡ', detail: 'Bàn ngoài trời · đón hoàng hôn', access: 'Cửa kính ra sân thượng', side: 'Quầy nước nhỏ', stairs: 'Cầu thang\nthang máy', window: 'Lan can kính' } };
 // Sơ đồ phải dùng đúng mã bàn đang vận hành (T01, T02...) để khách không bị
@@ -27,7 +29,13 @@ const floorPlan = { 1: { zone: 'Quầy bar & nhận món', detail: 'Lối vào c
 const mapTableCode = (table) => `T${String(table.code || table.name || '').replace(/\D/g, '').padStart(2, '0')}`;
 const ALL_FLOORS = [1, 2, 3, 4, 5, 6];
 const DURATIONS = [1, 2, 3, 4];
-const TIME_OPTIONS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+const TIME_OPTIONS = Array.from({ length: 29 }, (_, i) => { const minutes = 7 * 60 + i * 30; return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0'); });
+const initialTime = () => {
+  const time = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date(Date.now() + 31 * 60000));
+  const slot = TIME_OPTIONS.find(t => t >= time);
+  const leadDate = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(Date.now() + 31 * 60000));
+  return {date: slot && leadDate === today ? today : cafeDate(1), time: slot || '07:00'};
+};
 const GUEST_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
 const ACTIVE_DINE_IN_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
 const normalizeTableCode = (value) => {
@@ -67,7 +75,7 @@ function formatHHmm(isoLike) {
   return isoLike.slice(11, 16);
 }
 
-function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, currentOrderTableCode, canSelect, onSelect }) {
+function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, currentOrderTableCode, canSelect, onSelect, actions }) {
   const meta = floorPlan[floor] || floorPlan[1];
   return (
     <section className="reservation-intro reservation-floorplan">
@@ -77,6 +85,7 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, curre
       </div>
       <div className="floorplan-level">
         <strong>{floorCopy[floor]?.[0]}</strong>
+        {actions}
       </div>
       <div className={`floorplan-frame floor-${floor}`} aria-label={`Sơ đồ ${floorCopy[floor]?.[0]}`}>
         <div className="plan-window plan-window-top">{meta.window}</div>
@@ -163,8 +172,11 @@ export default function TableReservation() {
   const [floor, setFloor] = useState(1);
   const [selected, setSelected] = useState(null);
   const [reservation, setReservation] = useState(null);
+  const [bookings, setBookings] = useState([]);
+  const [creatingNew, setCreatingNew] = useState(false);
+  const loadBookings = () => api.get('/reservations/mine').then(list => { setBookings(Array.isArray(list) ? list : []); return list || []; });
   const [candidateIds, setCandidateIds] = useState(new Set());
-  const [form, setForm] = useState({ name: '', phone: '', date: today, time: '18:00', durationHours: '1', guests: '2', note: '' });
+  const [form, setForm] = useState({ name: '', phone: '', ...initialTime(), durationHours: '1', guests: '2', note: '' });
   const [reminderOpen, setReminderOpen] = useState(false);
   const [reminderHandledFor, setReminderHandledFor] = useState(null);
   const [switchPrompt, setSwitchPrompt] = useState(null);
@@ -175,11 +187,12 @@ export default function TableReservation() {
   const [editingContact, setEditingContact] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
   const [changingTable, setChangingTable] = useState(false);
+  const [dateError, setDateError] = useState('');
   const editFormRef = useRef(null);
+  const scheduleRef = useRef(null);
   const reservationStorageKey = user ? `namthang.reservation.${user.id}` : null;
 
   const loadTables = () =>
-    !user ? Promise.resolve() :
     api
       .get('/tables/available')
       .then((list) => setTables(Array.isArray(list) ? list : []))
@@ -208,12 +221,14 @@ export default function TableReservation() {
     if (!user || !form.date || !form.time || !form.durationHours || !form.guests) return;
     api
       .get('/reservations/search-tables', { date: form.date, time: form.time, durationHours: form.durationHours, guests: form.guests })
-      .then((list) => setCandidateIds(new Set((list || []).map((t) => t.id))))
-      .catch(() => setCandidateIds(new Set()));
+      .then((list) => { setCandidateIds(new Set((list || []).map((t) => t.id))); setDateError(''); })
+      .catch(error => { setCandidateIds(new Set()); setDateError(error.message || 'Không thể tìm bàn cho khung giờ này'); });
   };
 
   useEffect(() => {
     let cancelled = false;
+    // Màn hình chưa đăng nhập cũng lấy sơ đồ từ API thật. Khách chỉ được chọn/giữ bàn sau khi đăng nhập.
+    loadTables();
     if (!user) {
       setContextLoading(false);
       return undefined;
@@ -226,14 +241,16 @@ export default function TableReservation() {
     const loadContext = async () => {
       const [ordersResult, reservationResult] = await Promise.allSettled([
         api.get('/orders/mine'),
-        api.get('/reservations/mine/active'),
+        api.get('/reservations/mine'),
       ]);
       if (cancelled) return;
 
       const customerOrders = ordersResult.status === 'fulfilled' ? ordersResult.value : [];
       setActiveDineInOrder(currentDineInOrder(customerOrders, tableCode));
 
-      let current = reservationResult.status === 'fulfilled' ? reservationResult.value : null;
+      const mine = reservationResult.status === 'fulfilled' && Array.isArray(reservationResult.value) ? reservationResult.value : [];
+      setBookings(mine);
+      let current = mine.find(r => ['USING', 'CHECKED_IN'].includes(r.status)) || mine[0] || null;
       if (!current && reservationResult.status === 'rejected') {
         const code = localStorage.getItem(reservationStorageKey);
         if (code) {
@@ -259,7 +276,7 @@ export default function TableReservation() {
   // đặt chỗ là nguồn sự thật. Ghi đè mã cũ còn trong localStorage (ví dụ T02) bằng đúng
   // bàn đã đặt (ví dụ T15), để gọi món và đặt bàn không thể hiển thị hai bàn khác nhau.
   useEffect(() => {
-    if (!user || activeDineInOrder || !reservation || ['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status)) return;
+    if (!user || activeDineInOrder || !reservation || !['USING', 'CHECKED_IN'].includes(reservation.status)) return;
     const code = reservationTableCode(reservation);
     if (code && code !== tableCode) {
       setTableCode(code);
@@ -272,10 +289,11 @@ export default function TableReservation() {
   useEffect(loadCandidates, [form.date, form.time, form.durationHours, form.guests, user]);
 
   const refreshAll = () => {
-    if (!user) return;
     loadTables();
+    if (!user) return;
     loadActiveDineInOrder();
     loadCandidates();
+    loadBookings().catch(() => {});
     if (reservation?.code) loadReservation(reservation.code);
   };
   useRealtime('/topic/tables', refreshAll);
@@ -296,8 +314,12 @@ export default function TableReservation() {
 
   const floors = useMemo(() => ALL_FLOORS, []);
   const shown = tables.filter((table) => (table.floor || 1) === floor);
+  const liveAvailableIds = useMemo(
+    () => new Set(tables.filter((table) => table.status === 'AVAILABLE').map((table) => table.id)),
+    [tables],
+  );
   const previewEnd = form.time && form.durationHours ? addHoursToTime(form.time, +form.durationHours) : '';
-  const activeReservation = reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status) ? reservation : null;
+  const activeReservation = !creatingNew && reservation && !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(reservation.status) ? reservation : null;
   // Sau khi lưu, selected được xóa để form đóng; vẫn phải giữ màu đen cho bàn vừa
   // đặt trong sơ đồ để khách nhìn thấy kết quả cập nhật ngay.
   const selectedTableId = selected?.id ?? activeReservation?.tableId ?? null;
@@ -310,6 +332,13 @@ export default function TableReservation() {
       editFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [editing, selected]);
+
+  useEffect(() => {
+    if (creatingNew && scheduleRef.current) {
+      scheduleRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scheduleRef.current.focus({ preventScroll: true });
+    }
+  }, [creatingNew]);
 
   // Thay đổi ngày/giờ/thời lượng có thể làm bàn cũ không còn trống. Không được giữ
   // bàn đó trong form, vì khách sẽ tưởng vẫn đặt được dù danh sách đã cập nhật.
@@ -332,6 +361,10 @@ export default function TableReservation() {
   const change = (key) => (event) => {
     const value = event.target.value;
 
+    if (key === 'date') {
+      setDateError(value && (value < today || value > maxDate) ? `Vui lòng chọn ngày từ ${today.split('-').reverse().join('/')} đến ${maxDate.split('-').reverse().join('/')}.` : '');
+    }
+
     // Không giữ một bàn đã chọn nhưng không còn đủ chỗ sau khi khách đổi số người.
     // Nếu vẫn giữ trạng thái "Đã chọn" trong trường hợp này, khách rất dễ nghĩ
     // rằng T02 vẫn đặt được dù nút bàn đã bị vô hiệu hoá ở sơ đồ.
@@ -349,18 +382,24 @@ export default function TableReservation() {
       navigate('/dang-nhap', { state: { from: { pathname: '/dat-ban' } } });
       return;
     }
+    if (!form.date || form.date < today || form.date > maxDate) {
+      setDateError(`Vui lòng chọn ngày từ ${today.split('-').reverse().join('/')} trở đi.`);
+      return;
+    }
     if (!selected || submitting) return;
     setSubmitting(true);
     try {
       const body = { ...form, tableId: selected.id, durationHours: +form.durationHours, guests: +form.guests, currentTableCode: tableCode || null };
-      const result = activeReservation && activeDineInOrder && changingTable
+      const result = activeReservation && activeReservation.status === 'USING' && activeDineInOrder && changingTable
         ? await api.post(`/reservations/${activeReservation.code}/move-table`, undefined, { tableId: selected.id })
         : activeReservation && activeReservation.canModify
           ? await api.patch(`/reservations/${activeReservation.code}`, body)
           : await api.post('/reservations', body);
       setReservation(result);
+      setCreatingNew(false);
+      await loadBookings();
       localStorage.setItem(reservationStorageKey, result.code);
-      if (activeReservation && activeDineInOrder && changingTable) {
+      if (activeReservation && activeReservation.status === 'USING' && activeDineInOrder && changingTable) {
         setTableCode(result.tableCode);
         setFulfillment({ orderType: 'DINE_IN' });
       }
@@ -466,7 +505,9 @@ export default function TableReservation() {
     try {
       const cancelledTableCode = normalizeTableCode(reservationTableCode(activeReservation));
       await api.del(`/reservations/${activeReservation.code}`);
-      setReservation(null);
+      const remaining = await loadBookings();
+      setReservation(remaining.find(r => ['USING', 'CHECKED_IN'].includes(r.status)) || remaining[0] || null);
+      setCreatingNew(false);
       if (!activeDineInOrder && normalizeTableCode(tableCode) === cancelledTableCode) setTableCode(null);
       localStorage.removeItem(reservationStorageKey);
       setSelected(null);
@@ -533,12 +574,39 @@ export default function TableReservation() {
   if (authLoading) return null;
   if (!user) {
     return (
-      <main className="reservation-page">
-        <section className="reservation-login-required">
-          <span>ĐẶT BÀN THÀNH VIÊN</span>
-          <h1>Đăng nhập để đặt bàn</h1>
-          <p>Đặt bàn chỉ dành cho khách có tài khoản. Điều này giúp bạn quản lý, sửa hoặc hủy đúng lượt đặt của mình.</p>
-          <button className="btn dark" onClick={() => navigate('/dang-nhap', { state: { from: { pathname: '/dat-ban' } } })}>Đăng nhập để tiếp tục</button>
+      <main className="reservation-auth-page">
+        <section className="reservation-auth-shell">
+          <div className="reservation-auth-visual">
+            <div className="reservation-auth-orbit reservation-auth-orbit-one" />
+            <div className="reservation-auth-orbit reservation-auth-orbit-two" />
+            <div className="reservation-auth-visual-map">
+              <div className="reservation-auth-map-kicker"><i /> SƠ ĐỒ BÀN TRỰC TIẾP <span>Trạng thái cập nhật theo quán</span></div>
+              <FloorPlan floor={floor} tables={shown} selectedId={null} candidateIds={liveAvailableIds} reservation={null} currentOrderTableCode={null} canSelect={false} onSelect={() => {}} actions={
+                <div className="reservation-auth-visual-tabs" role="tablist" aria-label="Chọn tầng xem sơ đồ bàn">
+                  {floors.map((item) => (
+                    <button key={item} type="button" role="tab" aria-selected={floor === item} className={floor === item ? 'selected' : ''} onClick={() => setFloor(item)}>T{item}</button>
+                  ))}
+                </div>
+              } />
+              <p className="reservation-auth-visual-live"><i /> {liveAvailableIds.size} bàn đang trống · cập nhật tự động</p>
+            </div>
+          </div>
+          <div className="reservation-auth-content">
+            <div className="reservation-auth-icon"><CalendarDays size={25} strokeWidth={1.8} /></div>
+            <span className="reservation-auth-eyebrow">ĐẶT BÀN ONLINE</span>
+            <h2>Đăng nhập để đặt bàn</h2>
+            <p className="reservation-auth-description">Đăng nhập để lưu lịch hẹn và dễ dàng thay đổi hoặc hủy bàn khi cần.</p>
+            <div className="reservation-auth-benefits">
+              <div><CalendarDays size={17} /><span><b>Chọn thời gian phù hợp</b><small>Kiểm tra vị trí trống theo khung giờ.</small></span></div>
+              <div><Clock3 size={17} /><span><b>Quản lý lịch hẹn dễ dàng</b><small>Xem, chỉnh sửa hoặc hủy lượt đặt của bạn.</small></span></div>
+              <div><ShieldCheck size={17} /><span><b>Thông tin được đồng bộ</b><small>Lịch đặt gắn với tài khoản của bạn.</small></span></div>
+            </div>
+            <div className="reservation-auth-actions">
+              <button className="btn dark" onClick={() => navigate('/dang-nhap', { state: { from: { pathname: '/dat-ban' } } })}>Đăng nhập để tiếp tục <ArrowRight size={17} /></button>
+              <button className="reservation-auth-menu" onClick={() => navigate('/menu')}>Xem thực đơn trước</button>
+            </div>
+            <p className="reservation-auth-register">Chưa có tài khoản? <button onClick={() => navigate('/dang-ky', { state: { from: { pathname: '/dat-ban' } } })}>Đăng ký nhanh</button></p>
+          </div>
         </section>
       </main>
     );
@@ -563,6 +631,12 @@ export default function TableReservation() {
         <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} currentOrderTableCode={tableCode?.toUpperCase()} canSelect={showTablePicker} onSelect={select} />
       )}
       <section className="reservation-booking">
+        <div className="reservation-manage">
+          <b>Lịch hẹn của bạn</b>
+          <small>Đặt trước ít nhất 30 phút, tối đa 7 ngày tới. Giữ tối đa 2 lịch sắp tới, không trùng giờ. Quán mở 07:00–22:00; giữa hai lượt có 15 phút dọn bàn.</small>
+          {bookings.map(r => <button type="button" key={r.code} onClick={() => { setReservation(r); setCreatingNew(false); setEditing(false); setChangingTable(false); setEditingContact(false); setSelected(null); }}>{r.date} · {r.time}–{formatHHmm(r.endTime)} · {r.tableName} · {BOOKING_STATUS_LABEL[r.status] || r.status}</button>)}
+          {!creatingNew && (activeReservation || activeDineInOrder) && <button type="button" disabled={bookings.filter(r => r.status === 'CONFIRMED' && new Date(r.endTime + '+07:00').getTime() > Date.now()).length >= 2} onClick={() => { setCreatingNew(true); setEditing(false); setEditingContact(false); setChangingTable(false); setSelected(null); setDateError(''); setForm(current => ({...current, ...initialTime(), durationHours: '1'})); }}>Đặt lịch mới</button>}
+        </div>
         {activeReservation && (
           <div className="reservation-manage">
             <b>Mã đặt bàn: {activeReservation.code}</b>
@@ -570,13 +644,11 @@ export default function TableReservation() {
               {activeReservation.tableName} · {floorCopy[activeReservation.floor]?.[0]} · {activeReservation.time} – {formatHHmm(activeReservation.endTime)}
             </span>
             <span className="reservation-status-line">Trạng thái: {BOOKING_STATUS_LABEL[activeReservation.status] || activeReservation.status}</span>
-            {activeDineInOrder ? (
+            {activeDineInOrder && activeReservation.status === 'USING' ? (
               <div>
                 <button onClick={startContactEdit}>Sửa thông tin</button>
                 <button onClick={startTableChange}>Đổi vị trí</button>
-                <button onClick={cancel} disabled={cancelling}>
-                  {cancelling && <LoaderCircle className="spin" size={14} />} {cancelling ? 'Đang hủy…' : 'Hủy bàn'}
-                </button>
+                <small>Đang sử dụng bàn: liên hệ nhân viên để kết thúc phiên. Bạn vẫn có thể đặt lịch khác giờ.</small>
               </div>
             ) : activeReservation.canModify ? (
               <div>
@@ -636,7 +708,7 @@ export default function TableReservation() {
           </form>
         )}
 
-        {activeDineInOrder && !activeReservation && (
+        {activeDineInOrder && !activeReservation && !creatingNew && (
           <div className="reservation-manage">
             <b>Bạn đang gọi món tại {activeDineInOrder.table?.name || `Bàn ${tableCode}`}</b>
             <span>Không thể đặt thêm bàn trong khi phiên tại quán chưa hoàn tất.</span>
@@ -644,7 +716,7 @@ export default function TableReservation() {
           </div>
         )}
 
-        {showTablePicker && <div className="table-choice">
+        {showTablePicker && <div className="table-choice" ref={scheduleRef} tabIndex={-1}>
           <div>
             <span>SƠ ĐỒ BÀN</span>
             <h2>{changingTable ? 'Chọn vị trí mới' : 'Chọn thời gian và tầng bạn thích'}</h2>
@@ -655,7 +727,8 @@ export default function TableReservation() {
           <div className="reservation-row">
             <label>
               <span>Ngày đặt</span>
-              <input type="date" min={today} value={form.date} onChange={change('date')} />
+              <input type="date" min={today} max={maxDate} value={form.date} onChange={change('date')} aria-invalid={Boolean(dateError)} />
+              {dateError && <small className="reservation-field-error">{dateError}</small>}
             </label>
             <label>
               <span>Giờ bắt đầu</span>
@@ -740,7 +813,7 @@ export default function TableReservation() {
         </div>}
 
         {selected && (!activeReservation || editing) && (
-          <form className={`reservation-form ${submitting ? 'is-submitting' : ''}`} onSubmit={submit} ref={editFormRef} aria-busy={submitting}>
+          <form className={`reservation-form ${submitting ? 'is-submitting' : ''}`} onSubmit={submit} ref={editFormRef} aria-busy={submitting} noValidate>
             <div>
               <span>
                 {activeReservation ? (changingTable ? 'ĐỔI SANG' : 'SỬA') : 'GIỮ'} {selected.name?.toUpperCase()}
@@ -775,7 +848,8 @@ export default function TableReservation() {
                 <div className="reservation-row reservation-edit-schedule">
                   <label>
                     Ngày
-                    <input type="date" min={today} value={form.date} onChange={change('date')} />
+                    <input type="date" min={today} max={maxDate} value={form.date} onChange={change('date')} aria-invalid={Boolean(dateError)} />
+                    {dateError && <small className="reservation-field-error">{dateError}</small>}
                   </label>
                   <label>
                     Giờ bắt đầu

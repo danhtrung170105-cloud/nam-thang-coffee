@@ -21,6 +21,10 @@ public class OrderItem {
   public String productName;
   public String size;
   public String toppings;
+  public String sugar;
+  public String ice;
+  @Column(length = 500)
+  public String note;
 
   public int quantity = 1;
   public BigDecimal unitPrice = BigDecimal.ZERO;

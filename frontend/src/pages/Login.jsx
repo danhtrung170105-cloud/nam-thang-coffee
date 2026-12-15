@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/BrandLogo';
 import { useLanguage } from '../lib/useLanguage';
 import { api } from '../lib/api';
+import { beginSocialLogin } from '../lib/socialLogin';
 
 const ROLE_HOME = {
   CUSTOMER: '/',
@@ -30,8 +31,16 @@ export default function Login() {
     api.warmIdentityService().catch(() => {}).finally(() => setWarming(false));
   }, []);
 
-  const socialLogin = (provider) => {
-    setError(`Đăng nhập bằng ${provider} cần được kết nối với thông tin OAuth của quán trước khi sử dụng.`);
+  const socialLogin = async (provider) => {
+    if (loading) return;
+    setError('');
+    setLoading(true);
+    try {
+      await beginSocialLogin(provider, location.state?.from?.pathname || '/');
+    } catch (err) {
+      setError(err.message || 'Không thể bắt đầu đăng nhập. Vui lòng thử lại.');
+      setLoading(false);
+    }
   };
 
   const submit = async (e) => {
@@ -83,14 +92,16 @@ export default function Login() {
             <label>{english ? 'Password' : 'Mật khẩu'}</label>
             <div className="auth-input">
               <LockKeyhole size={18} />
-              <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={english ? 'Enter password' : 'Nhập mật khẩu'} required />{password && (
+              <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={english ? 'Enter password' : 'Nhập mật khẩu'} autoComplete="current-password" required />{password && (
   <button type="button" className="input-clear-btn" onClick={() => setPassword('')} aria-label="Xóa mật khẩu" tabIndex={-1}>
     <X size={13} />
   </button>
 )}
-              <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? (english ? 'Hide password' : 'Ẩn mật khẩu') : (english ? 'Show password' : 'Hiện mật khẩu')}>
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+              {password && (
+                <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? (english ? 'Hide password' : 'Ẩn mật khẩu') : (english ? 'Show password' : 'Hiện mật khẩu')}>
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              )}
             </div>
           </div>
           <div className="auth-forgot-password"><Link to="/quen-mat-khau">{english ? 'Forgot password?' : 'Quên mật khẩu?'}</Link></div>
@@ -99,8 +110,8 @@ export default function Login() {
           </button>
           <div className="auth-divider"><span>{english ? 'or continue with' : 'hoặc tiếp tục với'}</span></div>
           <div className="auth-social-grid">
-            <button type="button" className="auth-social google" onClick={() => socialLogin('Google')}><span className="social-mark">G</span> Google</button>
-            <button type="button" className="auth-social facebook" onClick={() => socialLogin('Facebook')}><span className="social-mark">f</span> Facebook</button>
+            <button type="button" className="auth-social google" disabled={loading} onClick={() => socialLogin('Google')}><span className="social-mark">G</span> Google</button>
+            <button type="button" className="auth-social facebook" disabled={loading} onClick={() => socialLogin('Facebook')}><span className="social-mark">f</span> Facebook</button>
           </div>
           <p className="form-hint">
             {english ? 'No account yet?' : 'Chưa có tài khoản?'} <Link className="link-btn" to="/dang-ky">{english ? 'Register now' : 'Đăng ký ngay'}</Link>

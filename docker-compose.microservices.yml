@@ -8,8 +8,12 @@
 # Kong Admin API http://localhost:8001 (chỉ dùng để debug route, KHÔNG expose ra ngoài khi
 # triển khai thật).
 
+name: nam-thang-coffee-main
+
 x-jwt-secret: &jwt-secret
   JWT_SECRET: ${JWT_SECRET:-namthang-dev-secret-change-me-in-production}
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+  IDENTITY_SERVICE_URL: http://identity-service:8081
 
 services:
   postgres:
@@ -66,6 +70,12 @@ services:
       REDIS_PORT: 6379
       REDIS_DB: 0
       LOYALTY_SERVICE_URL: http://loyalty-service:8085
+      SOCIAL_SITE_URL: ${SOCIAL_SITE_URL:-http://localhost:5180}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      FACEBOOK_GRAPH_VERSION: ${FACEBOOK_GRAPH_VERSION:-v22.0}
       # Chỉ bật tài khoản demo (owner/manager/barista/cashier, mật khẩu "demo123") trên máy dev.
       # KHÔNG đặt biến này trên môi trường production (Render...).
       SEED_DEMO_USERS: "true"
@@ -146,6 +156,7 @@ services:
   payment-service:
     build: ./services/payment-service
     environment:
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       ORDER_SERVICE_URL: http://order-service:8083
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
@@ -164,6 +175,7 @@ services:
       DB_PASSWORD: namthang
       CATALOG_SERVICE_URL: http://catalog-service:8082
       ORDER_SERVICE_URL: http://order-service:8083
+      INVENTORY_SERVICE_URL: http://inventory-service:8084
       LOYALTY_SERVICE_URL: http://loyalty-service:8085
       # ai-service gọi Google Gemini (xem GeminiClient.java) — application.yml đọc đúng
       # GEMINI_API_KEY/GEMINI_MODEL, KHÔNG PHẢI ANTHROPIC_*. Tên biến sai trước đây khiến
@@ -197,6 +209,13 @@ services:
       KONG_PROXY_ACCESS_LOG: /dev/stdout
       KONG_ADMIN_ACCESS_LOG: /dev/stdout
       KONG_PROXY_ERROR_LOG: /dev/stderr
+      # Docker thay IP mỗi khi một service được build/recreate. Dùng DNS nội bộ với TTL ngắn
+      # để gateway không giữ địa chỉ cũ và tránh lỗi 502 tạm thời ở các trang quản trị.
+      KONG_DNS_RESOLVER: 127.0.0.11
+      KONG_DNS_VALID_TTL: 1
+      KONG_DNS_STALE_TTL: 1
+      KONG_DNS_NOT_FOUND_TTL: 1
+      KONG_DNS_ERROR_TTL: 1
       KONG_ADMIN_ERROR_LOG: /dev/stderr
     volumes:
       - ./gateway/kong.yml:/kong/kong.yml:ro
@@ -215,10 +234,13 @@ services:
       - redis
 
   frontend:
+    volumes:
+      - ./work/runtime:/usr/share/nginx/html/runtime:ro
     build:
       context: ./frontend
       args:
-        VITE_API_URL: http://localhost:8000/api
+        VITE_API_URL: /api
+        VITE_PUBLIC_SITE_URL: ${VITE_PUBLIC_SITE_URL:-}
     depends_on:
       - kong
     ports:

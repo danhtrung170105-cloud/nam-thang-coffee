@@ -10,9 +10,13 @@ import OrderFlowSteps from '../../components/OrderFlowSteps';
 import '../../components/order-flow-steps.css';
 import './checkout-payment.css';
 import './loyalty-checkout-feedback.css';
+import { useLanguage } from '../../lib/useLanguage';
+import { localizePreference, localizeProductName, localizeToppingName } from '../../lib/productCopy';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const WELCOME_POINTS = 50;
+const VIETNAM_PHONE_PATTERN = /^(?:\+84|0)(?:3|5|7|8|9)\d{8}$/;
+const normalizePhone = (value = '') => value.trim().replace(/[\s.-]/g, '');
 
 // Backend trả lỗi kỹ thuật kiểu "Không đủ nguyên liệu để pha chế: Cà phê thiếu 0.86 kg
 // (cần 2.27 kg, còn 1.41 kg)" — đúng và chi tiết cho quản trị, nhưng không phù hợp để
@@ -51,7 +55,7 @@ async function friendlyStockShortageMessage(items) {
       const hasMax = maxMap && Object.prototype.hasOwnProperty.call(maxMap, productId);
       const max = hasMax ? Number(maxMap[productId]) : null;
       if (max == null || !Number.isFinite(max) || qty <= max) return;
-      short.push(max === 0 ? `${name} hiện đã hết hàng` : `${name} hiện chỉ còn đủ pha ${max} phần (bạn đang đặt ${qty})`);
+      short.push(max === 0 ? `${name} hiện đã hết hàng` : `${name} hiện chỉ còn đủ phục vụ ${max} phần (bạn đang đặt ${qty})`);
     });
     toppingTotals.forEach(({ label, qty }, key) => {
       const hasMax = toppingMaxMap && Object.prototype.hasOwnProperty.call(toppingMaxMap, key);
@@ -59,7 +63,7 @@ async function friendlyStockShortageMessage(items) {
       if (max == null || !Number.isFinite(max) || qty <= max) return;
       short.push(max === 0
         ? `Topping "${label}" hiện đã hết hàng`
-        : `Topping "${label}" hiện chỉ còn đủ cho ${max} phần (bạn đang chọn cho ${qty} phần)`);
+        : `Topping "${label}" hiện chỉ còn đủ phục vụ ${max} phần (bạn đang chọn cho ${qty} phần)`);
     });
     if (short.length === 0) return null;
     return `Không đủ hàng cho: ${short.join('; ')}. Vui lòng giảm số lượng hoặc bỏ bớt món rồi thử lại.`;
@@ -72,8 +76,33 @@ export default function Checkout() {
   const { user } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
+  const english = useLanguage() === 'en';
 
   const { orderType, customerName, customerPhone, deliveryAddress, selectedAddressId } = fulfillment;
+  const [locatingDelivery, setLocatingDelivery] = useState(false);
+
+  const useCurrentDeliveryLocation = () => {
+    if (!navigator.geolocation) {
+      push('Thiết bị này không hỗ trợ định vị. Bạn có thể nhập địa chỉ thủ công.', 'error');
+      return;
+    }
+    setLocatingDelivery(true);
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      try {
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords.latitude}&lon=${coords.longitude}`, { headers: { Accept: 'application/json' } });
+        const data = await response.json();
+        const address = data?.display_name || `Vị trí hiện tại: ${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
+        setFulfillment({ deliveryAddress: address });
+        push('Đã cập nhật địa chỉ từ vị trí hiện tại.', 'success');
+      } catch {
+        setFulfillment({ deliveryAddress: `Vị trí hiện tại: ${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}` });
+        push('Đã lưu tọa độ hiện tại. Bạn có thể bổ sung số nhà nếu cần.', 'info');
+      } finally { setLocatingDelivery(false); }
+    }, () => {
+      setLocatingDelivery(false);
+      push('Không thể lấy vị trí. Hãy cho phép quyền vị trí trên trình duyệt hoặc nhập địa chỉ thủ công.', 'error');
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  };
 
   // Đồng bộ với Sổ địa chỉ (trang Tài khoản): tải danh sách địa chỉ đã lưu, tự chọn địa chỉ
   // MẶC ĐỊNH cho khách ngay khi vào các bước cần tên/SĐT/địa chỉ (Mang về, Giao hàng) —
@@ -335,8 +364,13 @@ export default function Checkout() {
       setTableError('Vui lòng nhập đúng mã bàn trước khi đặt món');
       return;
     }
-    if (orderType !== 'DINE_IN' && !customerPhone?.trim()) {
+    const normalizedPhone = normalizePhone(customerPhone);
+    if (orderType !== 'DINE_IN' && !normalizedPhone) {
       setError('Vui lòng nhập số điện thoại liên hệ');
+      return;
+    }
+    if (orderType !== 'DINE_IN' && !VIETNAM_PHONE_PATTERN.test(normalizedPhone)) {
+      setError('Nhập số điện thoại Việt Nam hợp lệ, ví dụ 0901234567.');
       return;
     }
     if (orderType === 'DELIVERY' && !deliveryAddress?.trim()) {
@@ -348,7 +382,7 @@ export default function Checkout() {
       if (orderType === 'DINE_IN' && activeTableOrder) {
         const order = await api.post('/orders/add-items-to-table', {
           tableCode: tableInfo.code,
-          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, toppings: i.toppings })),
+          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, toppings: i.toppings, sugar: i.sugar, ice: i.ice, note: i.note })),
         });
         clear();
         push(`Đã thêm ${items.reduce((sum, item) => sum + item.quantity, 0)} món vào đơn #${order.code} của ${tableInfo.name}.`, 'success');
@@ -360,9 +394,9 @@ export default function Checkout() {
         orderType,
         tableCode: orderType === 'DINE_IN' ? tableInfo.code : undefined,
         customerName: orderType !== 'DINE_IN' ? customerName || undefined : undefined,
-        customerPhone: orderType !== 'DINE_IN' ? customerPhone : undefined,
+        customerPhone: orderType !== 'DINE_IN' ? normalizedPhone : undefined,
         deliveryAddress: orderType === 'DELIVERY' ? deliveryAddress : undefined,
-        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, toppings: i.toppings })),
+        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, size: i.size, toppings: i.toppings, sugar: i.sugar, ice: i.ice, note: i.note })),
         promotionCode: promoPreview ? promoCode.trim() : undefined,
         note: note || undefined,
         paymentMethod,
@@ -371,6 +405,9 @@ export default function Checkout() {
       let order;
       try {
         order = await api.post('/orders', orderPayload);
+        // Trường hợp dùng điểm, loyalty-service đã trừ điểm cùng lúc tạo đơn.
+        // Báo cho header lấy lại số dư thật thay vì hiển thị bản cache cũ.
+        if (redeemPoints > 0) window.dispatchEvent(new Event('namthang-loyalty-change'));
       } catch (createError) {
         // Bàn đã có khách không được tạo một bill thứ hai. Món gọi thêm được tự
         // gộp vào bill đang mở của đúng bàn, nên khách vẫn gọi thêm bình thường.
@@ -412,12 +449,18 @@ export default function Checkout() {
   };
 
   const subtotalAfterPromo = Math.max(0, subtotal - (promoPreview?.discount || 0));
+  // Điểm thành viên chỉ được giảm tối đa 50% giá trị cần thanh toán sau khuyến mãi.
+  // Làm tròn theo nấc 100 điểm để khớp chính sách 100 điểm = 10.000đ.
   const maxRedeemablePoints = loyaltyBalance
-    ? Math.min(loyaltyBalance.points, Math.floor(subtotalAfterPromo / 10_000) * POINTS_PER_DISCOUNT_UNIT)
+    ? Math.min(loyaltyBalance.points, Math.floor((subtotalAfterPromo * 0.5) / 10_000) * POINTS_PER_DISCOUNT_UNIT)
     : 0;
   const loyaltyDiscount = redeemPoints > 0 ? Math.min(subtotalAfterPromo, discountForPoints(redeemPoints)) : 0;
   const total = subtotalAfterPromo - loyaltyDiscount;
   const canRedeemPoints = Boolean(user && loyaltyStatus === 'ready' && loyaltyBalance && !activeTableOrder && maxRedeemablePoints >= POINTS_PER_DISCOUNT_UNIT);
+  const redeemablePointOptions = Array.from(
+    { length: Math.floor(maxRedeemablePoints / POINTS_PER_DISCOUNT_UNIT) },
+    (_, index) => (index + 1) * POINTS_PER_DISCOUNT_UNIT,
+  );
   const tableBillPending = orderType === 'DINE_IN' && Boolean(tableCode) && !tableError && (tableVerification || tableCode !== verifiedTableCode);
 
   const selectReward = (points) => {
@@ -440,7 +483,7 @@ export default function Checkout() {
   }
 
   return (
-    <div className="menu-layout">
+    <div className="menu-layout checkout-page">
       <div>
         <OrderFlowSteps current="checkout" />
         <div className="section-head">
@@ -518,7 +561,6 @@ export default function Checkout() {
                   </button>
                 ))}
               </div>
-              <small className="muted">Chọn 1 địa chỉ đã lưu, hoặc sửa trực tiếp bên dưới chỉ cho đơn này. Quản lý sổ địa chỉ trong trang Tài khoản.</small>
             </div>
           )}
 
@@ -534,7 +576,7 @@ export default function Checkout() {
               </div>
               <div className="field">
                 <label>Số điện thoại liên hệ</label>
-                <span className="clearable-wrap"><input value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" />{customerPhone && (
+                <span className="clearable-wrap"><input type="tel" inputMode="tel" maxLength="12" value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" aria-invalid={Boolean(customerPhone && !VIETNAM_PHONE_PATTERN.test(normalizePhone(customerPhone)))} />{customerPhone && (
   <button type="button" className="input-clear-btn" onClick={() => setFulfillment({ customerPhone: '' })} aria-label="Xóa" tabIndex={-1}>
     <X size={13} />
   </button>
@@ -547,8 +589,9 @@ export default function Checkout() {
                     rows={2}
                     value={deliveryAddress}
                     onChange={(e) => setFulfillment({ deliveryAddress: e.target.value })}
-                    placeholder="Số nhà, đường, phường/xã..."
+                    placeholder={english ? 'House number, street, ward/commune...' : 'Số nhà, đường, phường/xã...'}
                   />
+                  <button type="button" className="btn soft" onClick={useCurrentDeliveryLocation} disabled={locatingDelivery}><MapPin size={14} /> {locatingDelivery ? 'Đang lấy vị trí...' : 'Dùng vị trí hiện tại'}</button>
                 </div>
               )}
               {orderType === 'TAKEAWAY' && (
@@ -561,8 +604,8 @@ export default function Checkout() {
           )}
 
           <div className="field" style={{ marginTop: 14 }}>
-            <label>Ghi chú cho quán (tuỳ chọn)</label>
-            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: ít đá, giao ra bàn ngay khi xong..." />
+            <label>{english ? 'Note for the café (optional)' : 'Ghi chú cho quán (tuỳ chọn)'}</label>
+            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={english ? 'E.g. less ice, serve at the table when ready...' : 'VD: ít đá, giao ra bàn ngay khi xong...'} />
           </div>
         </div>
 
@@ -571,11 +614,12 @@ export default function Checkout() {
           {items.map((i) => (
             <div className="row" key={i.key}>
               <div className="grow">
-                <b>{i.name}</b>
+                <b>{localizeProductName(i, english ? 'en' : 'vi')}</b>
                 <small>
                   {i.quantity} × {formatVnd(i.unitPrice)} {i.size ? `· ${i.size}` : ''}
                 </small>
-                {(i.sugar || i.ice || i.note) && <small>{[i.sugar, i.ice, i.note].filter(Boolean).join(' · ')}</small>}
+                {i.toppings?.length > 0 && <small>{i.toppings.map((name) => localizeToppingName(name, english ? 'en' : 'vi')).join(', ')}</small>}
+                {(i.sugar || i.ice || i.note) && <small>{[i.sugar, localizePreference(i.ice, english ? 'en' : 'vi'), i.note].filter(Boolean).join(' · ')}</small>}
               </div>
               <b>{formatVnd(i.unitPrice * i.quantity)}</b>
             </div>
@@ -611,7 +655,7 @@ export default function Checkout() {
               <div className="loyalty-checkout-heading">
                 <span><Gift size={15} /> Điểm Năm Tháng</span>
                 {loyaltyStatus === 'ready' ? (
-                  <small>Bạn có {(loyaltyBalance?.points ?? 0).toLocaleString('vi-VN')} điểm</small>
+                  <small>{english ? `You have ${(loyaltyBalance?.points ?? 0).toLocaleString('en-US')} points` : `Bạn có ${(loyaltyBalance?.points ?? 0).toLocaleString('vi-VN')} điểm`}</small>
                 ) : loyaltyStatus === 'loading' ? (
                   <small className="loyalty-loading"><LoaderCircle size={13} /> Đang tải điểm…</small>
                 ) : loyaltyStatus === 'fallback' ? (
@@ -630,7 +674,7 @@ export default function Checkout() {
                 <small>Đơn này là món gọi thêm vào bill đang mở; điểm sẽ được dùng khi thanh toán toàn bộ hóa đơn.</small>
               ) : canRedeemPoints ? (
                 <>
-                  <small>100 điểm đổi 10.000đ giảm trực tiếp cho đơn này. Điểm chỉ bị trừ khi đơn được tạo thành công.</small>
+                  <small>{english ? '100 points save 10,000 VND. Points can reduce up to 50% of this order and are deducted only after it is created.' : '100 điểm đổi 10.000đ. Điểm được giảm tối đa 50% giá trị đơn và chỉ bị trừ khi đơn được tạo thành công.'}</small>
                   <div className="loyalty-reward-options">
                     {[100, 200, 300].map((points) => (
                       <button key={points} type="button" disabled={points > maxRedeemablePoints} className={redeemPoints === points ? 'selected' : ''} onClick={() => selectReward(points)}>
@@ -638,11 +682,23 @@ export default function Checkout() {
                       </button>
                     ))}
                   </div>
+                  {maxRedeemablePoints > 300 && (
+                    <label className="loyalty-custom-reward">
+                      <span>{english ? 'Use another amount' : 'Dùng số điểm khác'}</span>
+                      <select value={redeemPoints} onChange={(event) => setRedeemPoints(Number(event.target.value))}>
+                        <option value="0">{english ? 'Choose points' : 'Chọn số điểm'}</option>
+                        {redeemablePointOptions.filter((points) => points > 300).map((points) => (
+                          <option key={points} value={points}>{points.toLocaleString(english ? 'en-US' : 'vi-VN')} {english ? 'points' : 'điểm'} — {english ? 'save' : 'giảm'} {formatVnd(discountForPoints(points))}</option>
+                        ))}
+                      </select>
+                      <small>{english ? `Up to ${maxRedeemablePoints.toLocaleString('en-US')} points can be used for this order.` : `Bạn có thể dùng tối đa ${maxRedeemablePoints.toLocaleString('vi-VN')} điểm cho đơn này.`}</small>
+                    </label>
+                  )}
                 </>
               ) : loyaltyStatus === 'fallback' ? (
                 <small>Bạn đã có quà chào mừng {WELCOME_POINTS} điểm. Điểm sẽ dùng được ngay khi hệ thống đồng bộ xong.</small>
               ) : (
-                <small>Chi tiêu đủ 10.000đ bạn nhận 1 điểm. Cần ít nhất 100 điểm và đơn từ 10.000đ để đổi giảm giá.</small>
+                <small>{english ? 'Earn 1 point for every 10,000 VND spent. You need at least 100 points and a 10,000 VND order to redeem a discount.' : 'Chi tiêu đủ 10.000đ bạn nhận 1 điểm. Cần ít nhất 100 điểm và đơn từ 10.000đ để đổi giảm giá.'}</small>
               )}
             </div>
           ) : (
@@ -669,7 +725,7 @@ export default function Checkout() {
             <b>{formatVnd(total)}</b>
           </div>
           {user && !activeTableOrder && (
-            <p className="loyalty-earn-hint"><Gift size={14} /> Đơn hoàn tất sẽ nhận {pointsForOrderTotal(total)} điểm (tính trên số tiền sau giảm giá).</p>
+            <p className="loyalty-earn-hint"><Gift size={14} /> {english ? `This completed order will earn ${pointsForOrderTotal(total)} points (calculated after discounts).` : `Đơn hoàn tất sẽ nhận ${pointsForOrderTotal(total)} điểm (tính trên số tiền sau giảm giá).`}</p>
           )}
           <div className="payment-methods">
             {activeTableOrder ? (
@@ -681,10 +737,7 @@ export default function Checkout() {
                 <button type="button" disabled={submitting} className={paymentMethod === 'CASH' ? 'selected' : ''} onClick={() => setPaymentMethod('CASH')}><Banknote size={19} /><span>Tiền mặt</span>{paymentMethod === 'CASH' && <Check size={13} />}</button>
                 <button type="button" disabled={submitting} className={paymentMethod === 'VNPAY' ? 'selected' : ''} onClick={() => setPaymentMethod('VNPAY')}><CreditCard size={19} /><span>VNPay</span>{paymentMethod === 'VNPAY' && <Check size={13} />}</button>
               </div>
-              <div className="payment-note">
-                {paymentMethod === 'CASH' && <small>{orderType === 'DINE_IN' && 'Thanh toán tiền mặt tại quầy sau khi dùng xong.'}{orderType === 'TAKEAWAY' && 'Thanh toán tiền mặt khi đến lấy hàng.'}{orderType === 'DELIVERY' && 'Thanh toán tiền mặt khi nhân viên giao hàng đến (COD).'}</small>}
-                {paymentMethod === 'VNPAY' && <small>Bạn sẽ được chuyển sang cổng VNPay để thanh toán trước khi quán bắt đầu làm.</small>}
-              </div></>
+              </>
             )}
           </div>
           {error && <div className="form-error">{error}</div>}

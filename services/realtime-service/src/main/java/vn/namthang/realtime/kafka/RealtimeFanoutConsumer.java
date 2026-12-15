@@ -26,13 +26,15 @@ public class RealtimeFanoutConsumer {
   @KafkaListener(topics = "namthang.order-events", containerFactory = "jsonMapListenerFactory")
   public void onOrderEvent(Map<String, Object> order) {
     if (order == null) return;
-    ws.convertAndSend("/topic/orders", order);
-    ws.convertAndSend("/topic/kitchen", order);
+    // Kênh STOMP công khai chỉ phát tín hiệu, không phát thông tin đơn hoặc khách hàng.
+    Map<String, Object> signal = Map.of("changed", true);
+    ws.convertAndSend("/topic/orders", signal);
+    ws.convertAndSend("/topic/kitchen", signal);
   }
 
   @KafkaListener(topics = "namthang.table-events", containerFactory = "jsonMapListenerFactory")
   public void onTableEvent(Map<String, Object> table) {
     if (table == null) return;
-    ws.convertAndSend("/topic/tables", table);
+    ws.convertAndSend("/topic/tables", Map.of("changed", true));
   }
 }

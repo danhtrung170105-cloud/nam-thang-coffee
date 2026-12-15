@@ -32,7 +32,7 @@ public class ReservationExpiryService {
 
   @Scheduled(fixedDelay = 60000)
   public void flagLateArrivals() {
-    LocalDateTime deadline = LocalDateTime.now().minusMinutes(GRACE_MINUTES);
+    LocalDateTime deadline = LocalDateTime.now(ReservationPolicy.ZONE).minusMinutes(GRACE_MINUTES);
     reservations.findByCancelledFalse().forEach(reservation -> {
       try {
         if (reservation.status == BookingStatus.CONFIRMED

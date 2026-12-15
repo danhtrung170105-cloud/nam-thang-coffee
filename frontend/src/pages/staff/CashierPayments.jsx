@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Search, Wallet } from 'lucide-react';
+import { CheckCircle2, Clock3, Search, Wallet, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
 import { useRealtime } from '../../lib/ws';
+import ItemPreferences from '../../components/ItemPreferences';
 import { useToast } from '../../context/ToastContext';
 import { formatDateTime, formatVnd, isTodayVN, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL, STATUS_LABEL } from '../../lib/format';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
+import './cashier-payments.css';
 
 // Nhãn lấy từ PAYMENT_METHOD_LABEL dùng chung (lib/format.js) để luôn khớp chữ với
 // trang theo dõi đơn của khách và phiếu in ở pha chế.
@@ -44,7 +46,7 @@ function OrderSummary({ order }) {
       )}
       {(Array.isArray(order.items) ? order.items : []).map((item) => (
         <div className="order-line" key={item.id}>
-          <span>{item.quantity} × {item.productName}</span>
+          <span>{item.quantity} × {item.productName}<ItemPreferences item={item} /></span>
           <span>{formatVnd(item.lineTotal)}</span>
         </div>
       ))}
@@ -54,6 +56,17 @@ function OrderSummary({ order }) {
       </div>
     </>
   );
+}
+
+function PaymentLane({ icon: Icon, title, count, tone, children }) {
+  return <section className={`cashier-lane is-${tone}`}>
+    <div className="cashier-lane-head">
+      <span className="cashier-lane-icon"><Icon size={18} /></span>
+      <h2>{title}</h2>
+      <b>{count}</b>
+    </div>
+    <div className="cashier-lane-list">{children}</div>
+  </section>;
 }
 
 export default function CashierPayments() {
@@ -94,7 +107,7 @@ export default function CashierPayments() {
   // tại quầy luôn; bấm "Xác nhận thanh toán" sẽ tự chuyển sang SERVED rồi thu tiền (xem pay()).
   const cashPending = useMemo(
     () => activeOrders.filter((order) =>
-      (order.status === 'SERVED' || (order.status === 'READY' && !order.table))
+      (order.table || order.status === 'SERVED' || order.status === 'READY')
       && order.paymentStatus !== 'PAID'
       && !ONLINE_METHODS.has(order.paymentMethod)),
     [activeOrders]
@@ -131,7 +144,7 @@ export default function CashierPayments() {
       // Đơn mang về/giao hàng còn ở READY (chưa ai xác nhận đã giao) — API /pay chỉ nhận
       // đơn SERVED, nên tự chuyển trạng thái trước khi thu tiền: với đơn tại quầy, thu tiền
       // chính là lúc khách nhận hàng nên gộp làm một thao tác cho nhân viên.
-      if (order.status === 'READY') {
+      if (order.status === 'READY' && !order.table) {
         await api.patch(`/orders/${order.id}/status`, null, { value: 'SERVED' });
       }
       await api.post(`/orders/${order.id}/pay`, { method });
@@ -156,7 +169,6 @@ export default function CashierPayments() {
       <div className="work-top">
         <div>
           <h1>Thanh toán</h1>
-          <p>Theo dõi đầy đủ đơn cần thu, đơn chờ cổng thanh toán và khoản đã thu.</p>
         </div>
       </div>
 
@@ -166,8 +178,8 @@ export default function CashierPayments() {
       </div>}
 
       <div className="work-stats work-stats-2">
-        <div className="stat"><span>CẦN THU TẠI QUẦY</span><h2>{cashPending.length}</h2></div>
-        <div className="stat"><span>ĐÃ THU HÔM NAY</span><h2>{formatVnd(todayRevenue)}</h2><em>{paidToday.length} đơn đã nhận tiền</em></div>
+        <div className="stat"><span>Cần thu tại quầy</span><h2>{cashPending.length}</h2></div>
+        <div className="stat"><span>Đã thu hôm nay</span><h2>{formatVnd(todayRevenue)}</h2><em>{paidToday.length} đơn đã nhận tiền</em></div>
       </div>
 
       {hasOrders && (
@@ -181,8 +193,9 @@ export default function CashierPayments() {
         </div>
       )}
 
-      <div className="work-heading"><Wallet size={18} /> Cần thu tại quầy <small>{cashPending.length}</small></div>
-      {searchedCash.length === 0 ? <p className="empty">{cashPending.length === 0 ? 'Không có đơn tiền mặt nào đang chờ thu.' : 'Không tìm thấy đơn phù hợp.'}</p> : (
+      <div className="cashier-columns">
+      <PaymentLane icon={Wallet} title="Cần thu tại quầy" count={cashPending.length} tone="pending">
+      {searchedCash.length === 0 ? <div className="cashier-empty">{cashPending.length === 0 ? 'Chưa có đơn cần thu' : 'Không tìm thấy đơn phù hợp'}</div> : (
         <div className="order-grid">
           {searchedCash.map((order) => (
             <div className="order-card" key={order.id}>
@@ -193,14 +206,15 @@ export default function CashierPayments() {
               <div className="option-list" style={{ marginTop: 10 }}>
                 {METHODS.map((method) => <button key={method.value} className={`option-pill${(methodByOrder[order.id] || 'CASH') === method.value ? ' selected' : ''}`} onClick={() => setMethodByOrder((previous) => ({ ...previous, [order.id]: method.value }))} disabled={processingOrderId === order.id}>{method.label}</button>)}
               </div>
-              <footer><button onClick={() => pay(order)} disabled={processingOrderId === order.id}>{processingOrderId === order.id ? 'Đang xác nhận…' : order.status === 'READY' ? 'Khách đã nhận — xác nhận thanh toán' : 'Xác nhận thanh toán'}</button></footer>
+              <footer><button onClick={() => pay(order)} disabled={processingOrderId === order.id}>{processingOrderId === order.id ? 'Đang xác nhận…' : order.status === 'READY' ? 'Khách đã nhận — xác nhận thanh toán' : order.table && !['READY', 'SERVED'].includes(order.status) ? 'Thu tiền trước' : 'Xác nhận thanh toán'}</button></footer>
             </div>
           ))}
         </div>
       )}
+      </PaymentLane>
 
-      <div className="work-heading"><CheckCircle2 size={18} /> Đã thanh toán, đang phục vụ <small>{paidAwaitingCompletion.length}</small></div>
-      {searchedPaid.length === 0 ? <p className="empty">{paidAwaitingCompletion.length === 0 ? 'Chưa có đơn đã thanh toán nào cần theo dõi.' : 'Không tìm thấy đơn phù hợp.'}</p> : (
+      <PaymentLane icon={Clock3} title="Đã thanh toán" count={paidAwaitingCompletion.length} tone="serving">
+      {searchedPaid.length === 0 ? <div className="cashier-empty">{paidAwaitingCompletion.length === 0 ? 'Chưa có đơn đang phục vụ' : 'Không tìm thấy đơn phù hợp'}</div> : (
         <div className="order-grid">
           {searchedPaid.map((order) => (
             <div className="order-card" key={order.id}>
@@ -211,9 +225,10 @@ export default function CashierPayments() {
           ))}
         </div>
       )}
+      </PaymentLane>
 
-      <div className="work-heading"><CheckCircle2 size={18} /> Đã hoàn tất hôm nay <small>{completedToday.length}</small></div>
-      {searchedCompleted.length === 0 ? <p className="empty">{completedToday.length === 0 ? 'Chưa có đơn nào được hoàn tất hôm nay.' : 'Không tìm thấy đơn phù hợp.'}</p> : (
+      <PaymentLane icon={CheckCircle2} title="Hoàn tất hôm nay" count={completedToday.length} tone="completed">
+      {searchedCompleted.length === 0 ? <div className="cashier-empty">{completedToday.length === 0 ? 'Chưa có đơn hoàn tất' : 'Không tìm thấy đơn phù hợp'}</div> : (
         <div className="order-grid">
           {searchedCompleted.map((order) => (
             <div className="order-card" key={order.id}>
@@ -223,6 +238,8 @@ export default function CashierPayments() {
           ))}
         </div>
       )}
+      </PaymentLane>
+      </div>
     </StaffShell>
   );
 }

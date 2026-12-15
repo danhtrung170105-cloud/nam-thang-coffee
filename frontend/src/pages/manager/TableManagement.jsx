@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { LayoutGrid, LoaderCircle, Plus, Printer, Trash2 } from 'lucide-react';
+import { LayoutGrid, LoaderCircle, Printer, Trash2, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -9,15 +9,17 @@ import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { TABLE_STATUS_LABEL } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
+import { useQrAddress } from '../../lib/useQrAddress';
 
 export default function TableManagement() {
   const [tables, setTables] = useState(null);
   const [form, setForm] = useState({ code: '', name: '', capacity: '' });
   const [qrByCode, setQrByCode] = useState({});
+  const [generatedQrBaseUrl, setGeneratedQrBaseUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { push } = useToast();
   const confirm = useConfirm();
-
+  const qrBaseUrl = useQrAddress();
   const load = () => {
     api.get('/tables').then(setTables).catch(() => setTables([]));
   };
@@ -29,19 +31,29 @@ export default function TableManagement() {
   useRealtime('/topic/orders', load);
 
   useEffect(() => {
-    if (!tables) return;
-    tables.forEach((t) => {
-      if (qrByCode[t.code]) return;
-      const url = `${window.location.origin}/ban/${t.code}`;
-      QRCode.toDataURL(url, { margin: 1, width: 140 }).then((dataUrl) => {
-        setQrByCode((prev) => ({ ...prev, [t.code]: dataUrl }));
-      });
+    if (!tables || !qrBaseUrl) return;
+    let cancelled = false;
+    setQrByCode({});
+    Promise.all(tables.map(async (t) => {
+      const url = `${qrBaseUrl}/ban/${encodeURIComponent(t.qrToken || t.code)}`;
+      return [t.code, await QRCode.toDataURL(url, { margin: 4, width: 320 })];
+    })).then((entries) => {
+      if (!cancelled) {
+        setQrByCode(Object.fromEntries(entries));
+        setGeneratedQrBaseUrl(qrBaseUrl);
+      }
+    }).catch(() => {
+      if (!cancelled) push('Không thể tạo mã QR. Vui lòng tải lại trang.', 'error');
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tables]);
+    return () => { cancelled = true; };
+  }, [tables, qrBaseUrl, push]);
 
   const addTable = async () => {
     if (!form.code.trim()) return;
+    if (form.capacity !== '' && Number(form.capacity) < 1) {
+      push('Sức chứa của bàn phải từ 1 người trở lên.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       await api.post('/tables', { code: form.code.trim().toUpperCase(), name: form.name || `Bàn ${form.code}`, capacity: Number(form.capacity) || 4 });
@@ -72,13 +84,11 @@ export default function TableManagement() {
       <div className="work-top">
         <div>
           <h1>Quản lý bàn</h1>
-          <p>Mỗi bàn có mã QR riêng để khách quét gọi món.</p>
         </div>
       </div>
-
       <div className="panel" style={{ marginTop: 20 }}>
         <h2>
-          <Plus size={18} /> Thêm bàn mới
+          Thêm bàn mới
         </h2>
         <div className="table-create-form">
           <label>Mã bàn<span className="clearable-wrap"><input placeholder="Ví dụ: T09" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} />{form.code && (
@@ -91,7 +101,7 @@ export default function TableManagement() {
     <X size={13} />
   </button>
 )}</span></label>
-          <label>Sức chứa (người)<input type="number" min="1" placeholder="Ví dụ: 4" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} /></label>
+          <label>Sức chứa (người)<input type="number" min="1" placeholder="Ví dụ: 4" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value === '' ? '' : Math.max(1, Number(e.target.value) || 1) }))} /></label>
           <button className="btn dark" onClick={addTable} disabled={submitting}>
             {submitting ? <LoaderCircle className="spin" size={14} /> : 'Thêm bàn'}
           </button>
@@ -113,13 +123,14 @@ export default function TableManagement() {
                 {t.code} · {t.capacity} người
               </p>
               <div className="qr-box">
-                {qrByCode[t.code] ? <img src={qrByCode[t.code]} alt={`QR ${t.code}`} width={120} height={120} /> : <Loading label="" />}
+                {generatedQrBaseUrl === qrBaseUrl && qrByCode[t.code] ? <img src={qrByCode[t.code]} alt={`QR ${t.code}`} width={160} height={160} /> : <Loading label={qrBaseUrl ? 'Đang tạo QR…' : 'Đang nhận địa chỉ mạng…'} />}
               </div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 10, justifyContent: 'center' }}>
-                <a className="btn" href={qrByCode[t.code]} download={`qr-${t.code}.png`}>
+              <div className="table-card-actions">
+                {generatedQrBaseUrl === qrBaseUrl && qrByCode[t.code] && <a className="btn" href={qrByCode[t.code]} download={`qr-${t.code}-${new URL(qrBaseUrl).hostname}.png`}>
                   <Printer size={13} /> Tải QR
-                </a>
-                <button className="round danger" onClick={() => deleteTable(t.id)} disabled={submitting}>
+                </a>}
+                {qrBaseUrl && <a className="btn" href={`${qrBaseUrl}/ban/${encodeURIComponent(t.qrToken || t.code)}`} target="_blank" rel="noreferrer">Mở bàn</a>}
+                <button className="round danger" aria-label={`Xóa ${t.name}`} onClick={() => deleteTable(t.id)} disabled={submitting}>
                   <Trash2 size={14} />
                 </button>
               </div>

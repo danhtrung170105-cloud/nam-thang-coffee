@@ -8,8 +8,8 @@ Tất cả tài khoản demo dưới đây dùng chung mật khẩu: **`demo123`
 
 | Vai trò | Email | Tên hiển thị | Dùng để |
 |---|---|---|---|
-| Chủ quán | `owner@namthang.local` | Chủ quán Năm Tháng | Toàn quyền — xem báo cáo, quản trị hệ thống, mọi chức năng của Quản lý |
-| Quản lý | `manager@namthang.local` | Chị Quản lý | Dashboard doanh thu, quản lý menu/kho/khuyến mãi/bàn/nhân viên/khách hàng |
+| Chủ quán | `owner@namthang.local` | Chủ quán Năm Tháng | Các chức năng của Quản lý và quản lý tài khoản nhân viên, phân quyền |
+| Quản lý | `manager@namthang.local` | Chị Quản lý | Dashboard doanh thu, quản lý menu/kho/khuyến mãi/bàn; xem khách hàng và kiểm duyệt kỷ niệm |
 | Pha chế | `barista@namthang.local` | Minh Pha chế | Xem và xử lý hàng đợi pha chế |
 | Thu ngân / Phục vụ | `cashier@namthang.local` | An Thu ngân | Quản lý bàn, tạo đơn hộ khách, xác nhận thanh toán (vai trò phục vụ đã gộp chung với thu ngân) |
 | Khách hàng | `khach@namthang.local` | Khách Demo | Đặt món, đặt bàn, theo dõi đơn, tích/đổi điểm |

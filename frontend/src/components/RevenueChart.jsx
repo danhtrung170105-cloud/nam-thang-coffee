@@ -39,6 +39,8 @@ export default function RevenueChart({ data }) {
   }
 
   const active = activeIndex !== null ? bars[activeIndex] : null;
+  const activeCenter = active ? ((active.x + barWidth / 2) / width) * 100 : 50;
+  const tooltipAlignment = activeCenter < 12 ? ' is-start' : activeCenter > 88 ? ' is-end' : '';
 
   return (
     <div className="revenue-chart">
@@ -66,7 +68,10 @@ export default function RevenueChart({ data }) {
           </g>
         ))}
       </svg>
-      <div className="revenue-chart-tooltip" style={{ visibility: active ? 'visible' : 'hidden' }}>
+      <div
+        className={`revenue-chart-tooltip${tooltipAlignment}`}
+        style={{ visibility: active ? 'visible' : 'hidden', left: `${activeCenter}%` }}
+      >
         {active && (
           <>
             <b>{active.date}</b>

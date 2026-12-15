@@ -15,3 +15,7 @@ Claude outputs/
 work/
 .DS_Store
 Thumbs.db
+
+# Database snapshots created during local QA contain private data.
+qa/before-qa.sql
+qa/before-fixes.sql

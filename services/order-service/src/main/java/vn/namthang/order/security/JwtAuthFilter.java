@@ -1,82 +1,63 @@
 package vn.namthang.order.security;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.lang.NonNull;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.filter.OncePerRequestFilter;
-
 import java.io.IOException;
 import java.util.List;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
-  private final JwtService jwt;
-  private final RestClient identityClient;
-
-  public JwtAuthFilter(
-      JwtService jwt,
-      RestClient.Builder restClientBuilder,
-      @Value("${services.identity-base-url}") String identityBaseUrl) {
-    this.jwt = jwt;
-    this.identityClient = restClientBuilder
-        .baseUrl(identityBaseUrl.replaceFirst("/api/?$", ""))
-        .build();
+  private final RestClient identity;
+  public JwtAuthFilter(RestClient.Builder builder,
+      @Value("${services.identity-base-url:${IDENTITY_SERVICE_URL:http://localhost:8081}}") String url) {
+    SimpleClientHttpRequestFactory timeouts = new SimpleClientHttpRequestFactory();
+    timeouts.setConnectTimeout(3000);
+    timeouts.setReadTimeout(5000);
+    identity = builder.clone().baseUrl(url.replaceFirst("/api/?$", ""))
+        .requestFactory(timeouts).build();
   }
 
-  @Override
-  protected void doFilterInternal(
-      @NonNull HttpServletRequest request, @NonNull HttpServletResponse response, @NonNull FilterChain chain)
-      throws ServletException, IOException {
-    String header = request.getHeader("Authorization");
+  @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+      FilterChain chain) throws ServletException, IOException {
+    String header = request.getHeader(HttpHeaders.AUTHORIZATION);
     if (header != null && header.startsWith("Bearer ")) {
-      CurrentUser user = null;
       try {
-        Claims claims = jwt.parse(header.substring(7));
-        String role = claims.get("role", String.class);
-        Object uidClaim = claims.get("uid");
-        Long uid = uidClaim instanceof Number number ? number.longValue() : null;
-        user = new CurrentUser(uid, claims.getSubject(), role);
-      } catch (JwtException | IllegalArgumentException ignored) {
-        // During a rolling deployment, the order and identity services can briefly use
-        // different JWT secrets. Ask the token issuer to verify the same bearer token
-        // instead of treating an authenticated cashier as anonymous.
-        user = verifyWithIdentity(header);
-      }
-      if (user != null && user.id() != null && user.role() != null) {
-        var auth = new UsernamePasswordAuthenticationToken(
-            user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role())));
-        SecurityContextHolder.getContext().setAuthentication(auth);
+        // Check expiry AND current account state/role, with no stale-token fallback.
+        Profile profile = identity.get().uri("/api/auth/session")
+            .header(HttpHeaders.AUTHORIZATION, header).retrieve().body(Profile.class);
+        if (profile == null || profile.id() == null || profile.role() == null) {
+          reject(response, 401); return;
+        }
+        CurrentUser user = new CurrentUser(profile.id(), profile.email(), profile.role());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            user, null, List.of(new SimpleGrantedAuthority("ROLE_" + profile.role()))));
+      } catch (RestClientResponseException ex) {
+        reject(response, ex.getStatusCode().is4xxClientError() ? 401 : 503); return;
+      } catch (Exception ex) {
+        reject(response, 503); return;
       }
     }
     chain.doFilter(request, response);
   }
-
-  private CurrentUser verifyWithIdentity(String authorizationHeader) {
-    try {
-      IdentityProfile profile = identityClient.get()
-          .uri("/api/auth/me")
-          .header(HttpHeaders.AUTHORIZATION, authorizationHeader)
-          .retrieve()
-          .body(IdentityProfile.class);
-      if (profile == null || profile.id() == null || profile.role() == null) {
-        return null;
-      }
-      return new CurrentUser(profile.id(), profile.email(), profile.role());
-    } catch (Exception ignored) {
-      return null;
-    }
+  private void reject(HttpServletResponse response, int status) throws IOException {
+    response.setStatus(status);
+    response.setContentType("application/json;charset=UTF-8");
+    response.getWriter().write(status == 401
+        ? "{\"message\":\"Phiên đăng nhập không còn hợp lệ hoặc tài khoản đã bị khóa\"}"
+        : "{\"message\":\"Dịch vụ xác thực chưa phản hồi, vui lòng thử lại\"}");
   }
-
-  private record IdentityProfile(Long id, String email, String role) {}
+  private record Profile(Long id, String email, String role) {}
 }
+

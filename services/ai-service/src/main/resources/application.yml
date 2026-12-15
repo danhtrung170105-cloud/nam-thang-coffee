@@ -21,6 +21,7 @@ app:
 services:
   catalog-base-url: ${CATALOG_SERVICE_URL:http://localhost:8082}
   order-base-url: ${ORDER_SERVICE_URL:http://localhost:8083}
+  inventory-base-url: ${INVENTORY_SERVICE_URL:http://localhost:8084}
   # MỚI: dùng bởi LoyaltyClient để trợ lý AI tra điểm tích luỹ thật của khách (tool
   # check_loyalty_points trong RagService). Cần đặt biến môi trường LOYALTY_SERVICE_URL trên
   # Render trỏ tới loyalty-service (ví dụ https://namthang-loyalty.onrender.com) để tool này

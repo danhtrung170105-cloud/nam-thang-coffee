@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.math.BigDecimal;
 
 /**
  * Giữ nguyên y hệt bản gốc (vn.namthang.api.ToppingController), chỉ thêm gọi
@@ -33,6 +34,7 @@ public class ToppingController {
   @PostMapping
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Topping create(@RequestBody Topping body) {
+    validatePrice(body.price);
     Topping saved = repo.save(body);
     events.changed("TOPPING", saved.id);
     return saved;
@@ -41,6 +43,7 @@ public class ToppingController {
   @PatchMapping("/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Topping update(@PathVariable Long id, @RequestBody Topping body) {
+    validatePrice(body.price);
     Topping existing = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy topping"));
     existing.name = body.name;
     existing.price = body.price;
@@ -55,5 +58,11 @@ public class ToppingController {
   public void delete(@PathVariable Long id) {
     repo.deleteById(id);
     events.changed("TOPPING", id);
+  }
+
+  private void validatePrice(BigDecimal price) {
+    if (price == null || price.signum() < 0) {
+      throw new IllegalArgumentException("Giá topping không thể là số âm");
+    }
   }
 }

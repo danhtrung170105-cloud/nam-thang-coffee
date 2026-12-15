@@ -134,6 +134,13 @@ public class AuthController {
     return new AuthResponse(accessToken, refreshToken, user.id, user.email, user.username, user.fullName, user.role.name(), points);
   }
 
+  /** Cheap introspection: deliberately does not call other services. */
+  @GetMapping("/session")
+  public Map<String, Object> session(@AuthenticationPrincipal CurrentUser principal) {
+    if (principal == null) throw ApiException.unauthorized("Chưa đăng nhập");
+    return Map.of("id", principal.id(), "email", principal.email(), "role", principal.role());
+  }
+
   /** Hồ sơ phiên hiện tại; không cấp thêm token mỗi lần giao diện kiểm tra trạng thái. */
   private AuthResponse toProfile(User user) {
     int points = loyalty.balanceOf(user.id);

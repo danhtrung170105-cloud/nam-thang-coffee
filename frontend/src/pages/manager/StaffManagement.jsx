@@ -83,19 +83,21 @@ export default function StaffManagement() {
 
   if (staff === null) return <StaffShell navItems={MANAGER_NAV}><Loading /></StaffShell>;
 
+  const selectedAudit = selectedMember
+    ? audit.filter((log) => String(log.targetUserId) === String(selectedMember.id))
+    : [];
+
   return (
     <StaffShell navItems={MANAGER_NAV}>
       <div className="work-top staff-page-heading">
         <div>
-          <span className="staff-page-kicker">QUẢN LÝ ĐỘI NGŨ</span>
           <h1>Nhân sự</h1>
-          <p>Tạo và quản lý tài khoản pha chế, thu ngân kiêm phục vụ, quản lý.</p>
         </div>
         <div className="staff-count"><b>{staff.length}</b><span>tài khoản nhân sự</span></div>
       </div>
 
       <section className="staff-create-card">
-        <div className="staff-create-heading"><span className="staff-create-icon"><Plus size={18} /></span><div><h2>Thêm nhân sự</h2><p>Tạo tài khoản và phân quyền truy cập cho thành viên mới.</p></div></div>
+        <div className="staff-create-heading"><span className="staff-create-icon"><Plus size={18} /></span><div><h2>Thêm nhân sự</h2></div></div>
         <div className="staff-create-fields">
           <label><span>Họ và tên</span><div><UserRound size={16} /><input placeholder="Ví dụ: Nguyễn Minh Anh" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />{form.fullName && (
   <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, fullName: '' }))} aria-label="Xóa" tabIndex={-1}>
@@ -149,10 +151,15 @@ export default function StaffManagement() {
         ))}
       </section>
       {selectedMember && <div className="staff-detail-overlay" role="presentation" onMouseDown={() => setSelectedMember(null)}><section className="staff-detail-card" role="dialog" aria-modal="true" aria-labelledby="staff-detail-title" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="staff-detail-heading"><div><span className="staff-create-icon"><ShieldCheck size={18} /></span><div><h2 id="staff-detail-title">Hồ sơ quản trị: {selectedMember.fullName}</h2><p>@{selectedMember.username || 'chưa-cập-nhật'} · tạo lúc {selectedMember.createdAt ? formatDateTime(selectedMember.createdAt) : 'chưa có dữ liệu cũ'}</p></div></div><button className="staff-detail-close" onClick={() => setSelectedMember(null)} aria-label="Đóng chi tiết"><X size={17} /></button></div>
-        <div className="staff-detail-controls"><label>Vai trò<select value={selectedMember.role} disabled={String(selectedMember.id) === String(user?.id)} onChange={(e) => changeRole(selectedMember, e.target.value)}>{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}</select></label><div><span>Trạng thái truy cập</span><b className={selectedMember.active ? 'status-copy active' : 'status-copy inactive'}>{selectedMember.active ? 'Đang hoạt động' : 'Đã khoá'}</b></div>{String(selectedMember.id) !== String(user?.id) && <button className="staff-detail-status-action" onClick={() => toggleActive(selectedMember)}>{selectedMember.active ? 'Khoá tài khoản' : 'Mở lại tài khoản'}</button>}</div>
-        <div className="staff-audit-heading"><History size={17} /><div><h3>Lịch sử quản trị</h3><p>Nhật ký tạo mới, đổi quyền, khóa/mở và xoá tài khoản.</p></div></div>
-        <div className="staff-audit-list">{audit.filter((log) => String(log.targetUserId) === String(selectedMember.id)).length === 0 ? <p className="empty">Chưa có thao tác nào được ghi nhận cho tài khoản này. Nhật ký bắt đầu ghi từ thời điểm hệ thống được cập nhật.</p> : audit.filter((log) => String(log.targetUserId) === String(selectedMember.id)).map((log) => <div className="staff-audit-row" key={log.id}><div><b>{log.detail}</b><small>Thực hiện bởi {log.actorName || 'Hệ thống'}</small></div><time>{formatDateTime(log.createdAt)}</time></div>)}</div>
+        <div className="staff-detail-heading"><div><span className="staff-create-icon"><ShieldCheck size={18} /></span><div><h2 id="staff-detail-title">{selectedMember.fullName}</h2><p>@{selectedMember.username || 'chưa-cập-nhật'}</p></div></div><button className="staff-detail-close" onClick={() => setSelectedMember(null)} aria-label="Đóng chi tiết"><X size={17} /></button></div>
+        <div className="staff-detail-overview">
+          <label>Vai trò<select value={selectedMember.role} disabled={String(selectedMember.id) === String(user?.id)} onChange={(e) => changeRole(selectedMember, e.target.value)}>{ROLES.map((role) => <option key={role} value={role}>{ROLE_LABEL[role]}</option>)}</select></label>
+          <div><span>Trạng thái</span><b className={selectedMember.active ? 'status-copy active' : 'status-copy inactive'}>{selectedMember.active ? 'Đang hoạt động' : 'Đã khoá'}</b></div>
+          <div><span>Ngày tạo</span><b className="staff-detail-date">{selectedMember.createdAt ? formatDateTime(selectedMember.createdAt) : '—'}</b></div>
+        </div>
+        {String(selectedMember.id) !== String(user?.id) && <div className="staff-detail-actions"><button className={selectedMember.active ? 'staff-detail-status-action is-danger' : 'staff-detail-status-action'} onClick={() => toggleActive(selectedMember)}>{selectedMember.active ? 'Khoá tài khoản' : 'Mở lại tài khoản'}</button></div>}
+        <div className="staff-audit-heading"><History size={17} /><div><h3>Hoạt động gần đây</h3><p>{selectedAudit.length ? `${selectedAudit.length} cập nhật được ghi nhận` : 'Chưa có hoạt động được ghi nhận'}</p></div></div>
+        <div className="staff-audit-list">{selectedAudit.length === 0 ? <div className="staff-audit-empty">Chưa có hoạt động nào.</div> : selectedAudit.map((log) => <div className="staff-audit-row" key={log.id}><div><b>{log.detail}</b><small>{log.actorName || 'Hệ thống'}</small></div><time>{formatDateTime(log.createdAt)}</time></div>)}</div>
       </section></div>}
       {memberToDelete && <div className="staff-delete-overlay" role="presentation" onMouseDown={() => !deleting && setMemberToDelete(null)}>
         <section className="staff-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-member-title" onMouseDown={(event) => event.stopPropagation()}>

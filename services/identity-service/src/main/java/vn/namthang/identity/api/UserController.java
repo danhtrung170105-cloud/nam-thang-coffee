@@ -13,6 +13,8 @@ import vn.namthang.identity.service.LoyaltyClient;
 import vn.namthang.identity.security.CurrentUser;
 import vn.namthang.identity.security.RefreshTokenService;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import vn.namthang.identity.api.dto.UserDtos.StaffAuditView;
+import vn.namthang.identity.api.dto.UserDtos.CustomerPage;
 
 /** Tương đương bản gốc (vn.namthang.api.UserController) — path/quyền giữ nguyên. */
 @RestController
@@ -64,10 +67,22 @@ public class UserController {
   // hasRole('OWNER') ở class-level phía trên (ghi đè method-level chỉ áp dụng cho đúng hàm này).
   @GetMapping("/customers")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
-  public List<UserView> customers() {
-    List<User> customers = users.findByRole(Role.CUSTOMER);
-    Map<String, Integer> balances = loyalty.balancesOf(customers.stream().map(u -> u.id).toList());
-    return customers.stream().map(u -> view(u, balances.getOrDefault(String.valueOf(u.id), 0))).toList();
+  public CustomerPage customers(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "") String q,
+      @RequestParam(required = false) Boolean active) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(100, Math.max(10, size));
+    var result = users.searchByRole(Role.CUSTOMER, active, q == null ? "" : q.trim(),
+        PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+    Map<String, Integer> balances = loyalty.balancesOf(result.getContent().stream().map(u -> u.id).toList());
+    List<UserView> items = result.getContent().stream()
+        .map(u -> view(u, balances.getOrDefault(String.valueOf(u.id), 0)))
+        .toList();
+    return new CustomerPage(items, users.countByRole(Role.CUSTOMER),
+        users.countByRoleAndActive(Role.CUSTOMER, true), result.getTotalElements(),
+        result.getNumber(), result.getSize(), result.getTotalPages());
   }
 
   @PostMapping("/staff")

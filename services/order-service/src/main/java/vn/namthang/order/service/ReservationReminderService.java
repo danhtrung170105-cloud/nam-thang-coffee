@@ -36,7 +36,7 @@ public class ReservationReminderService {
 
   @Scheduled(fixedDelay = 60000)
   public void sendDueReminders() {
-    LocalDateTime now = LocalDateTime.now();
+    LocalDateTime now = LocalDateTime.now(ReservationPolicy.ZONE);
     LocalDateTime horizon = now.plusMinutes(REMINDER_MINUTES_BEFORE_END);
     List<TableReservation> due = reservations.findByStatusAndEndTimeBetweenAndReminderSentFalse(
         BookingStatus.USING, now, horizon);

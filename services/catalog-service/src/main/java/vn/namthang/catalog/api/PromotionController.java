@@ -46,6 +46,7 @@ public class PromotionController {
   @PostMapping
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Promotion create(@RequestBody Promotion body) {
+    validateAmounts(body);
     body.id = null;
     body.usedCount = 0;
     Promotion saved = repo.save(body);
@@ -56,6 +57,7 @@ public class PromotionController {
   @PatchMapping("/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Promotion update(@PathVariable Long id, @RequestBody Promotion body) {
+    validateAmounts(body);
     Promotion existing = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy khuyến mãi"));
     existing.description = body.description;
     existing.type = body.type;
@@ -74,5 +76,12 @@ public class PromotionController {
   public void delete(@PathVariable Long id) {
     repo.deleteById(id);
     events.changed("PROMOTION", id);
+  }
+
+  private void validateAmounts(Promotion promotion) {
+    if (promotion.value == null || promotion.value.signum() < 0
+        || (promotion.minOrderTotal != null && promotion.minOrderTotal.signum() < 0)) {
+      throw new IllegalArgumentException("Giá trị khuyến mãi không thể là số âm");
+    }
   }
 }

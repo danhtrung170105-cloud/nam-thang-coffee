@@ -13,6 +13,7 @@ import vn.namthang.catalog.service.InventoryClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -117,6 +118,9 @@ public class ProductController {
   }
 
   private void applyRequest(Product product, ProductRequest body) {
+    if (body.basePrice() == null || body.basePrice().signum() < 0) {
+      throw new IllegalArgumentException("Giá bán không thể là số âm");
+    }
     product.name = body.name();
     product.description = body.description();
     product.imageUrl = body.imageUrl();
@@ -132,7 +136,11 @@ public class ProductController {
   private void saveSizes(Product product, List<SizeRequest> sizes) {
     if (sizes == null) return;
     for (SizeRequest s : sizes) {
-      sizeRepo.save(new ProductSize(product, s.label(), s.priceDelta(), s.isDefault()));
+      BigDecimal priceDelta = s.priceDelta() == null ? BigDecimal.ZERO : s.priceDelta();
+      if (priceDelta.signum() < 0) {
+        throw new IllegalArgumentException("Phụ thu của size không thể là số âm");
+      }
+      sizeRepo.save(new ProductSize(product, s.label(), priceDelta, s.isDefault()));
     }
   }
 }

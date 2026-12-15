@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/BrandLogo';
 import { useLanguage } from '../lib/useLanguage';
 import { api } from '../lib/api';
+import { beginSocialLogin } from '../lib/socialLogin';
 import { locateCurrentAddress } from '../lib/geolocation';
 
 export default function Register() {
@@ -25,8 +26,16 @@ export default function Register() {
     api.warmIdentityService().catch(() => {}).finally(() => setWarming(false));
   }, []);
 
-  const socialLogin = (provider) => {
-    setError(`Đăng ký bằng ${provider} cần được kết nối với thông tin OAuth của quán trước khi sử dụng.`);
+  const socialLogin = async (provider) => {
+    if (loading) return;
+    setError('');
+    setLoading(true);
+    try {
+      await beginSocialLogin(provider, location.state?.from?.pathname || '/');
+    } catch (err) {
+      setError(err.message || 'Không thể bắt đầu đăng nhập. Vui lòng thử lại.');
+      setLoading(false);
+    }
   };
 
   const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -160,8 +169,8 @@ export default function Register() {
           </button>
           <div className="auth-divider"><span>{english ? 'or continue with' : 'hoặc tiếp tục với'}</span></div>
           <div className="auth-social-grid">
-            <button type="button" className="auth-social google" onClick={() => socialLogin('Google')}><span className="social-mark">G</span> Google</button>
-            <button type="button" className="auth-social facebook" onClick={() => socialLogin('Facebook')}><span className="social-mark">f</span> Facebook</button>
+            <button type="button" className="auth-social google" disabled={loading} onClick={() => socialLogin('Google')}><span className="social-mark">G</span> Google</button>
+            <button type="button" className="auth-social facebook" disabled={loading} onClick={() => socialLogin('Facebook')}><span className="social-mark">f</span> Facebook</button>
           </div>
           <p className="form-hint">
             {english ? 'Already have an account?' : 'Đã có tài khoản?'} <Link className="link-btn" to="/dang-nhap">{english ? 'Sign in' : 'Đăng nhập'}</Link>

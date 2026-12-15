@@ -40,4 +40,11 @@ public class InternalLoyaltyController {
     service.redeem(userId, body.points(), body.orderId());
     return new BalanceOnly(service.balanceOf(userId));
   }
+
+  /** order-service gọi khi đơn dùng điểm bị hủy trước khi hoàn tất. */
+  @PostMapping("/{userId}/refund-redeem")
+  public BalanceOnly refundRedeem(@PathVariable Long userId, @RequestBody RedeemRequest body) {
+    service.refundRedeemedPoints(userId, body.points(), body.orderId());
+    return new BalanceOnly(service.balanceOf(userId));
+  }
 }

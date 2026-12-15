@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
 import './footer-clean.css';
 
-const DEMO_ADDRESS = '12 ngõ 298 Cầu Diễn, phường Minh Khai, quận Bắc Từ Liêm, Hà Nội';
-const DIRECTIONS_URL = 'https://www.google.com/maps/dir/?api=1&destination=12%20ng%C3%B5%20298%20C%E1%BA%A7u%20Di%E1%BB%85n%2C%20ph%C6%B0%E1%BB%9Dng%20Minh%20Khai%2C%20qu%E1%BA%ADn%20B%E1%BA%AFc%20T%E1%BB%AB%20Li%C3%AAm%2C%20H%C3%A0%20N%E1%BB%99i';
-const MAP_EMBED_URL = 'https://www.google.com/maps?q=12%20ng%C3%B5%20298%20C%E1%BA%A7u%20Di%E1%BB%85n%2C%20ph%C6%B0%E1%BB%9Dng%20Minh%20Khai%2C%20qu%E1%BA%ADn%20B%E1%BA%AFc%20T%E1%BB%AB%20Li%C3%AAm%2C%20H%C3%A0%20N%E1%BB%99i&z=16&output=embed';
+const STORE_MAP_URL = 'https://maps.app.goo.gl/A19ZzwSTheV59aHJ8';
+const STORE_ADDRESS = '12 ngõ 298 Cầu Diễn, phường Minh Khai, quận Bắc Từ Liêm, Hà Nội';
+const STORE_MAP_EMBED_URL = 'https://www.google.com/maps?q=12%20ng%C3%B5%20298%20C%E1%BA%A7u%20Di%E1%BB%85n%2C%20H%C3%A0%20N%E1%BB%99i&z=16&output=embed';
 
 export default function Footer() {
   return (
@@ -23,7 +23,12 @@ export default function Footer() {
         <section>
           <h3>Liên hệ</h3>
           <ul className="footer-contact">
-            <li><MapPin size={16} /><span>Gần ĐH Công nghiệp Hà Nội<br />{DEMO_ADDRESS}</span></li>
+            <li>
+              <MapPin size={16} />
+              <a href={STORE_MAP_URL} target="_blank" rel="noreferrer" aria-label="Mở địa chỉ Năm Tháng Coffee trên Google Maps">
+                {STORE_ADDRESS}
+              </a>
+            </li>
             <li><Phone size={16} /><a href="tel:0900000000">0900 000 000</a></li>
             <li><Mail size={16} /><a href="mailto:hello@namthang.coffee">hello@namthang.coffee</a></li>
           </ul>
@@ -36,8 +41,16 @@ export default function Footer() {
         </section>
       </div>
       <section className="footer-location">
-        <div className="footer-location-copy"><span>GHÉ NĂM THÁNG</span><h3>Một góc quen cạnh HaUI</h3><p><MapPin size={16} /> {DEMO_ADDRESS}</p><a href={DIRECTIONS_URL} target="_blank" rel="noreferrer">Mở chỉ đường trên Google Maps <ExternalLink size={14} /></a></div>
-        <a className="footer-map" href={DIRECTIONS_URL} target="_blank" rel="noreferrer" aria-label="Mở chỉ đường đến Năm Tháng Coffee trên Google Maps"><iframe title="Bản đồ Năm Tháng Coffee" src={MAP_EMBED_URL} loading="lazy" /><span><MapPin size={17} /><b>Năm Tháng Coffee</b><small>Nhấn để xem chỉ đường</small></span></a>
+        <div className="footer-location-copy">
+          <span>GHÉ NĂM THÁNG</span>
+          <h3>Một góc quen cạnh HaUI</h3>
+          <p><MapPin size={16} /><a href={STORE_MAP_URL} target="_blank" rel="noreferrer">{STORE_ADDRESS}</a></p>
+          <a className="footer-directions" href={STORE_MAP_URL} target="_blank" rel="noreferrer">Mở chỉ đường trên Google Maps <ExternalLink size={14} /></a>
+        </div>
+        <a className="footer-map" href={STORE_MAP_URL} target="_blank" rel="noreferrer" aria-label="Mở chỉ đường đến Năm Tháng Coffee trên Google Maps">
+          <iframe title="Bản đồ chỉ đường đến Năm Tháng Coffee" src={STORE_MAP_EMBED_URL} loading="lazy" referrerPolicy="no-referrer-when-downgrade" aria-hidden="true" />
+          <div className="footer-map-label"><MapPin size={17} /><b>Năm Tháng Coffee</b><small>Nhấn để xem chỉ đường</small></div>
+        </a>
       </section>
       <div className="footer-bottom"><span>© {new Date().getFullYear()} Năm Tháng Coffee. All rights reserved.</span><span><Link to="/chinh-sach-doi-tra">Chính sách đổi trả</Link> · <span>Điều khoản sử dụng</span></span></div>
     </footer>

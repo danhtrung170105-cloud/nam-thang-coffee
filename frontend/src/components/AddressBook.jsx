@@ -5,6 +5,7 @@ import { locateCurrentAddress } from '../lib/geolocation';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import Loading from './Loading';
+import { useLanguage } from '../lib/useLanguage';
 import './address-book.css';
 
 const EMPTY_FORM = { label: '', recipientName: '', phone: '', addressLine: '', isDefault: false };
@@ -17,9 +18,13 @@ function AddressFormModal({ initial, isOnlyAddress, onClose, onSaved }) {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
   const isEditingDefault = Boolean(initial?.isDefault);
+  const english = useLanguage() === 'en';
   const lockDefault = isOnlyAddress || isEditingDefault;
 
-  const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const update = (key) => (e) => {
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+    if (error) setError('');
+  };
 
   const useCurrentLocation = async () => {
     setError('');
@@ -70,11 +75,11 @@ function AddressFormModal({ initial, isOnlyAddress, onClose, onSaved }) {
     <div className="modal-backdrop" onMouseDown={onClose}>
       <div className="modal address-form-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-header">
-          <h2>{initial?.id ? 'Sửa địa chỉ' : 'Thêm địa chỉ mới'}</h2>
+          <h2>{initial?.id ? (english ? 'Edit address' : 'Sửa địa chỉ') : (english ? 'Add new address' : 'Thêm địa chỉ mới')}</h2>
           <button type="button" className="round" onClick={onClose} aria-label="Đóng"><X size={16} /></button>
         </div>
-        <form onSubmit={submit} className="address-form">
-          {error && <div className="form-error">{error}</div>}
+        <form onSubmit={submit} className="address-form" noValidate>
+          {error && <div id="address-form-feedback" className="form-error" role="alert" aria-live="polite">{error}</div>}
           <div className="field">
             <label>Nhãn <span className="address-optional-label">(tuỳ chọn)</span></label>
             <div className="address-label-chips">
@@ -100,17 +105,17 @@ function AddressFormModal({ initial, isOnlyAddress, onClose, onSaved }) {
           </div>
           <div className="field">
             <label>Số điện thoại</label>
-            <span className="clearable-wrap"><input type="tel" value={form.phone} onChange={update('phone')} placeholder="VD: 0901234567" required pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" title="Nhập số điện thoại Việt Nam, ví dụ 0901234567" />{form.phone && (
+            <span className="clearable-wrap"><input type="tel" inputMode="tel" value={form.phone} onChange={update('phone')} placeholder="VD: 0901234567" required aria-invalid={Boolean(error && !/^(?:\\+84|0)(?:3|5|7|8|9)\\d{8}$/.test(form.phone.trim()))} aria-describedby={error ? 'address-form-feedback' : undefined} />{form.phone && (
   <button type="button" className="input-clear-btn" onClick={() => update('phone')({ target: { value: '' } })} aria-label="Xóa" tabIndex={-1}>
     <X size={13} />
   </button>
 )}</span>
           </div>
           <div className="field">
-            <label>Địa chỉ</label>
+            <label>{english ? 'Address' : 'Địa chỉ'}</label>
             <div className="auth-input auth-input-address">
               <MapPin size={18} />
-              <textarea rows={2} value={form.addressLine} onChange={update('addressLine')} placeholder="Số nhà, đường, phường/xã..." maxLength={500} required />{form.addressLine && (
+              <textarea rows={2} value={form.addressLine} onChange={update('addressLine')} placeholder={english ? 'House number, street, ward/commune...' : 'Số nhà, đường, phường/xã...'} maxLength={500} required />{form.addressLine && (
   <button type="button" className="input-clear-btn" style={{ alignSelf: 'flex-start', marginTop: 2 }} onClick={() => update('addressLine')({ target: { value: '' } })} aria-label="Xóa địa chỉ" tabIndex={-1}>
     <X size={13} />
   </button>
@@ -118,7 +123,7 @@ function AddressFormModal({ initial, isOnlyAddress, onClose, onSaved }) {
             </div>
             <button type="button" className="auth-location-btn" onClick={useCurrentLocation} disabled={locating}>
               {locating ? <LoaderCircle size={15} className="spin" /> : <LocateFixed size={15} />}
-              {locating ? 'Đang xác định vị trí...' : 'Dùng vị trí hiện tại'}
+              {locating ? (english ? 'Finding your location...' : 'Đang xác định vị trí...') : (english ? 'Use current location' : 'Dùng vị trí hiện tại')}
             </button>
           </div>
           <label className="address-default-check">
@@ -143,6 +148,7 @@ export default function AddressBook() {
   const [addresses, setAddresses] = useState(null);
   const [modalTarget, setModalTarget] = useState(null); // null = đóng, {} = thêm mới, {...} = sửa
   const [busyId, setBusyId] = useState(null);
+  const english = useLanguage() === 'en';
 
   const load = () => {
     api.get('/auth/addresses').then(setAddresses).catch(() => setAddresses([]));
@@ -196,13 +202,13 @@ export default function AddressBook() {
   return (
     <div className="panel address-book">
       <div className="address-book-head">
-        <h2><MapPin size={18} /> Sổ địa chỉ</h2>
+        <h2><MapPin size={18} /> {english ? 'Address book' : 'Sổ địa chỉ'}</h2>
         <button type="button" className="btn dark address-book-add" onClick={() => setModalTarget({})}>
-          <Plus size={15} /> Thêm địa chỉ mới
+          <Plus size={15} /> {english ? 'Add address' : 'Thêm địa chỉ mới'}
         </button>
       </div>
       {addresses.length === 0 ? (
-        <p className="empty">Bạn chưa lưu địa chỉ nào. Thêm địa chỉ để đặt giao hàng nhanh hơn ở những lần sau.</p>
+        <p className="empty">{english ? 'You have not saved an address yet. Add one to make future deliveries faster.' : 'Bạn chưa lưu địa chỉ nào. Thêm địa chỉ để đặt giao hàng nhanh hơn ở những lần sau.'}</p>
       ) : (
         <div className="address-list">
           {addresses.map((address) => (

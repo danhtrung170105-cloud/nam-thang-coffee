@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Coffee, Eye, EyeOff, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, CircleOff, Coffee, Eye, EyeOff, ImagePlus, LoaderCircle, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -10,6 +10,7 @@ import { formatVnd } from '../../lib/format';
 import { MANAGER_NAV } from './nav';
 
 const emptyForm = { name: '', description: '', imageUrl: '', categoryId: '', basePrice: '', available: true, sizes: [] };
+const nonNegativeValue = (value) => (value === '' ? '' : Math.max(0, Number(value) || 0));
 
 export default function MenuManagement() {
   const [categories, setCategories] = useState([]);
@@ -25,6 +26,8 @@ export default function MenuManagement() {
   // xong màn hình đứng im, dễ tưởng bấm chưa trúng và bấm lặp lại nhiều lần.
   const [submitting, setSubmitting] = useState(false);
   const [outOfStockIds, setOutOfStockIds] = useState(new Set());
+  const [productQuery, setProductQuery] = useState('');
+  const [imageDragging, setImageDragging] = useState(false);
   const { push } = useToast();
   const confirm = useConfirm();
 
@@ -45,6 +48,7 @@ export default function MenuManagement() {
 
   const openCreate = () => {
     setForm({ ...emptyForm, categoryId: categories[0]?.id || '' });
+    setImageDragging(false);
     setEditing('new');
   };
 
@@ -58,12 +62,43 @@ export default function MenuManagement() {
       available: p.available,
       sizes: p.sizes || [],
     });
+    setImageDragging(false);
     setEditing(p.id);
+  };
+
+  const useProductImage = (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      push('Vui lòng chọn một tệp ảnh hợp lệ.', 'error');
+      return;
+    }
+    // Ảnh được lưu cùng dữ liệu món để dùng ổn định trên Docker/Render. Giới hạn trước
+    // khi chuyển sang data URL để không làm request lưu món quá lớn.
+    if (file.size > 900 * 1024) {
+      push('Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn 900 KB.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      setForm((current) => ({ ...current, imageUrl: reader.result }));
+      push('Đã chọn ảnh cho món. Bấm “Lưu món” để cập nhật.', 'success');
+    };
+    reader.onerror = () => push('Không thể đọc ảnh này. Vui lòng thử ảnh khác.', 'error');
+    reader.readAsDataURL(file);
   };
 
   const saveProduct = async () => {
     if (!form.name.trim() || form.basePrice === '') {
       push('Nhập tên món và giá bán trước khi lưu.', 'error');
+      return;
+    }
+    if (Number(form.basePrice) < 0) {
+      push('Giá bán không thể là số âm.', 'error');
+      return;
+    }
+    if (form.sizes.some((size) => Number(size.priceDelta || 0) < 0)) {
+      push('Phụ thu của size không thể là số âm.', 'error');
       return;
     }
     const payload = {
@@ -169,6 +204,10 @@ export default function MenuManagement() {
       push('Nhập tên và giá topping trước khi thêm.', 'error');
       return;
     }
+    if (Number(newTopping.price) < 0) {
+      push('Giá topping không thể là số âm.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       await api.post('/toppings', { name: newTopping.name.trim(), price: Number(newTopping.price), available: true });
@@ -196,6 +235,10 @@ export default function MenuManagement() {
 
   const saveTopping = async () => {
     if (!editingTopping?.name.trim()) return;
+    if (Number(editingTopping.price) < 0) {
+      push('Giá topping không thể là số âm.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       await api.patch(`/toppings/${editingTopping.id}`, {
@@ -227,7 +270,8 @@ export default function MenuManagement() {
   };
 
   const updateSizeRow = (idx, key, value) => {
-    setForm((f) => ({ ...f, sizes: f.sizes.map((s, i) => (i === idx ? { ...s, [key]: value } : s)) }));
+    const nextValue = key === 'priceDelta' ? nonNegativeValue(value) : value;
+    setForm((f) => ({ ...f, sizes: f.sizes.map((s, i) => (i === idx ? { ...s, [key]: nextValue } : s)) }));
   };
   const addSizeRow = () => setForm((f) => ({ ...f, sizes: [...f.sizes, { label: '', priceDelta: 0, isDefault: f.sizes.length === 0 }] }));
   const removeSizeRow = async (idx) => {
@@ -235,21 +279,44 @@ export default function MenuManagement() {
     setForm((f) => ({ ...f, sizes: f.sizes.filter((_, i) => i !== idx) }));
   };
 
+  const visibleProducts = (products || []).filter((product) => {
+    const term = productQuery.trim().toLocaleLowerCase('vi-VN');
+    if (!term) return true;
+    return [product.name, product.category?.name]
+      .filter(Boolean)
+      .some((value) => value.toLocaleLowerCase('vi-VN').includes(term));
+  });
+
   return (
     <StaffShell navItems={MANAGER_NAV}>
       <div className="work-top">
         <div>
           <h1>Quản lý thực đơn</h1>
-          <p>Danh mục, món, size và topping.</p>
         </div>
       </div>
 
       <div className="admin-grid" style={{ marginTop: 20 }}>
         <div className="panel">
-          <div className="toolbar">
+          <div className="toolbar menu-products-toolbar">
             <h2>
               <Coffee size={18} /> Danh sách món
             </h2>
+          </div>
+          <div className="menu-product-controls">
+          <div className="list-search menu-product-search">
+            <Search size={15} />
+            <input
+              placeholder="Tìm theo tên món hoặc danh mục..."
+              value={productQuery}
+              onChange={(event) => setProductQuery(event.target.value)}
+              aria-label="Tìm món"
+            />
+            {productQuery && (
+              <button type="button" className="input-clear-btn" onClick={() => setProductQuery('')} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
+                <X size={13} />
+              </button>
+            )}
+          </div>
             <button className="btn dark" onClick={openCreate} disabled={submitting}>
               <Plus size={14} /> Thêm món
             </button>
@@ -269,22 +336,26 @@ export default function MenuManagement() {
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((p) => (
+                  {visibleProducts.map((p) => {
+                    const automaticallySoldOut = outOfStockIds.has(p.id);
+                    const soldOut = !p.available || automaticallySoldOut;
+                    return (
                     <tr key={p.id}>
                       <td>{p.name}</td>
                       <td>{p.category?.name}</td>
                       <td>{formatVnd(p.basePrice)}</td>
                       <td>
-                        <button className={`btn ${p.available ? '' : 'danger'}`} onClick={() => toggleAvailable(p)} disabled={submitting} title={p.available ? 'Ẩn món này khỏi thực đơn khách' : 'Đưa món trở lại thực đơn khách'}>
-                          {p.available ? <><EyeOff size={13} /> Đánh dấu hết hàng</> : <><Eye size={13} /> Bán lại</>}
-                        </button>
-                        {p.available && outOfStockIds.has(p.id) && (
-                          <span className="catalog-availability sold-out" style={{ marginLeft: 6 }} title="Tồn kho nguyên liệu hiện không đủ pha 1 phần nên món đang tự ẩn khỏi thực đơn khách, dù bạn chưa tắt tay. Kiểm tra lại tồn kho ở trang Quản lý kho nếu thấy sai.">
-                            Hết nguyên liệu (tự động)
+                        <div className="menu-product-stock">
+                          <span className={`catalog-availability${soldOut ? ' sold-out' : ''}`}>
+                            {soldOut ? <CircleOff size={13} /> : <Check size={13} />}
+                            {soldOut ? 'Hết hàng' : 'Đang bán'}
                           </span>
-                        )}
+                        </div>
                       </td>
                       <td style={{ display: 'flex', gap: 6 }}>
+                        <button className="btn soft menu-availability-action" onClick={() => toggleAvailable(p)} disabled={submitting} title={p.available ? 'Tạm ngừng bán món này' : 'Mở bán lại khi món đã sẵn sàng'}>
+                          {p.available ? <><EyeOff size={13} /> Tạm ngừng</> : <><Eye size={13} /> Mở bán</>}
+                        </button>
                         <button className="round" onClick={() => openEdit(p)} disabled={submitting}>
                           <Pencil size={14} />
                         </button>
@@ -293,7 +364,11 @@ export default function MenuManagement() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
+                  {visibleProducts.length === 0 && (
+                    <tr><td colSpan="5" className="menu-product-empty">Không tìm thấy món phù hợp.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -313,7 +388,7 @@ export default function MenuManagement() {
     <X size={13} />
   </button>
 )}</span>
-                      <input aria-label="Thứ tự danh mục" type="number" value={editingCategory.sortOrder} onChange={(e) => setEditingCategory((item) => ({ ...item, sortOrder: e.target.value }))} />
+                      <input aria-label="Thứ tự danh mục" type="number" min="0" value={editingCategory.sortOrder} onChange={(e) => setEditingCategory((item) => ({ ...item, sortOrder: nonNegativeValue(e.target.value) }))} />
                     </div>
                   ) : c.name}
                 </div>
@@ -347,7 +422,7 @@ export default function MenuManagement() {
     <X size={13} />
   </button>
 )}</span>
-                      <input aria-label="Giá topping" type="number" value={editingTopping.price} onChange={(e) => setEditingTopping((item) => ({ ...item, price: e.target.value }))} />
+                      <input aria-label="Giá topping" type="number" min="0" value={editingTopping.price} onChange={(e) => setEditingTopping((item) => ({ ...item, price: nonNegativeValue(e.target.value) }))} />
                     </div>
                   ) : <>{t.name} <small>{formatVnd(t.price)}</small></>}
                 </div>
@@ -363,7 +438,7 @@ export default function MenuManagement() {
     <X size={13} />
   </button>
 )}
-              <input type="number" min="0" placeholder="Giá (đ)" style={{ width: 105 }} value={newTopping.price} onChange={(e) => setNewTopping((f) => ({ ...f, price: e.target.value }))} />
+              <input type="number" min="0" placeholder="Giá (đ)" style={{ width: 105 }} value={newTopping.price} onChange={(e) => setNewTopping((f) => ({ ...f, price: nonNegativeValue(e.target.value) }))} />
               <button className="btn dark" onClick={addTopping} disabled={submitting}>
                 {submitting ? <LoaderCircle className="spin" size={14} /> : 'Thêm'}
               </button>
@@ -401,32 +476,47 @@ export default function MenuManagement() {
             </div>
             <div className="field">
               <label>Giá cơ bản (đ)</label>
-              <input type="number" min="0" value={form.basePrice} placeholder="Ví dụ: 29000" onChange={(e) => setForm((f) => ({ ...f, basePrice: e.target.value }))} />
+              <input type="number" min="0" step="1000" value={form.basePrice} placeholder="Ví dụ: 29000" onChange={(e) => setForm((f) => ({ ...f, basePrice: nonNegativeValue(e.target.value) }))} />
             </div>
             <div className="field">
               <label>Mô tả</label>
               <textarea rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
             </div>
             <div className="field">
-              <label>Đường dẫn ảnh (tuỳ chọn)</label>
-              <span className="clearable-wrap"><input value={form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} />{form.imageUrl && (
-  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))} aria-label="Xóa" tabIndex={-1}>
-    <X size={13} />
-  </button>
-)}</span>
+              <label>Ảnh món (tuỳ chọn)</label>
+              <label
+                className={`product-image-dropzone${imageDragging ? ' is-dragging' : ''}${form.imageUrl ? ' has-image' : ''}`}
+                onDragEnter={() => setImageDragging(true)}
+                onDragOver={(event) => { event.preventDefault(); setImageDragging(true); }}
+                onDragLeave={() => setImageDragging(false)}
+                onDrop={(event) => { event.preventDefault(); setImageDragging(false); useProductImage(event.dataTransfer.files?.[0]); }}
+              >
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" onChange={(event) => useProductImage(event.target.files?.[0])} />
+                {form.imageUrl ? <img src={form.imageUrl} alt="Xem trước ảnh món" /> : <ImagePlus size={22} />}
+                <span>{form.imageUrl ? 'Bấm hoặc kéo ảnh khác vào để thay' : 'Kéo ảnh vào đây hoặc bấm để chọn'}</span>
+                <small>PNG, JPG, WEBP, GIF hoặc SVG · tối đa 900 KB</small>
+              </label>
+              <div className="product-image-url-row">
+                <span className="clearable-wrap"><input value={form.imageUrl.startsWith('data:') ? '' : form.imageUrl} onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))} placeholder="Hoặc dán đường dẫn ảnh, ví dụ /img/menu/banh-flan.svg" />{form.imageUrl && (
+                  <button type="button" className="input-clear-btn" onClick={() => setForm((f) => ({ ...f, imageUrl: '' }))} aria-label="Xóa ảnh" tabIndex={-1}>
+                    <X size={13} />
+                  </button>
+                )}</span>
+                <Upload size={15} aria-hidden="true" />
+              </div>
             </div>
 
             <div className="option-group">
               <h4>Size (tuỳ chọn)</h4>
               {form.sizes.map((s, idx) => (
-                <div key={idx} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                  <input placeholder="Tên size" value={s.label} onChange={(e) => updateSizeRow(idx, 'label', e.target.value)} style={{ width: 90 }} />{s.label && (
-  <button type="button" className="input-clear-btn" onClick={() => updateSizeRow(idx, 'label', '')} aria-label="Xóa" tabIndex={-1}>
-    <X size={13} />
-  </button>
-)}
-                  <input type="number" placeholder="+ giá" value={s.priceDelta} onChange={(e) => updateSizeRow(idx, 'priceDelta', e.target.value)} style={{ width: 90 }} />
-                  <button className="round danger" onClick={() => removeSizeRow(idx)}>
+                <div className="menu-size-row" key={idx}>
+                  <label><span>Tên size</span><input placeholder="VD: L" value={s.label} onChange={(e) => updateSizeRow(idx, 'label', e.target.value)} />{s.label && (
+                    <button type="button" className="input-clear-btn" onClick={(event) => { event.preventDefault(); updateSizeRow(idx, 'label', ''); }} aria-label="Xóa" tabIndex={-1}>
+                      <X size={13} />
+                    </button>
+                  )}</label>
+                  <label><span>Phụ thu (đ)</span><input type="number" min="0" step="1000" placeholder="VD: 8.000" value={s.priceDelta} onChange={(e) => updateSizeRow(idx, 'priceDelta', e.target.value)} /></label>
+                  <button className="round danger menu-size-remove" title="Xóa size" onClick={() => removeSizeRow(idx)}>
                     <Trash2 size={13} />
                   </button>
                 </div>

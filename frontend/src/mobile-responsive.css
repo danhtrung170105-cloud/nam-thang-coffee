@@ -96,3 +96,85 @@
 @media (max-width: 390px) {
   .staff-side a, .staff-side button.nav-btn { padding: 9px 8px !important; font-size: 10px !important; }
 }
+
+/* Giữ mỗi vùng trong cột của nó; logo không đè lên các nút khi màn hình hẹp. */
+@media (max-width: 820px) {
+  .customer-head { height: auto !important; grid-template-columns: minmax(0, 1fr) auto !important; }
+  .customer-head .brand.brand-footer-logo { width: 100% !important; min-width: 0 !important; gap: 6px; overflow: hidden; }
+  .customer-head .brand.brand-footer-logo .customer-brand-wordmark { min-width: 0; }
+  .customer-head .customer-brand-wordmark b { font-size: clamp(15px, 3.4vw, 23px); letter-spacing: -.04em; }
+  .customer-head .customer-brand-wordmark small { font-size: 6px; letter-spacing: .06em; }
+  .customer-head .head-actions { flex-shrink: 0; gap: 6px; }
+  .customer-head .account-entry, .customer-head .account-menu-trigger { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .customer-head .account-entry > span, .customer-head .account-menu-trigger > span { display: none; }
+  .customer-head .account-entry > svg { flex: none; }
+  .customer-head .mobile-menu-toggle, .customer-head .customer-bag { width: 44px; height: 44px; min-height: 44px; }
+  .customer-head .brand.brand-footer-logo > svg.brand-logo { height: 43px !important; }
+  .customer-head .customer-search { min-width: 0; }
+  .menu-layout > *, .products > *, .admin-grid > *, .work-area { min-width: 0; }
+  .menu-layout > aside { grid-template-columns: minmax(0, 1fr); }
+  .checkout-summary { width: 100%; min-width: 0; }
+  .checkout-summary .cart-title { flex-wrap: wrap; }
+  .checkout-summary .cart-title > div:first-child { min-width: 0; }
+  .checkout-summary .payment-methods-heading { flex-wrap: wrap; }
+  .checkout-summary .promo-box > svg { flex: none; }
+  .checkout-summary .promo-box input { width: 0; flex: 1 1 0; }
+  .menu-page .product { grid-template-columns: 72px minmax(0, 1fr) 44px; gap: 10px; padding: 12px; }
+  .menu-page .product-img { width: 72px; height: 72px; }
+  .menu-page .product .round { width: 44px; height: 44px; }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-width: 0; max-width: 100%; font-size: 16px !important; }
+  .modal, .inventory-dialog, .menu-table-picker { width: 100%; max-width: 100%; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+  .modal-backdrop, .inventory-dialog-backdrop { padding: 12px; }
+  .work-top, .section-head, .dashboard-section-heading, .inventory-history-head { flex-wrap: wrap; }
+  .work-area .panel { min-width: 0; }
+  /* Thanh tiện ích nằm ngang ở đáy, không chiếm một cột dọc cạnh danh sách món. */
+  .toast-wrap { bottom: calc(82px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 480px) {
+  .customer-head { gap: 8px !important; }
+  .customer-head .customer-brand-wordmark b { font-size: 16px; }
+  .customer-head .brand.brand-footer-logo > svg.brand-logo { height: 38px !important; }
+  .work-area { padding-right: 12px !important; padding-left: 12px !important; }
+  .staff-topbar { margin-right: -12px; margin-left: -12px; padding-right: 12px; padding-left: 12px; }
+  .staff-app .panel { padding: 15px; }
+  .staff-app .work-top h1 { font-size: 25px; overflow-wrap: anywhere; }
+  .reservation-login-required { margin: 24px auto; padding: 24px 16px; }
+  .reservation-login-required h1 { font-size: 27px; }
+  .cart-item { min-width: 0; }
+  .cart-shop-page .panel > .row { flex-wrap: wrap; }
+  .cart-shop-page .panel > .row > .grow { flex: 1 1 100%; }
+  .promotion-item { flex-wrap: wrap; }
+  .promotion-item-main { flex: 1 1 calc(100% - 50px); }
+  .promotion-item-main > b { overflow-wrap: anywhere; }
+  .promotion-item-actions { width: 100%; flex-direction: row; justify-content: flex-end; }
+  .cashier-columns, .barista-columns { margin-right: -12px; }
+}
+
+@media (min-width: 821px) and (max-width: 900px) {
+  .menu-page .products { padding-right: 70px; }
+}
+
+/* Tiêu đề và nút thêm món dùng chung một đường căn giữa. */
+.menu-products-toolbar > h2 { margin: 0; }
+.menu-product-controls { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+.staff-app .menu-product-controls .menu-product-search { flex:1; min-width:0; width:auto; margin:0; }
+.staff-app .menu-product-controls > .btn { flex:none; height:46px; min-height:46px; white-space:nowrap; }
+@media(max-width:560px){.menu-product-controls{flex-wrap:wrap}.staff-app .menu-product-controls .menu-product-search{flex-basis:100%}.menu-product-controls>.btn{width:100%;justify-content:center}}
+
+.table-card-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; align-items: center; gap: 6px; margin-top: 10px; }
+.staff-app .table-card-actions > .btn, .staff-app .table-card-actions > .round { display: flex; align-items: center; justify-content: center; gap: 4px; height: 36px; min-height: 36px; min-width: 0; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 1; white-space: nowrap; }
+.table-card-actions > .round { width: 36px; }
+.table-card-actions svg { flex: none; }
+
+/* Các nút thao tác đầu trang dùng chung kích thước và khoảng cách. */
+.customer-head .head-actions{gap:10px;padding-left:0}
+.customer-head .head-actions .mobile-menu-toggle,
+.customer-head .head-actions .account-menu-trigger,
+.customer-head .head-actions .account-entry,
+.customer-head .head-actions .customer-bag{box-sizing:border-box;flex:0 0 46px;width:46px;min-width:46px;height:46px;min-height:46px;margin:0;padding:0;align-items:center;justify-content:center;border-radius:12px}
+.customer-head .head-actions .account-menu-trigger>span,
+.customer-head .head-actions .account-entry>span{display:none}
+.customer-head .head-actions .account-entry{background:#f5eee8}
+.customer-head .head-actions .account-entry>svg{width:20px;height:20px;padding:0;border:0;color:#654536}
+.customer-head .head-actions .account-menu-trigger .account-initial{display:block;max-width:none;overflow:visible;font-family:var(--sans);font-size:19px;font-weight:800;line-height:1;color:inherit}

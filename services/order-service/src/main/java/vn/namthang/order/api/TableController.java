@@ -98,11 +98,14 @@ public class TableController {
   @PostMapping
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public DiningTable create(@RequestBody DiningTable body) {
+    if (body.capacity < 1) throw new IllegalArgumentException("Sức chứa của bàn phải từ 1 người trở lên");
     if (body.qrToken == null || body.qrToken.isBlank()) {
       body.qrToken = UUID.randomUUID().toString().substring(0, 8);
     }
     body.id = null;
-    return repo.save(body);
+    DiningTable table = repo.save(body);
+    events.tableChanged(table);
+    return table;
   }
 
   @PatchMapping("/{id}")
@@ -110,6 +113,7 @@ public class TableController {
   public DiningTable update(@PathVariable Long id, @RequestBody DiningTable body) {
     DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
     if (body.name != null) table.name = body.name;
+    if (body.capacity < 0) throw new IllegalArgumentException("Sức chứa của bàn không thể là số âm");
     if (body.capacity > 0) table.capacity = body.capacity;
     if (body.status != null) table.status = body.status;
     repo.save(table);
@@ -127,9 +131,27 @@ public class TableController {
     return table;
   }
 
+  @PostMapping("/{id}/depart")
+  @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
+  public DiningTable depart(@PathVariable Long id) {
+    DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
+    if (table.status != TableStatus.OCCUPIED && table.status != TableStatus.PAYMENT_PENDING) {
+      throw new IllegalStateException("Bàn không ở trạng thái đang sử dụng");
+    }
+    if (orders.findFirstByTable_IdAndStatusIn(id, ACTIVE_STATUSES).isPresent()) {
+      throw new IllegalStateException("Vui lòng thanh toán và hoàn tất các đơn của bàn trước khi xác nhận khách rời bàn");
+    }
+    table.status = TableStatus.CLEANING;
+    repo.save(table);
+    events.tableChanged(table);
+    return table;
+  }
+
   @DeleteMapping("/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public void delete(@PathVariable Long id) {
+    DiningTable table = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn"));
     repo.deleteById(id);
+    events.tableChanged(table);
   }
 }

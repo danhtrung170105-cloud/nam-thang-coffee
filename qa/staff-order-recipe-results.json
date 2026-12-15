@@ -1,0 +1,158 @@
+{
+  "date": "2026-12-15T04:11:28.486Z",
+  "results": [
+    {
+      "name": "owner login",
+      "pass": true
+    },
+    {
+      "name": "customer login",
+      "pass": true
+    },
+    {
+      "name": "anonymous blocked from staff flow",
+      "pass": true
+    },
+    {
+      "name": "customer blocked from staff flow",
+      "pass": true
+    },
+    {
+      "name": "create preserves 0.29",
+      "pass": true
+    },
+    {
+      "name": "create rejects 0",
+      "pass": true
+    },
+    {
+      "name": "update rejects 0",
+      "pass": true
+    },
+    {
+      "name": "create rejects -1",
+      "pass": true
+    },
+    {
+      "name": "update rejects -1",
+      "pass": true
+    },
+    {
+      "name": "create rejects 0.0001",
+      "pass": true
+    },
+    {
+      "name": "update rejects 0.0001",
+      "pass": true
+    },
+    {
+      "name": "create rejects 0.009",
+      "pass": true
+    },
+    {
+      "name": "update rejects 0.009",
+      "pass": true
+    },
+    {
+      "name": "create rejects 0.011",
+      "pass": true
+    },
+    {
+      "name": "update rejects 0.011",
+      "pass": true
+    },
+    {
+      "name": "create rejects 1.234",
+      "pass": true
+    },
+    {
+      "name": "update rejects 1.234",
+      "pass": true
+    },
+    {
+      "name": "rejected updates leave stored quantity unchanged",
+      "pass": true
+    },
+    {
+      "name": "update preserves 0.01",
+      "pass": true
+    },
+    {
+      "name": "temporary recipe removed",
+      "pass": true
+    },
+    {
+      "name": "temporary table created",
+      "pass": true
+    },
+    {
+      "name": "staff points / online payment rejected {\"redeemPoints\":10}",
+      "pass": true
+    },
+    {
+      "name": "staff points / online payment rejected {\"paymentMethod\":\"VNPAY\"}",
+      "pass": true
+    },
+    {
+      "name": "staff order created",
+      "pass": true
+    },
+    {
+      "name": "guest has no customer account; creator recorded",
+      "pass": true
+    },
+    {
+      "name": "sugar and ice preserved",
+      "pass": true
+    },
+    {
+      "name": "table occupied",
+      "pass": true
+    },
+    {
+      "name": "absent from employee purchase history",
+      "pass": true
+    },
+    {
+      "name": "prepayment keeps kitchen status and table occupied",
+      "pass": true
+    },
+    {
+      "name": "cannot depart with unfinished bill",
+      "pass": true
+    },
+    {
+      "name": "paid order continues kitchen CONFIRMED",
+      "pass": true
+    },
+    {
+      "name": "paid order continues kitchen PREPARING",
+      "pass": true
+    },
+    {
+      "name": "paid order continues kitchen READY",
+      "pass": true
+    },
+    {
+      "name": "served prepaid table stays occupied",
+      "pass": true
+    },
+    {
+      "name": "finished paid bill leaves table occupied",
+      "pass": true
+    },
+    {
+      "name": "no double payment record",
+      "pass": true
+    },
+    {
+      "name": "explicit departure starts cleaning",
+      "pass": true
+    },
+    {
+      "name": "cleaning completion opens table",
+      "pass": true
+    }
+  ],
+  "cleaned": true
+}

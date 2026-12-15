@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { useLanguage } from '../lib/useLanguage';
 
 // MỚI (đơn giản hoá luồng gọi món→thanh toán): thanh 2 bước "Gọi món → Thanh toán" hiển thị
 // ở đầu trang Thực đơn và trang Xác nhận đặt món, giúp khách luôn biết đang ở bước nào — mẫu
@@ -12,6 +13,7 @@ const STEPS = [
 ];
 
 export default function OrderFlowSteps({ current }) {
+  const english = useLanguage() === 'en';
   const currentIndex = STEPS.findIndex((step) => step.key === current);
   return (
     <ol className="order-flow-steps" aria-label="Các bước gọi món">
@@ -22,7 +24,7 @@ export default function OrderFlowSteps({ current }) {
             <span className="order-flow-step-dot" aria-hidden="true">
               {state === 'done' ? <Check size={13} /> : index + 1}
             </span>
-            <span className="order-flow-step-label">{step.label}</span>
+            <span className="order-flow-step-label">{english ? (step.key === 'menu' ? 'Order' : 'Checkout') : step.label}</span>
           </li>
         );
       })}

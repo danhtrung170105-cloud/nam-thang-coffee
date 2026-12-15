@@ -51,4 +51,4 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn --batch-mode --no-transfer-progress -DskipTests package
+      - run: mvn --batch-mode --no-transfer-progress verify

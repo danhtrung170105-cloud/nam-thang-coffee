@@ -1,6 +1,35 @@
 // Định vị trình duyệt + tra ngược toạ độ sang địa chỉ đọc được, kiểu "dùng vị trí hiện tại"
 // trên Google Maps/Shopee — dùng chung cho form Đăng ký và Sổ địa chỉ (Thông tin & cài đặt).
-// Dùng Nominatim (OpenStreetMap), miễn phí và không cần khoá API, phù hợp quy mô đồ án.
+// Ưu tiên Nominatim (OpenStreetMap). Nếu dịch vụ này tạm chặn/chậm, dùng BigDataCloud
+// client-side reverse geocoding làm dự phòng. Cả hai chỉ nhận toạ độ thật do khách cấp quyền.
+const readableFallbackAddress = (data) => {
+  const parts = [data?.locality, data?.city, data?.principalSubdivision, data?.countryName]
+    .filter(Boolean)
+    .filter((value, index, list) => list.findIndex((item) => item.toLowerCase() === value.toLowerCase()) === index);
+  return parts.join(', ');
+};
+
+async function reverseGeocode(latitude, longitude, lang) {
+  const nominatim = await fetch(
+    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${latitude}&lon=${longitude}&accept-language=${lang}`,
+  );
+  if (nominatim.ok) {
+    const data = await nominatim.json();
+    if (data?.display_name) return data.display_name;
+  }
+  throw new Error('nominatim unavailable');
+}
+
+async function reverseGeocodeFallback(latitude, longitude) {
+  const response = await fetch(
+    `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=vi`,
+  );
+  if (!response.ok) throw new Error('fallback unavailable');
+  const address = readableFallbackAddress(await response.json());
+  if (!address) throw new Error('fallback empty');
+  return address;
+}
+
 export function locateCurrentAddress({ lang = 'vi' } = {}) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
@@ -11,16 +40,14 @@ export function locateCurrentAddress({ lang = 'vi' } = {}) {
       async (position) => {
         const { latitude, longitude } = position.coords;
         try {
-          const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=${lang}`);
-          if (!response.ok) throw new Error('reverse-geocode failed');
-          const data = await response.json();
-          if (!data?.display_name) throw new Error('reverse-geocode empty');
-          resolve(data.display_name);
+          try {
+            resolve(await reverseGeocode(latitude, longitude, lang));
+          } catch {
+            // Nominatim có thể giới hạn request hoặc mất kết nối; chỉ dùng dự phòng khi cần.
+            resolve(await reverseGeocodeFallback(latitude, longitude));
+          }
         } catch {
-          // Không tra được địa chỉ dạng chữ (mất mạng/API chặn/không có kết quả) — không được
-          // âm thầm điền toạ độ thô vào ô địa chỉ như một địa chỉ hợp lệ, vì khách thường không
-          // để ý và lưu luôn, khiến người giao hàng nhận được "21.05, 105.73" thay vì địa chỉ
-          // đọc được. Báo lỗi để khách biết và tự gõ địa chỉ thay vào đó.
+          // Không tự điền toạ độ thô vì đó không phải một địa chỉ giao hàng đủ rõ ràng.
           reject(new Error(lang === 'en'
             ? 'Could not determine a readable address for your location. Please type your address instead.'
             : 'Không xác định được địa chỉ dạng chữ từ vị trí của bạn. Vui lòng nhập địa chỉ thủ công.'));

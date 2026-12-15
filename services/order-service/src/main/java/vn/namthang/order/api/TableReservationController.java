@@ -57,13 +57,17 @@ public class TableReservationController {
   private final DiningTableRepository tables;
   private final OrderRepository orders;
   private final OrderEventsProducer events;
+  private final vn.namthang.order.service.ReservationPolicy policy;
+  private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   public TableReservationController(TableReservationRepository reservations, DiningTableRepository tables,
-      OrderRepository orders, OrderEventsProducer events) {
+      OrderRepository orders, OrderEventsProducer events, vn.namthang.order.service.ReservationPolicy policy, org.springframework.jdbc.core.JdbcTemplate jdbc) {
     this.reservations = reservations;
     this.tables = tables;
     this.orders = orders;
     this.events = events;
+    this.policy = policy;
+    this.jdbc = jdbc;
   }
 
   public record Request(Long tableId, String name, String phone, String date, String time, int durationHours,
@@ -91,6 +95,7 @@ public class TableReservationController {
   public List<TableCandidate> searchTables(@RequestParam String date, @RequestParam String time,
       @RequestParam(defaultValue = "1") int durationHours, @RequestParam(defaultValue = "1") int guests) {
     LocalDateTime start = parseDateTime(date, time);
+    policy.validate(start, durationHours, guests);
     LocalDateTime end = start.plusHours(clampDuration(durationHours));
     return candidateTables(null, start, end, guests);
   }
@@ -119,8 +124,8 @@ public class TableReservationController {
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
     Long customerId = requireSignedIn(principal);
-    ensureCustomerIsNotDining(customerId, body.currentTableCode());
-    ensureNoActiveReservation(customerId);
+    lockCustomer(customerId);
+    ensureCustomerSchedule(customerId, start, end, null);
     DiningTable table = validTableFor(body.tableId(), body.guests());
     ensureNoConflict(table, start, end, null);
     TableReservation r = new TableReservation();
@@ -162,12 +167,13 @@ public class TableReservationController {
   @Transactional
   @PatchMapping("/{code}")
   public Response update(@PathVariable String code, @RequestBody Request body, @AuthenticationPrincipal CurrentUser principal) {
-    ensureCustomerIsNotDining(requireSignedIn(principal), body.currentTableCode());
+    lockCustomer(requireSignedIn(principal));
     TableReservation r = editableOwnedByCustomer(code, principal);
     validate(body);
     int duration = clampDuration(body.durationHours());
     LocalDateTime start = parseDateTime(body.date(), body.time());
     LocalDateTime end = start.plusHours(duration);
+    ensureCustomerSchedule(r.customerId, start, end, r.id);
     DiningTable previousTable = r.table;
     DiningTable table = validTableFor(body.tableId(), body.guests());
     ensureNoConflict(table, start, end, r.id);
@@ -197,6 +203,7 @@ public class TableReservationController {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng nhập họ tên và số điện thoại");
     }
     r.customerName = body.name().trim();
+    validatePhone(body.phone());
     r.phone = body.phone().trim();
     r.note = body.note() == null ? "" : body.note().trim();
     r.updatedAt = Instant.now();
@@ -204,29 +211,24 @@ public class TableReservationController {
     return dto(r);
   }
 
+  @Transactional
   @DeleteMapping("/{code}")
   public Response cancel(@PathVariable String code, @AuthenticationPrincipal CurrentUser principal) {
     TableReservation r = findOwnedByCustomer(code, principal);
-    boolean wasUsing = r.status == BookingStatus.USING;
-    if (r.status == BookingStatus.CANCELLED) throw new ApiException(HttpStatus.CONFLICT, "Đặt bàn này đã được hủy");
-    if (r.status == BookingStatus.COMPLETED) {
-      throw ApiException.conflict("Không thể hủy lượt đặt bàn đã hoàn tất");
-    }
+    if (r.status != BookingStatus.CONFIRMED) throw ApiException.conflict("Chỉ có thể tự hủy lịch chưa check-in. Vui lòng liên hệ nhân viên");
     r.status = BookingStatus.CANCELLED;
     r.cancelled = true;
     r.updatedAt = Instant.now();
     reservations.save(r);
     // Nếu khách đang dùng bàn, phiên gọi món vẫn còn mở và đang giữ trạng thái OCCUPIED.
     // Chỉ hủy lịch hẹn, tuyệt đối không giải phóng nhầm bàn cho khách khác.
-    if (!wasUsing) {
-      r.table.status = TableStatus.AVAILABLE;
-      tables.save(r.table);
-    }
+    // Only cancel the appointment; preserve any live occupants of this table.
     events.tableChanged(r.table);
     return dto(r);
   }
 
   /** Khách đã tới quán — gộp CHECKED_IN + USING làm 1 bước (xem ghi chú ở BookingStatus). */
+  @Transactional
   @PostMapping("/{code}/check-in")
   @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public Response checkIn(@PathVariable String code) {
@@ -234,6 +236,17 @@ public class TableReservationController {
     if (r.status != BookingStatus.CONFIRMED) {
       throw ApiException.conflict("Chỉ có thể check-in đặt bàn đang ở trạng thái đã xác nhận");
     }
+    DiningTable liveTable = tables.findByIdForUpdate(r.table.id).orElseThrow();
+    LocalDateTime now = policy.now();
+    if (now.isBefore(r.startTime.minusMinutes(15)) || !now.isBefore(r.endTime)) {
+      throw ApiException.conflict("Chỉ check-in từ 15 phút trước giờ hẹn đến trước giờ kết thúc");
+    }
+    if (liveTable.status != TableStatus.AVAILABLE || hasActiveDineInOrder(liveTable.id)
+        || reservations.findByTable_IdAndStatusIn(liveTable.id, List.of(BookingStatus.USING, BookingStatus.CHECKED_IN))
+            .stream().anyMatch(other -> !other.id.equals(r.id))) {
+      throw ApiException.conflict("Bàn chưa trống hoặc chưa dọn. Vui lòng xử lý bàn trước khi check-in");
+    }
+    r.table = liveTable;
     r.status = BookingStatus.USING;
     r.checkedInAt = Instant.now();
     r.updatedAt = Instant.now();
@@ -245,11 +258,14 @@ public class TableReservationController {
   }
 
   /** Khách rời quán — nhân viên xác nhận hoàn tất, bàn chuyển sang dọn dẹp. */
+  @Transactional
   @PostMapping("/{code}/complete")
   @PreAuthorize("hasAnyRole('CASHIER','MANAGER','OWNER')")
   public Response complete(@PathVariable String code) {
     TableReservation r = find(code);
     if (r.status != BookingStatus.USING) throw ApiException.conflict("Đặt bàn chưa ở trạng thái đang sử dụng");
+    tables.findByIdForUpdate(r.table.id);
+    if (hasActiveDineInOrder(r.table.id)) throw ApiException.conflict("Vui lòng hoàn tất các đơn tại bàn trước khi kết thúc phiên");
     r.status = BookingStatus.COMPLETED;
     r.updatedAt = Instant.now();
     r.table.status = TableStatus.CLEANING;
@@ -271,8 +287,7 @@ public class TableReservationController {
     r.status = BookingStatus.NO_SHOW;
     r.updatedAt = Instant.now();
     reservations.save(r);
-    r.table.status = TableStatus.AVAILABLE;
-    tables.save(r.table);
+    // No-show does not change the live table state.
     events.tableChanged(r.table);
     return dto(r);
   }
@@ -297,7 +312,8 @@ public class TableReservationController {
     tables.findByIdForUpdate(r.table.id);
     LocalDateTime oldEnd = r.endTime;
     LocalDateTime newEnd = oldEnd.plusHours(EXTENSION_HOURS);
-    boolean currentTableFree = reservations.findOverlapping(r.table.id, oldEnd, newEnd, ACTIVE).stream()
+    policy.validateClosing(r.startTime, newEnd);
+    boolean currentTableFree = reservations.findOverlapping(r.table.id, oldEnd, newEnd.plusMinutes(15), ACTIVE).stream()
         .allMatch(other -> other.id.equals(r.id));
     if (currentTableFree) {
       r.endTime = newEnd;
@@ -338,6 +354,7 @@ public class TableReservationController {
     }
     LocalDateTime oldEnd = r.endTime;
     LocalDateTime newEnd = oldEnd.plusHours(EXTENSION_HOURS);
+    policy.validateClosing(r.startTime, newEnd);
     ensureNoConflict(newTable, oldEnd, newEnd, r.id);
     DiningTable oldTable = r.table;
     r.table = newTable;
@@ -433,24 +450,6 @@ public class TableReservationController {
   // lỗi — 2 đặt bàn của cùng 1 khách chiếm 2 bàn khác nhau cùng giờ, khiến cả 2 bàn đó
   // hiện "đã có khách / không phù hợp" trong bộ chọn vị trí dù thực chất là dữ liệu lỗi.
   // Chặn cứng ở đây để lỗi hiện ra ngay lúc thao tác thay vì âm thầm sinh dữ liệu trùng.
-  private void ensureNoActiveReservation(Long customerId) {
-    List<TableReservation> active = reservations.findByCustomerIdAndStatusIn(customerId, ACTIVE);
-    if (!active.isEmpty()) {
-      TableReservation existing = active.get(0);
-      throw ApiException.conflict("Bạn đang có đặt bàn " + existing.table.code + " lúc " + existing.visitTime
-          + " ngày " + existing.visitDate + " còn hiệu lực (mã " + existing.code
-          + "). Vui lòng sửa hoặc hủy đặt bàn đó trước khi đặt bàn mới.");
-    }
-  }
-
-  private void ensureCustomerIsNotDining(Long customerId, String currentTableCode) {
-    if (currentTableCode == null || currentTableCode.isBlank()) return;
-    if (orders.existsByCustomerIdAndOrderTypeAndTable_CodeIgnoreCaseAndStatusIn(
-        customerId, OrderType.DINE_IN, currentTableCode.trim(), ACTIVE_ORDER_STATUSES)) {
-      throw ApiException.conflict("Bạn đang có đơn dùng tại quán chưa hoàn tất. Vui lòng thanh toán hoặc kết thúc phiên tại bàn hiện tại trước khi đặt bàn khác.");
-    }
-  }
-
   private TableReservation editableOwnedByCustomer(String code, CurrentUser principal) {
     TableReservation r = findOwnedByCustomer(code, principal);
     if (r.status != BookingStatus.CONFIRMED) {
@@ -492,7 +491,7 @@ public class TableReservationController {
   }
 
   private void ensureNoConflict(DiningTable table, LocalDateTime start, LocalDateTime end, Long excludeReservationId) {
-    boolean conflict = reservations.findOverlapping(table.id, start, end, ACTIVE).stream()
+    boolean conflict = reservations.findOverlapping(table.id, start.minusMinutes(15), end.plusMinutes(15), ACTIVE).stream()
         .anyMatch(other -> excludeReservationId == null || !other.id.equals(excludeReservationId));
     if (conflict) {
       throw ApiException.conflict("Bàn đã có lượt đặt trong khung giờ này, vui lòng chọn bàn hoặc khung giờ khác");
@@ -518,7 +517,7 @@ public class TableReservationController {
   /** Khung giờ khách chọn có phủ thời điểm hiện tại không — chỉ lúc đó mới cần soi CafeOrder
    * đang mở (đơn dine-in không đi qua đặt bàn nên chỉ "hiện tại" mới biết được có khách hay không). */
   private boolean coversNow(LocalDateTime start, LocalDateTime end) {
-    LocalDateTime now = LocalDateTime.now();
+    LocalDateTime now = policy.now();
     return !start.isAfter(now) && end.isAfter(now);
   }
 
@@ -532,7 +531,7 @@ public class TableReservationController {
    * excludeTableId dùng khi tìm bàn THAY THẾ cho 1 bàn đã biết là không còn trống (gia hạn).
    */
   private List<TableCandidate> candidateTables(Long excludeTableId, LocalDateTime start, LocalDateTime end, int guests) {
-    Set<Long> busy = reservations.findAllOverlapping(start, end, ACTIVE).stream()
+    Set<Long> busy = reservations.findAllOverlapping(start.minusMinutes(15), end.plusMinutes(15), ACTIVE).stream()
         .map(r -> r.table.id)
         .collect(Collectors.toSet());
     if (coversNow(start, end)) {
@@ -563,6 +562,32 @@ public class TableReservationController {
         || b.date() == null || b.time() == null || b.guests() < 1) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng điền đủ thông tin đặt bàn");
     }
+    validatePhone(b.phone());
+    policy.validate(parseDateTime(b.date(), b.time()), b.durationHours(), b.guests());
+  }
+
+  private void validatePhone(String phone) {
+    if (phone == null || !phone.trim().matches("^(?:\\+84|0)(?:3|5|7|8|9)\\d{8}$"))
+      throw new IllegalArgumentException("Số điện thoại Việt Nam không hợp lệ");
+  }
+
+  private void lockCustomer(Long customerId) {
+    jdbc.execute("select pg_advisory_xact_lock(" + customerId + ")");
+  }
+
+  private void ensureCustomerSchedule(Long customerId, LocalDateTime start, LocalDateTime end, Long excludeId) {
+    List<TableReservation> active = reservations.findByCustomerIdAndStatusIn(customerId, ACTIVE).stream()
+        .filter(r -> excludeId == null || !r.id.equals(excludeId)).toList();
+    if (active.stream().anyMatch(r -> r.startTime.isBefore(end) && r.endTime.isAfter(start)))
+      throw ApiException.conflict("Bạn đã có lịch hoặc đang sử dụng bàn trong khung giờ này");
+    if (active.stream().filter(r -> r.status == BookingStatus.CONFIRMED && r.endTime.isAfter(policy.now())).count() >= 2)
+      throw ApiException.conflict("Bạn đang có 2 lịch sắp tới. Hãy hủy hoặc hoàn tất một lịch trước khi đặt thêm");
+  }
+
+  @GetMapping("/mine")
+  public List<Response> mine(@AuthenticationPrincipal CurrentUser principal) {
+    return reservations.findByCustomerIdAndStatusIn(requireSignedIn(principal), ACTIVE).stream()
+        .sorted(Comparator.comparing((TableReservation r) -> r.startTime)).map(this::dto).toList();
   }
 
   private void apply(TableReservation r, Request b, LocalDateTime start, LocalDateTime end, int duration) {

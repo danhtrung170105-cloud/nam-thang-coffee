@@ -20,6 +20,13 @@ spring:
       database: ${REDIS_DB:0}
 
 app:
+  social:
+    site-url: ${SOCIAL_SITE_URL:http://localhost:5180}
+    google-id: ${GOOGLE_CLIENT_ID:}
+    google-secret: ${GOOGLE_CLIENT_SECRET:}
+    facebook-id: ${FACEBOOK_APP_ID:}
+    facebook-secret: ${FACEBOOK_APP_SECRET:}
+    facebook-version: ${FACEBOOK_GRAPH_VERSION:v22.0}
   jwt:
     secret: ${JWT_SECRET:namthang-dev-secret-change-me}
     # Access token ngắn hạn (15 phút) — khác bản gốc (1 ngày) để giảm thiệt hại nếu token bị lộ.

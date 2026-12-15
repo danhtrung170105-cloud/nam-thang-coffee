@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Gift, Mail, Phone, Search, ShieldCheck, UserRound, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Gift, Mail, Phone, Search, ShieldCheck, UserRound, X } from 'lucide-react';
 import StaffShell from '../../components/StaffShell';
 import Loading from '../../components/Loading';
 import { api } from '../../lib/api';
@@ -28,30 +28,29 @@ function initialsOf(value) {
 export default function CustomerManagement() {
   const { user } = useAuth();
   const { push } = useToast();
-  const [customers, setCustomers] = useState(null);
+  const [customerPage, setCustomerPage] = useState(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('ALL');
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState(null);
   const [orders, setOrders] = useState(null);
   const [ordersError, setOrdersError] = useState(false);
 
-  const load = () => {
-    api.get('/users/customers').then(setCustomers).catch(() => setCustomers([]));
+  const load = (requestedPage = page) => {
+    const params = new URLSearchParams({ page: String(requestedPage), size: '20' });
+    if (query.trim()) params.set('q', query.trim());
+    if (filter !== 'ALL') params.set('active', String(filter === 'ACTIVE'));
+    api.get(`/users/customers?${params}`).then(setCustomerPage).catch(() => setCustomerPage({ items: [], total: 0, activeTotal: 0, matchingTotal: 0, page: 0, size: 20, totalPages: 0 }));
   };
 
-  useEffect(load, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => load(page), query ? 260 : 0);
+    return () => window.clearTimeout(timer);
+    // Search/filter/pagination are server-side so large directories never render in full.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, query, filter]);
 
-  const filtered = useMemo(() => {
-    if (!customers) return [];
-    const q = query.trim().toLowerCase();
-    return customers
-      .filter((c) => filter === 'ALL' || (filter === 'ACTIVE' ? c.active : !c.active))
-      .filter((c) => !q || [c.fullName, c.email, c.username, c.phone].some((v) => v?.toLowerCase().includes(q)))
-      .sort((a, b) => (b.loyaltyPoints || 0) - (a.loyaltyPoints || 0));
-  }, [customers, query, filter]);
-
-  const activeCount = useMemo(() => (customers || []).filter((c) => c.active).length, [customers]);
-  const totalPoints = useMemo(() => (customers || []).reduce((sum, c) => sum + (c.loyaltyPoints || 0), 0), [customers]);
+  const customers = customerPage?.items || [];
 
   const openDetail = (c) => {
     setSelected(c);
@@ -71,13 +70,13 @@ export default function CustomerManagement() {
         'success'
       );
       setSelected((cur) => (cur && String(cur.id) === String(c.id) ? { ...cur, active: !c.active } : cur));
-      load();
+      load(page);
     } catch (err) {
       push(err.message || 'Không thể thay đổi trạng thái tài khoản.', 'error');
     }
   };
 
-  if (customers === null) {
+  if (customerPage === null) {
     return (
       <StaffShell navItems={MANAGER_NAV}>
         <Loading />
@@ -92,22 +91,20 @@ export default function CustomerManagement() {
     <StaffShell navItems={MANAGER_NAV}>
       <div className="work-top customer-page-heading">
         <div>
-          <span className="customer-page-kicker">QUAN HỆ KHÁCH HÀNG</span>
           <h1>Khách hàng</h1>
-          <p>Tra cứu thông tin, điểm tích luỹ và lịch sử mua hàng của khách đã đăng ký tài khoản.</p>
         </div>
         <div className="customer-stats">
           <div className="customer-stat">
-            <b>{customers.length}</b>
+            <b>{customerPage.total}</b>
             <span>khách hàng</span>
           </div>
           <div className="customer-stat">
-            <b>{activeCount}</b>
+            <b>{customerPage.activeTotal}</b>
             <span>đang hoạt động</span>
           </div>
           <div className="customer-stat">
-            <b>{totalPoints.toLocaleString('vi-VN')}</b>
-            <span>tổng điểm đang giữ</span>
+            <b>{customerPage.totalPages || 1}</b>
+            <span>trang dữ liệu</span>
           </div>
         </div>
       </div>
@@ -118,17 +115,17 @@ export default function CustomerManagement() {
           <input
             placeholder="Tìm theo tên, email, số điện thoại hoặc tên đăng nhập..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setPage(0); }}
           />
           {query && (
-            <button type="button" className="input-clear-btn" onClick={() => setQuery('')} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
+            <button type="button" className="input-clear-btn" onClick={() => { setQuery(''); setPage(0); }} aria-label="Xóa nội dung tìm kiếm" tabIndex={-1}>
               <X size={13} />
             </button>
           )}
         </div>
         <div className="customer-filters">
           {FILTERS.map((f) => (
-            <button key={f.key} className={filter === f.key ? 'active' : ''} onClick={() => setFilter(f.key)}>
+            <button key={f.key} className={filter === f.key ? 'active' : ''} onClick={() => { setFilter(f.key); setPage(0); }}>
               {f.label}
             </button>
           ))}
@@ -143,12 +140,12 @@ export default function CustomerManagement() {
           <span>THAM GIA</span>
           <span>TRẠNG THÁI</span>
         </div>
-        {filtered.length === 0 ? (
+        {customers.length === 0 ? (
           <p className="customer-empty">
-            {customers.length === 0 ? 'Chưa có khách hàng nào đăng ký tài khoản.' : 'Không tìm thấy khách hàng phù hợp.'}
+            {customerPage.matchingTotal === 0 ? (query || filter !== 'ALL' ? 'Không tìm thấy khách hàng phù hợp.' : 'Chưa có khách hàng nào đăng ký tài khoản.') : 'Không tìm thấy khách hàng phù hợp.'}
           </p>
         ) : (
-          filtered.map((c) => (
+          customers.map((c) => (
             <button className="customer-row" key={c.id} onClick={() => openDetail(c)}>
               <div className="customer-avatar">{initialsOf(c.fullName || c.email)}</div>
               <div className="customer-main">
@@ -175,6 +172,16 @@ export default function CustomerManagement() {
               </span>
             </button>
           ))
+        )}
+        {customerPage.totalPages > 1 && (
+          <div className="customer-pagination" aria-label="Phân trang khách hàng">
+            <span>Hiển thị {page * customerPage.size + 1}–{Math.min((page + 1) * customerPage.size, customerPage.matchingTotal)} / {customerPage.matchingTotal} khách</span>
+            <div>
+              <button type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={page === 0} aria-label="Trang trước"><ChevronLeft size={16} /></button>
+              <b>Trang {page + 1} / {customerPage.totalPages}</b>
+              <button type="button" onClick={() => setPage((current) => Math.min(customerPage.totalPages - 1, current + 1))} disabled={page >= customerPage.totalPages - 1} aria-label="Trang sau"><ChevronRight size={16} /></button>
+            </div>
+          </div>
         )}
       </section>
 

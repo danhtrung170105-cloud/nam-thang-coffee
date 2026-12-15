@@ -28,7 +28,8 @@ public class AiController {
     this.dashboardClient = dashboardClient;
   }
 
-  public record ChatRequest(String message) {}
+  public record ChatTurn(String role, String text) {}
+  public record ChatRequest(String message, List<ChatTurn> history, String locale) {}
   /** suggestions: món cụ thể (id thật trong menu) kèm câu trả lời, để khách bấm thẳng từ khung
    * chat sang xem/đặt món. actions: hành động THẬT trợ lý đã thực hiện thay khách trong lúc trò
    * chuyện (hiện chỉ có ADD_TO_CART) — frontend đọc actions để thực thi trên CartContext thật,
@@ -44,7 +45,11 @@ public class AiController {
   @PostMapping("/chat")
   public ChatResponse chat(@RequestBody ChatRequest body, @AuthenticationPrincipal CurrentUser principal) {
     DashboardResponse dashboard = safeDashboard();
-    ChatOutcome outcome = ai.chat(body.message(), dashboard, principal);
+    List<RagService.ChatTurn> history = body.history() == null ? List.of() : body.history().stream()
+        .filter(turn -> turn != null && turn.text() != null && !turn.text().isBlank())
+        .map(turn -> new RagService.ChatTurn(turn.role(), turn.text()))
+        .toList();
+    ChatOutcome outcome = ai.chat(body.message(), history, dashboard, principal, body.locale());
     return new ChatResponse(outcome.reply(), outcome.suggestions(), outcome.actions());
   }
 

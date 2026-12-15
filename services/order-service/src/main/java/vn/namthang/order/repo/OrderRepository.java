@@ -39,6 +39,10 @@ public interface OrderRepository extends JpaRepository<CafeOrder, Long> {
 
   Optional<CafeOrder> findByCodeIgnoreCase(String code);
 
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @org.springframework.data.jpa.repository.Query("select o from CafeOrder o where lower(o.code) = lower(:code)")
+  Optional<CafeOrder> findByCodeForUpdate(@org.springframework.data.repository.query.Param("code") String code);
+
   Optional<CafeOrder> findFirstByTable_IdAndStatusIn(Long tableId, Collection<OrderStatus> statuses);
 
   /** Toàn bộ đơn đang "sống" (chưa thanh toán/kết thúc) — dùng để biết bàn nào đang thực sự có khách ngồi ngay bây giờ, không phụ thuộc vào có đặt trước hay không. */

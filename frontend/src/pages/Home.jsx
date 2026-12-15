@@ -5,7 +5,6 @@ import { api } from '../lib/api';
 import { useRealtime } from '../lib/ws';
 import { productImage } from '../lib/productImage';
 import { productDescription } from '../lib/productCopy';
-import { DEMO_PRODUCTS } from '../lib/demoCatalog';
 import { newsItems } from '../lib/news';
 import CommunityMemories from '../components/CommunityMemories';
 import IntroBeans from '../components/IntroBeans';
@@ -14,7 +13,6 @@ import './home-clean.css';
 
 export default function Home() {
   const [popular, setPopular] = useState(null);
-  const [stats, setStats] = useState([0, 0, 0, 0]);
   const [featuredIndex, setFeaturedIndex] = useState(0);
   const [newsIndex, setNewsIndex] = useState(0);
   const language = useLanguage();
@@ -28,18 +26,8 @@ export default function Home() {
     api
       .get('/products', { available: true })
       .then((list) => setPopular(list.slice(0, 4)))
-      .catch(() => setPopular(DEMO_PRODUCTS.slice(0, 4)));
+      .catch(() => setPopular([]));
   }, [catalogVersion]);
-
-  useEffect(() => {
-    const startedAt = performance.now();
-    const animate = (now) => {
-      const progress = Math.min((now - startedAt) / 1300, 1);
-      setStats([Math.round(1200 * progress), Math.round(15000 * progress), (4.9 * progress).toFixed(1), Math.round(3 * progress)]);
-      if (progress < 1) requestAnimationFrame(animate);
-    };
-    requestAnimationFrame(animate);
-  }, []);
 
   useEffect(() => {
     if (!popular || popular.length < 2) return undefined;
@@ -87,16 +75,6 @@ export default function Home() {
           <Link to="/menu" className="hero-cta">
             Chọn món cho hôm nay →
           </Link>
-        </div>
-      </section>
-
-      <section className="home-stats" aria-label={language === 'en' ? 'Năm Tháng Coffee in numbers' : 'Những con số của Năm Tháng Coffee'}>
-        <div className="home-stats-heading"><span>NĂM THÁNG</span><h2>{language === 'en' ? 'One seat, countless memories.' : 'Một chỗ ngồi, thật nhiều kỷ niệm.'}</h2></div>
-        <div className="home-stats-list">
-          <div><b>{stats[0].toLocaleString()}+</b><small>{language === 'en' ? <>MEMBER<br />GUESTS</> : <>KHÁCH HÀNG<br />THÀNH VIÊN</>}</small></div>
-          <div><b>{stats[1].toLocaleString()}+</b><small>{language === 'en' ? <>CUPS OF COFFEE<br />SERVED</> : <>LY CÀ PHÊ<br />ĐÃ PHỤC VỤ</>}</small></div>
-          <div><b>{stats[2]}/5</b><small>{language === 'en' ? <>GUEST<br />RATING</> : <>ĐIỂM ĐÁNH GIÁ<br />TỪ KHÁCH HÀNG</>}</small></div>
-          <div><b>{String(stats[3]).padStart(2, '0')}</b><small>{language === 'en' ? <>MEETING<br />SPACES</> : <>KHÔNG GIAN<br />GẶP GỠ</>}</small></div>
         </div>
       </section>
 

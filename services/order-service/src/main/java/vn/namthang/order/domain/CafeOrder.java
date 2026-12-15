@@ -35,7 +35,7 @@ public class CafeOrder {
   /** null nếu khách vãng lai chưa đăng nhập. */
   public Long customerId;
 
-  /** Nhân viên phục vụ đã xác nhận/tạo đơn hộ khách — hiện KHÔNG có chỗ nào trong nghiệp vụ gán giá trị này (giống bản gốc, field tồn tại nhưng chưa dùng). */
+  /** Nhân viên đã tạo đơn hộ khách; độc lập với tài khoản khách mua hàng. */
   public Long waiterId;
 
   @Enumerated(EnumType.STRING)
@@ -58,6 +58,9 @@ public class CafeOrder {
   public Long promotionId;
   public String promotionCode;
   public String promotionDescription;
+  /** Snapshot the rule used at checkout, so additions keep the agreed discount. */
+  public String promotionType;
+  public BigDecimal promotionValue;
 
   public BigDecimal subtotal = BigDecimal.ZERO;
   public BigDecimal discount = BigDecimal.ZERO;

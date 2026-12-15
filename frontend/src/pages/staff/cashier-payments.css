@@ -1,0 +1,15 @@
+.cashier-columns>.cashier-lane,.cashier-lane-list,.cashier-lane .order-grid,.cashier-lane .order-card{min-width:0}
+.cashier-lane .order-top{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:6px}
+.staff-app .cashier-lane .order-top h3{min-width:0;max-width:100%;font-size:15px;line-height:1.45;overflow-wrap:anywhere;white-space:normal}
+.cashier-lane .order-top h3 small{display:block;margin-top:4px}
+.cashier-lane .order-line{gap:12px;align-items:flex-start}
+.cashier-lane .order-line>span:first-child{min-width:0;overflow-wrap:anywhere}
+.cashier-lane .order-line>span:last-child{flex:none;white-space:nowrap}
+.cashier-lane .total{gap:10px;flex-wrap:wrap;align-items:center}
+.cashier-lane .total>b{white-space:nowrap}
+.cashier-lane .option-list{display:flex;flex-wrap:wrap}
+.cashier-lane .option-pill{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.cashier-lane .order-card footer>button{justify-content:center;width:100%;min-height:40px;height:auto;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.cashier-lane-head{min-width:0}
+.cashier-lane-head h2{min-width:0;overflow-wrap:anywhere}
+.cashier-lane-head>.cashier-lane-icon,.cashier-lane-head>b{flex:none}

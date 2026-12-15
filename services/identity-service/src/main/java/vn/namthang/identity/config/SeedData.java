@@ -9,6 +9,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.Map;
+import java.util.Set;
+
 /**
  * Tài khoản demo — phần tương ứng với đoạn tạo user trong SeedData.java gốc, để login demo hoạt
  * động ngay trên môi trường phát triển. Toàn bộ khối seed (mật khẩu "demo123" ai đọc mã nguồn
@@ -33,21 +36,40 @@ public class SeedData {
       });
       if (!seedDemoUsers) return;
       if (users.count() == 0) {
-        users.save(demo("manager", "manager@namthang.local", encoder, "Chị Quản lý", Role.MANAGER));
-        users.save(demo("owner", "owner@namthang.local", encoder, "Chủ quán Năm Tháng", Role.OWNER));
+        users.save(demo("manager", "manager@namthang.local", encoder, "Store Manager", Role.MANAGER));
+        users.save(demo("owner", "owner@namthang.local", encoder, "Administrator", Role.OWNER));
         // Vai trò STAFF (thu ngân kiêm phục vụ) đã gộp vào CASHIER — không seed tài khoản
         // demo riêng nữa, "cashier@namthang.local" bên dưới đã đóng vai trò này.
-        users.save(demo("barista", "barista@namthang.local", encoder, "Minh Pha chế", Role.BARISTA));
-        users.save(demo("cashier", "cashier@namthang.local", encoder, "An Thu ngân", Role.CASHIER));
+        users.save(demo("barista", "barista@namthang.local", encoder, "Barista", Role.BARISTA));
+        users.save(demo("cashier", "cashier@namthang.local", encoder, "Cashier", Role.CASHIER));
         users.save(demo("khach", "khach@namthang.local", encoder, "Khách Demo", Role.CUSTOMER));
       }
+      // Chuẩn hoá nhãn của tài khoản demo theo vai trò hệ thống, không hiển thị tên người thật.
+      // Chỉ thay các giá trị seed cũ/đã từng dùng, không ghi đè tên do chủ quán tự sửa.
+      Map<String, Set<String>> knownDemoNames = Map.of(
+          "manager@namthang.local", Set.of("Chị Quản lý", "Olivia Bennett"),
+          "owner@namthang.local", Set.of("Chủ quán Năm Tháng", "Alexander Morgan"),
+          "barista@namthang.local", Set.of("Minh Pha chế", "Ethan Cooper"),
+          "cashier@namthang.local", Set.of("An Thu ngân", "Sophia Reed"));
+      Map<String, String> roleLabels = Map.of(
+          "manager@namthang.local", "Store Manager",
+          "owner@namthang.local", "Administrator",
+          "barista@namthang.local", "Barista",
+          "cashier@namthang.local", "Cashier");
+      users.findAll().forEach(user -> {
+        if (knownDemoNames.containsKey(user.email) && knownDemoNames.get(user.email).contains(user.fullName)) {
+          user.fullName = roleLabels.get(user.email);
+          users.save(user);
+        }
+      });
+
       // Tài khoản chủ quán demo luôn phải truy cập được để kiểm thử các màn quản trị.
       users.findByEmail("owner@namthang.local").ifPresentOrElse(owner -> {
         if (!owner.active) {
           owner.active = true;
           users.save(owner);
         }
-      }, () -> users.save(demo("owner", "owner@namthang.local", encoder, "Chủ quán Năm Tháng", Role.OWNER)));
+      }, () -> users.save(demo("owner", "owner@namthang.local", encoder, "Administrator", Role.OWNER)));
 
       // Tác giả các câu chuyện mẫu (customer-memories) — tên phải khớp với SeedData bên order/ai
       // để dữ liệu liên kết đúng qua userId, không phụ thuộc thứ tự service nào khởi động trước.

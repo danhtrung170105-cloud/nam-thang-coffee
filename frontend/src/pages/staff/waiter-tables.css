@@ -1,0 +1,7 @@
+.staff-app .dine-table{min-width:0}
+.staff-app .dine-table .waiter-table-order{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}
+.waiter-table-order>.grow{min-width:0}
+.waiter-table-order>.grow>b{display:block;max-width:100%;overflow-wrap:anywhere;white-space:normal;line-height:1.45;font-size:13px}
+.waiter-table-order>.grow>small{display:block;margin-top:4px}
+.waiter-table-order>.status-pill{justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.staff-app .dine-table>.btn,.staff-app .dine-table .table-reservation-actions>.btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto;min-height:40px;line-height:1.4}

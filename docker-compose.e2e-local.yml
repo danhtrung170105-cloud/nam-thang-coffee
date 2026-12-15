@@ -1,0 +1,39 @@
+# Môi trường thử độc lập: dùng volume riêng theo tên project, không truy cập dữ liệu quán.
+services:
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  kafka:
+    ports: !reset []
+  identity-service:
+    image: nam-thang-coffee-main-identity-service:latest
+    ports: !reset []
+  catalog-service:
+    image: nam-thang-coffee-main-catalog-service:latest
+    ports: !reset []
+  order-service:
+    image: nam-thang-coffee-main-order-service:latest
+    ports: !reset []
+  inventory-service:
+    image: nam-thang-coffee-main-inventory-service:latest
+    ports: !reset []
+  loyalty-service:
+    image: nam-thang-coffee-main-loyalty-service:latest
+    ports: !reset []
+  payment-service:
+    image: nam-thang-coffee-main-payment-service:latest
+    ports: !reset []
+    environment:
+      VNPAY_PAY_URL: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+  ai-service:
+    image: nam-thang-coffee-main-ai-service:latest
+    ports: !reset []
+  realtime-service:
+    image: nam-thang-coffee-main-realtime-service:latest
+    ports: !reset []
+  frontend:
+    image: nam-thang-coffee-main-frontend:latest
+    ports: !override ["127.0.0.1:15180:80"]
+  kong:
+    ports: !override ["127.0.0.1:18000:8000"]

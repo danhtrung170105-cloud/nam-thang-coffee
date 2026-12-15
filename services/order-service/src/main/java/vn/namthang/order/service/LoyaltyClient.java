@@ -31,4 +31,10 @@ public class LoyaltyClient {
         .body(new RedeemRequest(points, orderId))
         .retrieve().toBodilessEntity();
   }
+
+  public void refundRedeemedPoints(Long userId, int points, Long orderId) {
+    client.post().uri("/internal/loyalty/{id}/refund-redeem", userId)
+        .body(new RedeemRequest(points, orderId))
+        .retrieve().toBodilessEntity();
+  }
 }

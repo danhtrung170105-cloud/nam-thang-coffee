@@ -2,6 +2,7 @@ package vn.namthang.order.service;
 
 import vn.namthang.order.api.dto.OrderDtos.CreateOrderRequest;
 import vn.namthang.order.api.dto.OrderDtos.ItemRequest;
+import vn.namthang.order.api.dto.OrderDtos.UpdateOrderContactRequest;
 import vn.namthang.order.domain.*;
 import vn.namthang.order.exception.ApiException;
 import vn.namthang.order.kafka.OrderEventsProducer;
@@ -22,6 +23,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.time.Instant;
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 /**
  * Tương đương bản gốc (vn.namthang.service.OrderService) — TOÀN BỘ quy tắc nghiệp vụ
@@ -47,13 +49,17 @@ public class OrderService {
   private static final Set<PaymentMethod> ONLINE_PAYMENT_METHODS =
       EnumSet.of(PaymentMethod.VNPAY);
   private static final Duration ONLINE_PAYMENT_TIMEOUT = Duration.ofMinutes(15);
+  private static final Pattern VIETNAM_PHONE = Pattern.compile("^(?:\\+84|0)(?:3|5|7|8|9)\\d{8}$");
 
   private static final Map<OrderStatus, Map<OrderStatus, Set<Role>>> TRANSITIONS = new EnumMap<>(OrderStatus.class);
 
   static {
+    TRANSITIONS.put(OrderStatus.CREATED, Map.<OrderStatus, Set<Role>>of(
+        OrderStatus.CONFIRMED, EnumSet.of(Role.BARISTA, Role.CASHIER, Role.MANAGER, Role.OWNER),
+        OrderStatus.CANCELLED, EnumSet.of(Role.BARISTA, Role.CASHIER, Role.MANAGER, Role.OWNER)));
     TRANSITIONS.put(OrderStatus.CONFIRMED, Map.<OrderStatus, Set<Role>>of(
         OrderStatus.PREPARING, EnumSet.of(Role.BARISTA, Role.MANAGER, Role.OWNER),
-        OrderStatus.CANCELLED, EnumSet.of(Role.MANAGER, Role.CASHIER, Role.OWNER)));
+        OrderStatus.CANCELLED, EnumSet.of(Role.BARISTA, Role.CASHIER, Role.MANAGER, Role.OWNER)));
     // MỚI (huỷ khi bấm nhầm "Bắt đầu pha chế"): cho phép huỷ cả khi đơn đang PREPARING,
     // không chỉ từ CONFIRMED như trước — dành cho lúc pha chế bấm nhầm nút nhưng CHƯA
     // thật sự pha món, để tránh đơn treo ở "Đang pha chế" làm khách hiểu nhầm là đang
@@ -82,8 +88,8 @@ public class OrderService {
   @Transactional
   public CafeOrder pay(Long orderId, String methodRaw, CurrentUser principal) {
     CafeOrder order = get(orderId);
-    if (order.status != OrderStatus.SERVED) {
-      throw new IllegalStateException("Chỉ thanh toán đơn đã ở trạng thái SERVED");
+    if (order.status == OrderStatus.CANCELLED || order.status == OrderStatus.COMPLETED) {
+      throw new IllegalStateException("Đơn đã kết thúc, không thể thu tiền thêm");
     }
 
     if (order.paymentStatus != PaymentStatus.PAID) {
@@ -106,9 +112,16 @@ public class OrderService {
         payment.cashierName = principal.email();
       }
       payments.save(payment);
+      order.paymentStatus = PaymentStatus.PAID;
     }
 
-    return transition(orderId, OrderStatus.COMPLETED, principal);
+    if (order.status == OrderStatus.SERVED) {
+      return transition(orderId, OrderStatus.COMPLETED, principal);
+    }
+    // Trả trước chỉ ghi nhận tiền; pha chế và phục vụ tiếp tục theo trạng thái hiện tại.
+    orders.save(order);
+    events.orderChanged(order);
+    return order;
   }
 
   /** payment-service gọi (sau khi tự xác minh chữ ký VNPay) khi khách trả trước qua IPN — xem InternalOrderController. */
@@ -117,9 +130,13 @@ public class OrderService {
     // Trước đây quét toàn bảng đơn hàng bằng findAll().stream() cho MỖI lần webhook thanh
     // toán (VNPay) gọi tới — findByCodeIgnoreCase dùng index unique có sẵn
     // trên cột "code", chỉ đọc đúng 1 dòng.
-    CafeOrder order = orders.findByCodeIgnoreCase(orderCode)
+    CafeOrder order = orders.findByCodeForUpdate(orderCode)
         .orElseThrow(() -> new NoSuchElementException("Không tìm thấy đơn " + orderCode));
 
+    if (method != PaymentMethod.VNPAY || order.paymentMethod != method
+        || amount == null || amount.signum() <= 0 || amount.compareTo(order.total) != 0) {
+      throw new IllegalArgumentException("Thông tin thanh toán không khớp phương thức hoặc số tiền của đơn");
+    }
     if (order.paymentStatus == PaymentStatus.PAID) return order;
     if (order.status == OrderStatus.CANCELLED) {
       throw ApiException.conflict("Đơn thanh toán online này đã hết hạn và bị hủy");
@@ -175,6 +192,7 @@ public class OrderService {
     // MỚI: đơn thanh toán online quá hạn ở đây luôn còn CONFIRMED (điều kiện lọc của
     // cancelExpiredOnlinePayments() phía trên), nghĩa là chưa món nào được pha — hoàn lại
     // toàn bộ nguyên liệu đã trừ lúc đặt hàng.
+    refundRedeemedPointsIfNeeded(order);
     inventory.refund(order.items, order.code);
     order.status = OrderStatus.CANCELLED;
     order.items.forEach(item -> item.itemStatus = OrderStatus.CANCELLED);
@@ -190,13 +208,29 @@ public class OrderService {
 
   @Transactional
   public CafeOrder create(CreateOrderRequest req, CurrentUser principal) {
+    return createOrder(req, principal, false);
+  }
+
+  @Transactional
+  public CafeOrder createForGuest(CreateOrderRequest req, CurrentUser principal) {
+    if (principal == null || !java.util.Set.of("CASHIER", "MANAGER", "OWNER").contains(principal.role())) {
+      throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Chỉ nhân viên phục vụ được tạo đơn hộ khách");
+    }
+    if (req.orderType() != OrderType.DINE_IN || !"CASH".equals(req.paymentMethod())
+        || (req.redeemPoints() != null && req.redeemPoints() != 0)) {
+      throw new IllegalArgumentException("Đơn hộ khách tại bàn thanh toán tại quầy và không dùng điểm của nhân viên");
+    }
+    return createOrder(req, principal, true);
+  }
+
+  private CafeOrder createOrder(CreateOrderRequest req, CurrentUser principal, boolean forGuest) {
     OrderType orderType = req.orderType() == null ? OrderType.DINE_IN : req.orderType();
 
     CafeOrder order = new CafeOrder();
-    order.code = "NT-" + (System.currentTimeMillis() % 1_000_000);
+    order.code = "NT-" + java.util.UUID.randomUUID().toString().replace("-", "").toUpperCase();
     order.orderType = orderType;
     order.note = req.note();
-    order.status = OrderStatus.CONFIRMED;
+    order.status = OrderStatus.CREATED;
     try {
       order.paymentMethod = req.paymentMethod() == null || req.paymentMethod().isBlank()
           ? PaymentMethod.CASH
@@ -218,6 +252,10 @@ public class OrderService {
       DiningTable selectedTable = tables.findByCodeForUpdate(req.tableCode())
           .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bàn " + req.tableCode()));
       table = selectedTable;
+      if (table.status == TableStatus.UNAVAILABLE || table.status == TableStatus.CLEANING
+          || table.status == TableStatus.RESERVED) {
+        throw ApiException.conflict("Bàn này chưa sẵn sàng phục vụ. Vui lòng liên hệ nhân viên");
+      }
 
       // Trước đây orders.findAll().stream().filter(...) tải TOÀN BỘ đơn hàng (kèm items
       // EAGER) chỉ để kiểm tra 1 bàn có đơn đang mở không — thay bằng truy vấn có điều
@@ -240,20 +278,27 @@ public class OrderService {
       }
       order.table = table;
     } else {
-      if (req.customerPhone() == null || req.customerPhone().isBlank()) {
+      String customerPhone = req.customerPhone() == null ? "" : req.customerPhone().trim().replaceAll("[\\s.-]", "");
+      if (customerPhone.isBlank()) {
         throw new IllegalArgumentException("Vui lòng nhập số điện thoại liên hệ");
+      }
+      if (!VIETNAM_PHONE.matcher(customerPhone).matches()) {
+        throw new IllegalArgumentException("Số điện thoại Việt Nam không đúng định dạng");
       }
       if (orderType == OrderType.DELIVERY && (req.deliveryAddress() == null || req.deliveryAddress().isBlank())) {
         throw new IllegalArgumentException("Vui lòng nhập địa chỉ giao hàng");
       }
       order.customerName = req.customerName();
-      order.customerPhone = req.customerPhone();
+      order.customerPhone = customerPhone;
       order.deliveryAddress = orderType == OrderType.DELIVERY ? req.deliveryAddress() : null;
     }
 
     // Một tài khoản nhân sự cũng có thể dùng giao diện khách để tự đặt món. Gắn đơn
     // với bất kỳ người dùng đã đăng nhập nào để lịch sử đơn không biến mất theo vai trò.
-    if (principal != null) {
+    if (forGuest) {
+      order.waiterId = principal.id();
+      order.customerName = req.customerName() == null || req.customerName().isBlank() ? "Khách vãng lai" : req.customerName().trim();
+    } else if (principal != null) {
       order.customerId = principal.id();
     }
 
@@ -274,7 +319,10 @@ public class OrderService {
         throw new IllegalArgumentException("Không đủ điểm tích luỹ để đổi");
       }
       BigDecimal loyaltyDiscount = LoyaltyMath.discountForPoints(redeemPoints);
-      if (loyaltyDiscount.compareTo(order.total) > 0) loyaltyDiscount = order.total;
+      BigDecimal maximumLoyaltyDiscount = order.total.multiply(new BigDecimal("0.50"));
+      if (loyaltyDiscount.compareTo(maximumLoyaltyDiscount) > 0) {
+        throw new IllegalArgumentException("Điểm tích luỹ chỉ được giảm tối đa 50% giá trị đơn hàng sau khuyến mãi");
+      }
       order.loyaltyPointsUsed = redeemPoints;
       order.loyaltyDiscount = loyaltyDiscount;
       order.total = order.total.subtract(loyaltyDiscount).max(BigDecimal.ZERO);
@@ -286,7 +334,10 @@ public class OrderService {
       // bước này thất bại — giảm rủi ro lệch dữ liệu giữa 2 service (chi tiết: xem
       // ARCHITECTURE.md mục 9, đây là đánh đổi hợp lý cho phạm vi đồ án, không phải giải
       // pháp saga/2PC đầy đủ).
-      loyalty.redeem(order.customerId, redeemPoints, null);
+      // Lưu trước để có orderId làm khoá idempotent cho giao dịch trừ/hoàn điểm.
+      // Nếu loyalty từ chối, transaction cục bộ sẽ rollback đơn vừa tạo.
+      orders.saveAndFlush(order);
+      loyalty.redeem(order.customerId, redeemPoints, order.id);
     }
 
     // MỚI (quy trình quản lý nguyên liệu, mục 6+7): kiểm tra + khoá + trừ kho NGAY lúc
@@ -295,7 +346,14 @@ public class OrderService {
     // là lời gọi sang service khác, không tự rollback theo transaction cục bộ của
     // order-service, nên phải đứng sau các bước có thể thất bại vì lý do nghiệp vụ khác
     // (mã khuyến mãi, điểm tích luỹ) để đơn bị từ chối sớm không lỡ trừ kho/điểm nhầm.
-    inventory.ensureAndDeduct(newItems, order.code);
+    try {
+      inventory.ensureAndDeduct(newItems, order.code);
+    } catch (RuntimeException ex) {
+      // Đã trừ điểm nhưng kho không thể giữ nguyên liệu: hoàn lại ngay trước khi
+      // transaction đơn hàng rollback để khách không mất điểm cho một đơn không tạo được.
+      refundRedeemedPointsIfNeeded(order);
+      throw ex;
+    }
 
     if (table != null) {
       table.status = TableStatus.OCCUPIED;
@@ -308,8 +366,96 @@ public class OrderService {
   }
 
   @Transactional
-  public CafeOrder addItems(Long orderId, List<ItemRequest> items) {
+  public CafeOrder updateCustomerContact(Long orderId, UpdateOrderContactRequest req, CurrentUser principal) {
+    if (principal == null || principal.id() == null) throw ApiException.unauthorized("Vui lòng đăng nhập để sửa thông tin đơn");
     CafeOrder order = get(orderId);
+    if (!principal.id().equals(order.customerId)) throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền sửa đơn này");
+    if (order.status != OrderStatus.CREATED && order.status != OrderStatus.CONFIRMED) {
+      throw ApiException.conflict("Đơn đã bắt đầu pha chế nên không thể sửa thông tin");
+    }
+
+    String phone = req.customerPhone() == null ? "" : req.customerPhone().trim().replaceAll("[\\s.-]", "");
+    if (order.orderType != OrderType.DINE_IN) {
+      if (!VIETNAM_PHONE.matcher(phone).matches()) {
+        throw new IllegalArgumentException("Số điện thoại Việt Nam không đúng định dạng");
+      }
+      if (order.orderType == OrderType.DELIVERY && (req.deliveryAddress() == null || req.deliveryAddress().isBlank())) {
+        throw new IllegalArgumentException("Vui lòng nhập địa chỉ giao hàng");
+      }
+      order.customerName = req.customerName() == null ? null : req.customerName().trim();
+      order.customerPhone = phone;
+      order.deliveryAddress = order.orderType == OrderType.DELIVERY ? req.deliveryAddress().trim() : null;
+    }
+    order.note = req.note() == null || req.note().isBlank() ? null : req.note().trim();
+    order.updatedAt = Instant.now();
+    CafeOrder saved = orders.save(order);
+    events.orderChanged(saved);
+    return saved;
+  }
+
+  @Transactional
+  public CafeOrder updateCustomerItems(Long orderId, List<ItemRequest> requestedItems, CurrentUser principal) {
+    if (principal == null || principal.id() == null) throw ApiException.unauthorized("Vui lòng đăng nhập để sửa đơn");
+    CafeOrder order = get(orderId);
+    if (!principal.id().equals(order.customerId)) throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền sửa đơn này");
+    if (order.status != OrderStatus.CREATED && order.status != OrderStatus.CONFIRMED) {
+      throw ApiException.conflict("Đơn đã bắt đầu pha chế nên không thể sửa món");
+    }
+    if (order.discount.signum() > 0 || order.loyaltyDiscount.signum() > 0) {
+      throw ApiException.conflict("Đơn đã dùng ưu đãi hoặc điểm. Vui lòng liên hệ quán để được hỗ trợ chỉnh món");
+    }
+
+    List<OrderItem> previousItems = new java.util.ArrayList<>(order.items);
+    order.items.clear();
+    List<OrderItem> replacementItems;
+    try {
+      replacementItems = appendItems(order, requestedItems);
+    } catch (RuntimeException ex) {
+      order.items.clear();
+      order.items.addAll(previousItems);
+      throw ex;
+    }
+    // Giữ phần nguyên liệu cũ cho đến khi kho chấp nhận toàn bộ lượng mới. Như vậy nếu
+    // lượng tăng vượt tồn, thao tác bị từ chối mà không làm lệch kho hoặc mất món cũ.
+    inventory.ensureAndDeduct(replacementItems, order.code + "-edit");
+    inventory.refund(previousItems, order.code);
+    recompute(order);
+    order.updatedAt = Instant.now();
+    CafeOrder saved = orders.save(order);
+    events.orderChanged(saved);
+    return saved;
+  }
+
+  @Transactional
+  public CafeOrder cancelByCustomer(Long orderId, CurrentUser principal) {
+    if (principal == null || principal.id() == null) throw ApiException.unauthorized("Vui lòng đăng nhập để hủy đơn");
+    CafeOrder order = get(orderId);
+    if (order.paymentStatus == PaymentStatus.PAID) {
+      throw ApiException.conflict("Đơn đã thanh toán. Vui lòng liên hệ quán để được hỗ trợ hủy và hoàn tiền");
+    }
+    if (!principal.id().equals(order.customerId)) throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Bạn không có quyền hủy đơn này");
+    if (order.status != OrderStatus.CREATED && order.status != OrderStatus.CONFIRMED) {
+      throw ApiException.conflict("Đơn đã bắt đầu pha chế nên không thể hủy trực tuyến");
+    }
+    refundRedeemedPointsIfNeeded(order);
+    inventory.refund(order.items, order.code);
+    order.status = OrderStatus.CANCELLED;
+    order.items.forEach(item -> item.itemStatus = OrderStatus.CANCELLED);
+    order.updatedAt = Instant.now();
+    if (order.table != null) {
+      order.table.status = TableStatus.AVAILABLE;
+      tables.save(order.table);
+      events.tableChanged(order.table);
+    }
+    CafeOrder saved = orders.save(order);
+    events.orderChanged(saved);
+    return saved;
+  }
+
+  @Transactional
+  public CafeOrder addItems(Long orderId, List<ItemRequest> items, CurrentUser principal) {
+    CafeOrder order = get(orderId);
+    requireOrderOwnerOrStaff(order, principal);
     if (order.status != OrderStatus.CONFIRMED || order.paymentStatus != PaymentStatus.PENDING
         || order.paymentMethod != PaymentMethod.CASH) {
       throw ApiException.conflict("Chỉ có thể gộp món khi đơn tiền mặt đang ở trạng thái Đã xác nhận, chưa bắt đầu pha. Vui lòng tạo đơn mới để thanh toán riêng.");
@@ -325,7 +471,7 @@ public class OrderService {
 
   /** Dành cho khách quét QR tại bàn: chỉ bill tiền mặt CONFIRMED mới được gộp món. */
   @Transactional
-  public CafeOrder addItemsToActiveTable(String tableCode, List<ItemRequest> items) {
+  public CafeOrder addItemsToActiveTable(String tableCode, List<ItemRequest> items, CurrentUser principal) {
     if (tableCode == null || tableCode.isBlank()) {
       throw new IllegalArgumentException("Vui lòng nhập mã bàn để gọi thêm món");
     }
@@ -334,6 +480,7 @@ public class OrderService {
     CafeOrder order = orders.findFirstByTable_IdAndPaymentStatusAndPaymentMethodAndStatusInOrderByCreatedAtDesc(
         table.id, PaymentStatus.PENDING, PaymentMethod.CASH, List.of(OrderStatus.CONFIRMED))
         .orElseThrow(() -> ApiException.conflict("Đơn của bàn đã bắt đầu pha hoặc đã thanh toán. Món gọi thêm cần tạo đơn mới để chọn thanh toán riêng."));
+    requireOrderOwnerOrStaff(order, principal);
     List<OrderItem> newItems = appendItems(order, items);
     recompute(order);
     inventory.ensureAndDeduct(newItems, order.code);
@@ -342,7 +489,19 @@ public class OrderService {
     return order;
   }
 
+  private void requireOrderOwnerOrStaff(CafeOrder order, CurrentUser principal) {
+    if (principal == null || principal.id() == null) throw ApiException.unauthorized("Vui lòng đăng nhập");
+    boolean staff = java.util.Set.of("BARISTA", "CASHIER", "MANAGER", "OWNER").contains(principal.role());
+    if (!staff && !principal.id().equals(order.customerId)) {
+      throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "Chỉ chủ đơn hoặc nhân viên được thêm món vào đơn này");
+    }
+  }
+
   private List<OrderItem> appendItems(CafeOrder order, List<ItemRequest> items) {
+    if (items == null || items.isEmpty() || items.stream().anyMatch(i -> i == null
+        || i.productId() == null || i.quantity() < 1)) {
+      throw new IllegalArgumentException("Mỗi món phải có số lượng từ 1 trở lên");
+    }
     // TỐI ƯU HIỆU NĂNG: trước đây mỗi dòng món gọi catalog.getProduct() RIÊNG LẺ — đơn có
     // N món là N lần round-trip HTTP tuần tự sang catalog-service, cộng dồn latency mạng
     // (đặc biệt chậm khi catalog-service đang "nguội" trên Render free tier). Gom lại
@@ -390,10 +549,13 @@ public class OrderService {
       item.productName = product.name();
       item.size = sizeLabel;
       item.toppings = toppingNames.toString();
+      item.sugar = reqItem.sugar();
+      item.ice = reqItem.ice();
+      item.note = reqItem.note();
       item.quantity = reqItem.quantity();
       item.unitPrice = unitPrice;
       item.lineTotal = unitPrice.multiply(BigDecimal.valueOf(reqItem.quantity()));
-      item.itemStatus = OrderStatus.CONFIRMED;
+      item.itemStatus = order.status == OrderStatus.CREATED ? OrderStatus.CREATED : OrderStatus.CONFIRMED;
       order.items.add(item);
       added.add(item);
     }
@@ -406,6 +568,8 @@ public class OrderService {
     order.promotionId = promo.promotionId();
     order.promotionCode = promo.code();
     order.promotionDescription = promo.description();
+    order.promotionType = promo.type();
+    order.promotionValue = promo.value();
     order.subtotal = subtotal;
     order.discount = promo.discount();
     order.total = promo.newTotal();
@@ -416,7 +580,20 @@ public class OrderService {
     BigDecimal subtotal = order.items.stream().map(i -> i.lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
     order.subtotal = subtotal;
     order.discount = BigDecimal.ZERO;
-    order.total = subtotal.max(BigDecimal.ZERO);
+    if (order.promotionId != null) {
+      if (order.promotionType == null || order.promotionValue == null) {
+        // Compatibility for bills created before promotion snapshots were added.
+        CatalogClient.PromotionPolicy policy = catalog.promotionPolicy(order.promotionId);
+        if (policy == null) throw ApiException.conflict("Không thể tính lại ưu đãi của đơn. Vui lòng liên hệ quán");
+        order.promotionType = policy.type();
+        order.promotionValue = policy.value();
+      }
+      order.discount = "PERCENT".equals(order.promotionType)
+          ? subtotal.multiply(order.promotionValue).divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.DOWN)
+          : order.promotionValue;
+      order.discount = order.discount.max(BigDecimal.ZERO).min(subtotal);
+    }
+    order.total = subtotal.subtract(order.discount).subtract(order.loyaltyDiscount).max(BigDecimal.ZERO);
   }
 
   @Transactional
@@ -475,7 +652,7 @@ public class OrderService {
     }
 
     if (effectiveTarget == OrderStatus.SERVED && order.table != null) {
-      order.table.status = TableStatus.PAYMENT_PENDING;
+      order.table.status = order.paymentStatus == PaymentStatus.PAID ? TableStatus.OCCUPIED : TableStatus.PAYMENT_PENDING;
       tables.save(order.table);
       events.tableChanged(order.table);
     }
@@ -485,9 +662,8 @@ public class OrderService {
       // publish sự kiện (events.orderChanged() bên dưới), loyalty-service tự lắng nghe và
       // tích điểm bất đồng bộ. Xem ARCHITECTURE.md mục 2 & 3.2.
       if (order.table != null) {
-        // Thu tiền xong chưa có nghĩa bàn sẵn sàng cho khách mới. Giữ bàn ở trạng
-        // thái CLEANING để nhân viên chủ động xác nhận đã dọn/đặt lại bàn tại sơ đồ.
-        order.table.status = TableStatus.CLEANING;
+        // Hoàn tất hóa đơn không kết thúc lượt ngồi của khách.
+        order.table.status = TableStatus.OCCUPIED;
         tables.save(order.table);
         events.tableChanged(order.table);
       }
@@ -498,6 +674,7 @@ public class OrderService {
       // toàn dù hủy từ CONFIRMED (chưa ai đụng vào) hay từ PREPARING (huỷ do bấm nhầm
       // "Bắt đầu pha chế", xem khai báo TRANSITIONS ở đầu file — hệ thống tin vào phán
       // đoán của người bấm rằng món CHƯA thực sự được pha).
+      refundRedeemedPointsIfNeeded(order);
       inventory.refund(kitchenItems, order.code);
       if (order.table != null) {
         order.table.status = TableStatus.AVAILABLE;
@@ -514,8 +691,15 @@ public class OrderService {
     return order;
   }
 
+  /** Hoàn điểm đã dùng một lần duy nhất khi đơn chưa hoàn tất bị hủy. */
+  private void refundRedeemedPointsIfNeeded(CafeOrder order) {
+    if (order.customerId == null || order.loyaltyPointsUsed <= 0 || order.id == null) return;
+    loyalty.refundRedeemedPoints(order.customerId, order.loyaltyPointsUsed, order.id);
+  }
+
   private OrderStatus sourceStatusFor(OrderStatus target, OrderStatus orderStatus) {
     return switch (target) {
+      case CONFIRMED -> OrderStatus.CREATED;
       case PREPARING -> OrderStatus.CONFIRMED;
       case READY -> OrderStatus.PREPARING;
       case SERVED -> OrderStatus.READY;
@@ -528,7 +712,11 @@ public class OrderService {
   }
 
   public List<CafeOrder> all() {
-    return orders.findAll();
+    // Hàng vận hành phải ưu tiên đơn mới nhất. Nếu để thứ tự mặc định của DB, đơn vừa tạo
+    // bị đẩy xuống cuối vùng cuộn, khiến nhân viên tưởng rằng đơn chưa được đồng bộ.
+    return orders.findAll().stream()
+        .sorted(java.util.Comparator.comparing((CafeOrder order) -> order.createdAt).reversed())
+        .toList();
   }
 
   /** Tra cứu 1 đơn theo mã — dùng index unique trên "code" thay vì quét toàn bảng. */

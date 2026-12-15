@@ -19,7 +19,9 @@ export default function TableEntry() {
         // Quét QR tại bàn luôn là đơn uống tại quán — ép về DINE_IN phòng khi thiết bị/trình duyệt
         // này vừa dùng để đặt mang về/giao hàng trước đó (fulfillment lưu ở localStorage).
         setFulfillment({ orderType: 'DINE_IN' });
-        navigate('/menu', { replace: true });
+        // Carry the explicit QR selection through Menu's context reconciliation,
+        // page reloads and the sign-in redirect (guest/user carts are separate).
+        navigate(`/menu?table=${encodeURIComponent(table.code)}`, { replace: true });
       })
       .catch(() => setError('Không tìm thấy bàn này. Vui lòng gọi nhân viên hỗ trợ.'));
   }, [code, navigate, setTableCode, setFulfillment]);

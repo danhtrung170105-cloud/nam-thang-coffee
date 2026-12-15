@@ -2,21 +2,24 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Gift } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useRealtime } from '../../lib/ws';
 import { formatDateTime, formatVnd, ORDER_TYPE_LABEL, pointsForOrderTotal } from '../../lib/format';
 import Loading from '../../components/Loading';
 import StatusPill from '../../components/StatusPill';
+import { useLanguage } from '../../lib/useLanguage';
 
 const ACTIVE_STATUSES = ['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED'];
 
-const TABS = [
-  { key: 'active', label: 'Đang xử lý', match: (o) => ACTIVE_STATUSES.includes(o.status) },
-  { key: 'completed', label: 'Đã hoàn tất', match: (o) => o.status === 'COMPLETED' },
-  { key: 'cancelled', label: 'Đã huỷ', match: (o) => o.status === 'CANCELLED' },
+const tabs = (english) => [
+  { key: 'active', label: english ? 'In progress' : 'Đang xử lý', match: (o) => ACTIVE_STATUSES.includes(o.status) },
+  { key: 'completed', label: english ? 'Completed' : 'Đã hoàn tất', match: (o) => o.status === 'COMPLETED' },
+  { key: 'cancelled', label: english ? 'Cancelled' : 'Đã huỷ', match: (o) => o.status === 'CANCELLED' },
 ];
 
 export default function MyOrders() {
   const [orders, setOrders] = useState(null);
   const [tab, setTab] = useState('active');
+  const english = useLanguage() === 'en';
 
   useEffect(() => {
     api
@@ -25,10 +28,20 @@ export default function MyOrders() {
       .catch(() => setOrders([]));
   }, []);
 
+  // Đồng bộ danh sách đơn của khách ngay khi pha chế, thu ngân hoặc cổng thanh toán
+  // cập nhật trạng thái. Màn hình nhân viên đã dùng cùng topic này; tải lại từ endpoint
+  // /orders/mine giữ đúng phạm vi đơn thuộc tài khoản hiện tại thay vì tin payload broadcast.
+  useRealtime('/topic/orders', () => {
+    api
+      .get('/orders/mine')
+      .then(setOrders)
+      .catch(() => {});
+  });
+
   const grouped = useMemo(() => {
     if (!orders) return {};
-    return Object.fromEntries(TABS.map((t) => [t.key, orders.filter(t.match)]));
-  }, [orders]);
+    return Object.fromEntries(tabs(english).map((t) => [t.key, orders.filter(t.match)]));
+  }, [orders, english]);
 
   useEffect(() => {
     if (!orders) return;
@@ -43,15 +56,15 @@ export default function MyOrders() {
   return (
     <div>
       <div className="section-head">
-        <h2>Đơn hàng của tôi</h2>
+        <h2>{english ? 'My orders' : 'Đơn hàng của tôi'}</h2>
       </div>
 
       {orders.length === 0 ? (
-        <p className="empty">Bạn chưa có đơn hàng nào. Ghé thực đơn để đặt món đầu tiên nhé!</p>
+        <p className="empty">{english ? 'You have not placed an order yet. Browse the menu to place your first one.' : 'Bạn chưa có đơn hàng nào. Ghé thực đơn để đặt món đầu tiên nhé!'}</p>
       ) : (
         <>
           <div className="order-tabs">
-            {TABS.map((t) => (
+            {tabs(english).map((t) => (
               <button key={t.key} className={tab === t.key ? 'selected' : ''} onClick={() => setTab(t.key)}>
                 {t.label}
                 <span>{grouped[t.key]?.length || 0}</span>
@@ -60,7 +73,7 @@ export default function MyOrders() {
           </div>
 
           {visible.length === 0 ? (
-            <p className="empty">Không có đơn nào ở mục này.</p>
+            <p className="empty">{english ? 'There are no orders in this section.' : 'Không có đơn nào ở mục này.'}</p>
           ) : (
             <div className="order-grid">
               {visible.map((o) => {
@@ -77,7 +90,7 @@ export default function MyOrders() {
                     </p>
                     {earned > 0 && (
                       <p className="muted" style={{ margin: '6px 0 0', fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 4, color: '#8a6a45' }}>
-                        <Gift size={11} /> +{earned} điểm
+                        <Gift size={11} /> +{earned} {english ? 'points' : 'điểm'}
                       </p>
                     )}
                   </Link>

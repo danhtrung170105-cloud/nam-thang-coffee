@@ -76,8 +76,12 @@ public class PaymentController {
       return response;
     }
     try {
-      if ("00".equals(responseCode)) {
+      if ("00".equals(responseCode) && "00".equals(allParams.get("vnp_TransactionStatus"))) {
         BigDecimal amount = new BigDecimal(amountRaw).divide(BigDecimal.valueOf(100));
+        OrderInfo order = orders.getOrderByCode(txnRef);
+        if (amount.compareTo(order.total()) != 0 || !"VNPAY".equals(order.paymentMethod())) {
+          return Map.of("RspCode", "04", "Message", "Invalid amount or payment method");
+        }
         orders.markPaidGateway(txnRef, "VNPAY", amount);
       }
       response.put("RspCode", "00");
@@ -85,6 +89,9 @@ public class PaymentController {
     } catch (HttpClientErrorException.NotFound e) {
       response.put("RspCode", "01");
       response.put("Message", "Order not found");
+    } catch (RuntimeException e) {
+      response.put("RspCode", "99");
+      response.put("Message", "Payment could not be confirmed");
     }
     return response;
   }
@@ -99,7 +106,8 @@ public class PaymentController {
     Map<String, Object> result = new LinkedHashMap<>();
     boolean valid = vnPay.verifySignature(allParams);
     String orderCode = allParams.get("vnp_TxnRef");
-    boolean success = valid && "00".equals(allParams.get("vnp_ResponseCode"));
+    boolean success = valid && "00".equals(allParams.get("vnp_ResponseCode"))
+        && "00".equals(allParams.get("vnp_TransactionStatus"));
     boolean paid = false;
     // Sandbox accounts do not always have an IPN URL registered in the merchant portal.
     // A signed browser return is a safe recovery path for testing: re-check the total
@@ -138,6 +146,9 @@ public class PaymentController {
     }
     if ("PAID".equalsIgnoreCase(order.paymentStatus())) {
       throw new IllegalStateException("Đơn này đã được thanh toán");
+    }
+    if ("CANCELLED".equalsIgnoreCase(order.status()) || "COMPLETED".equalsIgnoreCase(order.status())) {
+      throw new IllegalStateException("Đơn này đã kết thúc, không thể khởi tạo thanh toán");
     }
   }
 

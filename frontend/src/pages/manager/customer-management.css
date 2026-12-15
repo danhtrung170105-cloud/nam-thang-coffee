@@ -8,10 +8,11 @@
 .customer-stat span { color:#9b7967; font-size:10px; }
 
 .customer-toolbar { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:22px; flex-wrap:wrap; }
-.admin-customer-search { display:flex; align-items:center; gap:9px; min-width:280px; flex:1; height:44px; padding:0 16px; border:1px solid #e7ded4; border-radius:12px; background:#fff; color:#a3806c; box-shadow:0 1px 2px rgba(73,52,43,.05); transition:border-color .18s ease, box-shadow .18s ease; }
-.admin-customer-search input { flex:1; height:100%; min-width:0; border:0; outline:0; background:transparent; color:#49362c; font:inherit; font-size:13px; }
-.admin-customer-search:focus-within { border-color:#aa694a; box-shadow:0 0 0 3px #aa694a18; }
-.customer-filters { display:flex; gap:8px; }
+.admin-customer-search { display:flex; align-items:center; gap:10px; width:min(100%,560px); min-width:280px; flex:1 1 420px; min-height:48px; padding:0 15px; border:1px solid #e3d8cf; border-radius:14px; background:#fffdfa; color:#9a7764; box-shadow:0 2px 7px rgba(73,52,43,.045); transition:border-color .18s ease, box-shadow .18s ease, background .18s ease; }
+.staff-app .admin-customer-search input { flex:1; height:46px; min-width:0; min-height:0; padding:0; border:0; border-radius:0; outline:0; background:transparent; box-shadow:none; color:#49362c; font:inherit; font-size:13px; }
+.admin-customer-search input::placeholder { color:#ab9384; opacity:1; }
+.admin-customer-search:focus-within { border-color:#a96849; background:#fff; box-shadow:0 0 0 4px rgba(169,104,73,.12),0 5px 14px rgba(73,52,43,.07); }
+.customer-filters { display:flex; gap:8px; flex-wrap:wrap; }
 .customer-filters button { min-height:44px; padding:0 14px; border:1px solid #e4d6cd; border-radius:11px; background:#fff; color:#684f40; font-size:12px; font-weight:800; transition:.18s ease; }
 .customer-filters button:hover { border-color:#c89c83; background:#fbf1eb; }
 .customer-filters button.active { border-color:#5a3d2e; background:#5a3d2e; color:#fffaf5; }
@@ -82,6 +83,7 @@
   .customer-stats { width:100%; }
   .customer-stat { flex:1; min-width:0; }
   .customer-toolbar { flex-direction:column; align-items:stretch; }
+  .admin-customer-search { width:100%; }
   .customer-list-columns { display:none; }
   .customer-row { grid-template-columns:42px minmax(0,1fr); gap:10px; padding:15px; }
   .customer-contact, .customer-points, .customer-status { grid-column:2; justify-self:start; }

@@ -103,7 +103,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh: loadMe }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh: loadMe, acceptSocialSession: applySession }}>
       {children}
     </AuthContext.Provider>
   );

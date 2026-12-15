@@ -60,6 +60,17 @@ public class LoyaltyService {
     return points;
   }
 
+  /**
+   * Hoàn lại điểm khi một đơn có dùng điểm bị hủy. Một đơn chỉ được hoàn đúng một lần,
+   * kể cả khi thao tác hủy bị gửi lại do lỗi mạng hoặc retry giữa các service.
+   */
+  @Transactional
+  public void refundRedeemedPoints(Long userId, int points, Long orderId) {
+    if (userId == null || points <= 0 || orderId == null) return;
+    if (transactions.existsByUserIdAndOrderIdAndReason(userId, orderId, LoyaltyReason.REFUND_REDEEM)) return;
+    applyDelta(userId, points, LoyaltyReason.REFUND_REDEEM, orderId);
+  }
+
   public BigDecimal discountForPoints(int points) {
     return DISCOUNT_PER_100_POINTS
         .multiply(BigDecimal.valueOf(points))

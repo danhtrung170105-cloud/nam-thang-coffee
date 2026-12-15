@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Tương đương bản gốc (vn.namthang.api.InventoryController) — path/quyền giữ nguyên, chỉ
@@ -120,13 +123,23 @@ public class InventoryController {
 
   @GetMapping("/stock-movements")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
-  public List<StockMovement> stockMovements() {
-    return stockMovements.findTop50ByOrderByCreatedAtDesc();
+  public List<StockMovement> stockMovements(
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to) {
+    if (from == null && to == null) return stockMovements.findTop100ByOrderByCreatedAtDesc();
+    LocalDate start = from == null ? LocalDate.of(2000, 1, 1) : from;
+    LocalDate end = to == null ? LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")) : to;
+    if (end.isBefore(start)) throw new IllegalArgumentException("Khoảng thời gian không hợp lệ");
+    ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+    Instant fromInstant = start.atStartOfDay(zone).toInstant();
+    Instant toExclusive = end.plusDays(1).atStartOfDay(zone).toInstant();
+    return stockMovements.findTop100ByCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(fromInstant, toExclusive);
   }
 
   @PostMapping("/ingredients")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Ingredient createIngredient(@RequestBody Ingredient body) {
+    validateIngredientAmounts(body.stock, body.reorderLevel);
     body.id = null;
     Ingredient saved = ingredients.save(body);
     events.changed("INGREDIENT", saved.id);
@@ -148,6 +161,7 @@ public class InventoryController {
     Ingredient existing = ingredients.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
     BigDecimal oldStock = existing.stock;
     BigDecimal newStock = body.stock() == null ? oldStock : body.stock();
+    validateIngredientAmounts(newStock, body.reorderLevel());
     BigDecimal delta = newStock.subtract(oldStock);
     if (delta.compareTo(BigDecimal.ZERO) != 0 && (body.reason() == null || body.reason().isBlank())) {
       throw new IllegalArgumentException("Vui lòng nhập lý do khi thay đổi tồn kho (ví dụ: kiểm kê, hao hụt, hư hỏng)");
@@ -191,6 +205,10 @@ public class InventoryController {
   @PostMapping("/recipes")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public RecipeItem addRecipe(@RequestBody RecipeRequest body) {
+    validateRecipeQuantity(body.qtyPerUnit());
+    if (body.productId() == null || body.ingredientId() == null) {
+      throw new IllegalArgumentException("Vui lòng chọn món và nguyên liệu");
+    }
     Ingredient ingredient = ingredients.findById(body.ingredientId()).orElseThrow(() -> new NoSuchElementException("Không tìm thấy nguyên liệu"));
     RecipeItem saved = recipeItems.save(new RecipeItem(body.productId(), ingredient, body.qtyPerUnit()));
     events.changed("RECIPE", saved.id);
@@ -201,9 +219,7 @@ public class InventoryController {
   @PatchMapping("/recipes/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public RecipeItem updateRecipeQuantity(@PathVariable Long id, @RequestBody RecipeQuantityRequest body) {
-    if (body.qtyPerUnit() == null || body.qtyPerUnit().compareTo(BigDecimal.ZERO) <= 0) {
-      throw new IllegalArgumentException("Định lượng phải lớn hơn 0");
-    }
+    validateRecipeQuantity(body.qtyPerUnit());
     RecipeItem recipe = recipeItems.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy công thức"));
     recipe.qtyPerUnit = body.qtyPerUnit();
     RecipeItem saved = recipeItems.save(recipe);
@@ -211,10 +227,24 @@ public class InventoryController {
     return saved;
   }
 
+  private static void validateRecipeQuantity(BigDecimal quantity) {
+    if (quantity == null || quantity.compareTo(new BigDecimal("0.01")) < 0
+        || quantity.stripTrailingZeros().scale() > 2) {
+      throw new IllegalArgumentException("Định lượng tối thiểu 0,01 và tối đa 2 số thập phân");
+    }
+  }
+
   @DeleteMapping("/recipes/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public void deleteRecipe(@PathVariable Long id) {
     recipeItems.deleteById(id);
     events.changed("RECIPE", id);
+  }
+
+  private void validateIngredientAmounts(BigDecimal stock, BigDecimal reorderLevel) {
+    if ((stock != null && stock.signum() < 0)
+        || (reorderLevel != null && reorderLevel.signum() < 0)) {
+      throw new IllegalArgumentException("Tồn kho và ngưỡng cảnh báo không thể là số âm");
+    }
   }
 }

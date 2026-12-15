@@ -1,0 +1,534 @@
+{
+  "run": "46538061",
+  "summary": {
+    "total": 97,
+    "passed": 97,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "login-owner",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "login-manager",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "login-cashier",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "login-barista",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "register-a",
+      "pass": true,
+      "status": 201
+    },
+    {
+      "name": "register-b",
+      "pass": true,
+      "status": 201
+    },
+    {
+      "name": "register-c",
+      "pass": true,
+      "status": 201
+    },
+    {
+      "name": "public-/products",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "public-/categories",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "public-/toppings",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "public-/tables/available",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "public-/inventory/max-sellable-quantities",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "public-/payments/warm",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q02-create-reject-0",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-create-reject--1",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "cash-create",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q13-preferences-persist",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "confirm-order",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q02-POST-/orders/69/items-0",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-PATCH-/orders/69/items-0",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-POST-/orders/add-items-to-table-0",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-POST-/orders/69/items--1",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-PATCH-/orders/69/items--1",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-POST-/orders/add-items-to-table--1",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0].quantity: must be greater than or equal to 1"
+    },
+    {
+      "name": "Q02-null-item",
+      "pass": true,
+      "status": 400,
+      "detail": "items[0]: must not be null"
+    },
+    {
+      "name": "Q13-edit-preserves-preferences",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q13-barista-sees-preferences",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "cash-PREPARING",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "cash-READY",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "cash-SERVED",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "cash-pay",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "loyalty-still-accessible",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "promo-PERCENT-create",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "promo-PERCENT-order",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q05-PERCENT-snapshot-survives-used-disabled-promo",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q13-PERCENT-added-preferences",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "promo-AMOUNT-create",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "promo-AMOUNT-order",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q05-AMOUNT-snapshot-survives-used-disabled-promo",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q13-AMOUNT-added-preferences",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "fixture-table-0",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "fixture-table-1",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "fixture-table-2",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q06-reject-past",
+      "pass": true,
+      "status": 400,
+      "detail": "Vui lòng đặt trước giờ đến ít nhất 30 phút"
+    },
+    {
+      "name": "Q06-reject-too-far",
+      "pass": true,
+      "status": 400,
+      "detail": "Chỉ nhận lịch đặt trong hôm nay và 7 ngày tới"
+    },
+    {
+      "name": "Q06-reject-phone",
+      "pass": true,
+      "status": 400,
+      "detail": "Số điện thoại Việt Nam không hợp lệ"
+    },
+    {
+      "name": "Q06-reject-before-opening",
+      "pass": true,
+      "status": 400,
+      "detail": "Thời gian sử dụng bàn phải nằm trong giờ mở cửa 07:00–22:00"
+    },
+    {
+      "name": "Q06-reject-past-closing",
+      "pass": true,
+      "status": 400,
+      "detail": "Thời gian sử dụng bàn phải nằm trong giờ mở cửa 07:00–22:00"
+    },
+    {
+      "name": "Q06-reject-duration-zero",
+      "pass": true,
+      "status": 400,
+      "detail": "Thời lượng đặt bàn phải từ 1 đến 4 giờ"
+    },
+    {
+      "name": "Q06-reject-duration-five",
+      "pass": true,
+      "status": 400,
+      "detail": "Thời lượng đặt bàn phải từ 1 đến 4 giờ"
+    },
+    {
+      "name": "Q06-reject-negative-guests",
+      "pass": true,
+      "status": 400,
+      "detail": "Vui lòng điền đủ thông tin đặt bàn"
+    },
+    {
+      "name": "booking-tomorrow",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "same-customer-overlap-rejected",
+      "pass": true,
+      "status": 409,
+      "detail": "Bạn đã có lịch hoặc đang sử dụng bàn trong khung giờ này"
+    },
+    {
+      "name": "cleaning-gap-rejected",
+      "pass": true,
+      "status": 409,
+      "detail": "Bàn đã có lượt đặt trong khung giờ này, vui lòng chọn bàn hoặc khung giờ khác"
+    },
+    {
+      "name": "cleaning-gap-boundary-allowed",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "second-upcoming-allowed",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "third-upcoming-rejected",
+      "pass": true,
+      "status": 409,
+      "detail": "Bạn đang có 2 lịch sắp tới. Hãy hủy hoặc hoàn tất một lịch trước khi đặt thêm"
+    },
+    {
+      "name": "list-two-own-bookings",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "edit-cannot-overlap-own-booking",
+      "pass": true,
+      "status": 409,
+      "detail": "Bạn đã có lịch hoặc đang sử dụng bàn trong khung giờ này"
+    },
+    {
+      "name": "cancel-future-booking",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q07-cancel-preserves-occupied-table",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "can-book-again-after-cancel",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "concurrent-quota-max-two",
+      "pass": true
+    },
+    {
+      "name": "checkin-cannot-overwrite-occupied",
+      "pass": true,
+      "status": 409,
+      "detail": "Bàn chưa trống hoặc chưa dọn. Vui lòng xử lý bàn trước khi check-in"
+    },
+    {
+      "name": "checkin-available-table",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "using-cannot-self-cancel",
+      "pass": true,
+      "status": 409,
+      "detail": "Chỉ có thể tự hủy lịch chưa check-in. Vui lòng liên hệ nhân viên"
+    },
+    {
+      "name": "complete-booking",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "complete-needs-cleaning",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "online-create",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q01-internal-denied-none",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "Q01-internal-denied-wrong",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "Q01-internal-denied-browser-jwt",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "Q01-trusted-caller-underpayment-rejected",
+      "pass": true,
+      "status": 400,
+      "detail": "Thông tin thanh toán không khớp phương thức hoặc số tiền của đơn"
+    },
+    {
+      "name": "Q01-trusted-caller-wrong-method-rejected",
+      "pass": true,
+      "status": 400,
+      "detail": "Thông tin thanh toán không khớp phương thức hoặc số tiền của đơn"
+    },
+    {
+      "name": "legitimate-payment-service-call",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "trusted-payment-idempotent-responses",
+      "pass": true
+    },
+    {
+      "name": "one-payment-record-after-retry",
+      "pass": true
+    },
+    {
+      "name": "paid-order-cannot-self-cancel",
+      "pass": true,
+      "status": 409,
+      "detail": "Đơn đã thanh toán. Vui lòng liên hệ quán để được hỗ trợ hủy và hoàn tiền"
+    },
+    {
+      "name": "internal-guard-8081",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "internal-guard-8082",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "internal-guard-8084",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "internal-guard-8085",
+      "pass": true,
+      "status": 401,
+      "detail": "Không được phép truy cập API nội bộ"
+    },
+    {
+      "name": "staff-create",
+      "pass": true,
+      "status": 201
+    },
+    {
+      "name": "staff-can-orders-before-lock",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "staff-lock",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "Q03-locked-denied-/auth/me",
+      "pass": true,
+      "status": 401,
+      "detail": "Tài khoản đã bị khóa hoặc không còn tồn tại"
+    },
+    {
+      "name": "Q03-locked-denied-/auth/session",
+      "pass": true,
+      "status": 401,
+      "detail": "Tài khoản đã bị khóa hoặc không còn tồn tại"
+    },
+    {
+      "name": "Q03-locked-denied-/orders",
+      "pass": true,
+      "status": 401,
+      "detail": "Phiên đăng nhập không còn hợp lệ hoặc tài khoản đã bị khóa"
+    },
+    {
+      "name": "Q03-locked-denied-/inventory/ingredients",
+      "pass": true,
+      "status": 401,
+      "detail": "Phiên đăng nhập không còn hợp lệ hoặc tài khoản đã bị khóa"
+    },
+    {
+      "name": "Q03-locked-denied-/products",
+      "pass": true,
+      "status": 401,
+      "detail": "Phiên đăng nhập không còn hợp lệ hoặc tài khoản đã bị khóa"
+    },
+    {
+      "name": "Q03-locked-denied-/loyalty/me",
+      "pass": true,
+      "status": 401,
+      "detail": "Phiên đăng nhập không còn hợp lệ hoặc tài khoản đã bị khóa"
+    },
+    {
+      "name": "downgraded-old-token-denied-orders",
+      "pass": true,
+      "status": 403,
+      "detail": "Không đủ quyền truy cập"
+    },
+    {
+      "name": "downgraded-old-token-denied-inventory",
+      "pass": true,
+      "status": 403,
+      "detail": "Không đủ quyền truy cập"
+    },
+    {
+      "name": "deleted-old-token-denied-orders",
+      "pass": true,
+      "status": 401,
+      "detail": "Phiên đăng nhập không còn hợp lệ hoặc tài khoản đã bị khóa"
+    },
+    {
+      "name": "public-tracking-redacts-contact",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "public-tracking-redacts-item-note",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "owner-tracking-keeps-item-note",
+      "pass": true,
+      "status": 200
+    }
+  ]
+}

@@ -149,6 +149,10 @@ public class InventoryService {
   }
 
   private Map<Long, RequiredIngredient> requiredIngredients(List<OrderItemQty> items) {
+    if (items == null || items.isEmpty() || items.stream().anyMatch(i -> i == null
+        || i.productId() == null || i.quantity() < 1)) {
+      throw new IllegalArgumentException("Số lượng món phải từ 1 trở lên");
+    }
     Map<Long, RequiredIngredient> required = new LinkedHashMap<>();
     Map<String, Ingredient> ingredientsByName = ingredients.findAll().stream()
         .collect(Collectors.toMap(item -> normalizeName(item.name), item -> item, (first, ignored) -> first));

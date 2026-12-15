@@ -14,6 +14,7 @@ public interface TableReservationRepository extends JpaRepository<TableReservati
   Optional<TableReservation> findByCode(String code);
   List<TableReservation> findByCancelledFalse();
   List<TableReservation> findByCustomerIdAndStatusIn(Long customerId, List<BookingStatus> statuses);
+  List<TableReservation> findByTable_IdAndStatusIn(Long tableId, List<BookingStatus> statuses);
 
   /** Đặt bàn đang "sống" của 1 bàn cụ thể, chồng lấn khung giờ nửa-mở [start, end). */
   @Query("select r from TableReservation r where r.table.id = :tableId and r.status in :active "

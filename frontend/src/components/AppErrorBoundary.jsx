@@ -10,12 +10,22 @@ const RELOAD_ONCE_KEY = 'namthang.reloadedAfterChunkError';
 
 function isStaleDeployError(error) {
   const message = String(error?.message || error || '');
-  return /fetch dynamically imported module|loading chunk|importing a module script failed|dynamically imported module/i.test(message);
+  return /fetch dynamically imported module|loading chunk|importing a module script failed|dynamically imported module|failed to fetch|networkerror|css chunk/i.test(message);
 }
 
 /** Không để một lỗi giao diện biến toàn bộ website thành trang trắng trên production. */
 export default class AppErrorBoundary extends Component {
   state = { hasError: false };
+
+  componentDidMount() {
+    // Tab đã tải thành công bản mới thì mở lại quyền tự phục hồi cho lần deploy sau.
+    // Trước đây key này tồn tại suốt phiên tab khiến chỉ lần cập nhật đầu tự tải lại.
+    try {
+      sessionStorage.removeItem(RELOAD_ONCE_KEY);
+    } catch {
+      /* sessionStorage có thể bị chặn */
+    }
+  }
 
   static getDerivedStateFromError() {
     return { hasError: true };
@@ -46,10 +56,10 @@ export default class AppErrorBoundary extends Component {
       return (
         <main className="app-error-boundary">
           <section>
-            <span>NĂM THÁNG COFFEE</span>
-            <h1>Không thể hiển thị trang này</h1>
-            <p>Trang có thể vừa được cập nhật. Vui lòng tải lại để nhận phiên bản mới nhất.</p>
-            <button type="button" onClick={() => window.location.reload()}>Tải lại trang</button>
+            <span>Năm Tháng Coffee</span>
+            <h1>Không thể mở trang này</h1>
+            <p>Đã có gián đoạn tạm thời. Bạn hãy thử lại sau ít phút.</p>
+            <button type="button" onClick={() => window.location.reload()}>Thử lại</button>
           </section>
         </main>
       );

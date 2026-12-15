@@ -15,7 +15,7 @@ const AI_BASE_URL = import.meta.env.VITE_AI_API_URL || BASE_URL;
 // (thiếu Access-Control-Allow-Credentials) và STOMP client cứ retry vô hạn. Không được lùi về
 // BASE_URL: nếu chưa cấu hình realtime-service thì tắt realtime an toàn, thay vì kết nối nhầm
 // identity-service và tạo lỗi CORS liên tục.
-const configuredRealtimeUrl = import.meta.env.VITE_REALTIME_API_URL || null;
+const configuredRealtimeUrl = import.meta.env.VITE_REALTIME_API_URL || (BASE_URL.startsWith('/') ? window.location.origin : null);
 const normalizeServiceUrl = (url) => url?.replace(/\/api\/?$/, '').replace(/\/+$/, '');
 // Một biến môi trường cấu hình nhầm realtime bằng URL identity cũng nguy hiểm y như khi
 // không cấu hình: SockJS sẽ retry vô hạn và Console đầy lỗi CORS. Tắt realtime an toàn

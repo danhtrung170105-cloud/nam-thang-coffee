@@ -1,0 +1,3 @@
+node --test qa/ambient-controller.test.mjs
+7 tests, 7 passed, 0 failed.
+Browser: music on/off and reopen state checked; final state off.

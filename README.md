@@ -27,6 +27,11 @@ Script tự kiểm tra Docker Desktop, tạo `.env` local từ mẫu nếu thi�
 chờ frontend/API Gateway và in sẵn link demo. Các lần sau chỉ cần chạy
 `.\start-demo-local.ps1` để dùng lại image đã build. Script không xóa dữ liệu demo.
 
+Script luôn dùng nhóm Docker chính `nam-thang-coffee-main`, không tạo nhóm
+`namthang-e2e`. Script `./e2e-local-check.ps1` cũng mặc định kiểm tra API chính ở
+`http://127.0.0.1:8000/api` (có tạo đơn thử, nhập kho và đặt bàn trên dữ liệu hiện tại).
+File `docker-compose.e2e-local.yml` chỉ dùng khi chủ động cần môi trường thử riêng.
+
 Hoặc chạy trực tiếp bằng Docker Compose:
 
 ```bash
@@ -58,6 +63,12 @@ Tắt toàn bộ: `docker compose -f docker-compose.microservices.yml down` (th�
 Một số tính năng cần khóa API thật mới hoạt động đầy đủ (thanh toán VNPay, chatbot AI) — nếu không cấu hình, các tính năng này tự tắt an toàn (báo lỗi rõ ràng thay vì crash), phần còn lại của hệ thống vẫn chạy bình thường. Muốn bật đầy đủ thì tạo file `.env` ở thư mục gốc (cùng cấp `docker-compose.microservices.yml`) với các biến: `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `GEMINI_API_KEY`, `VOYAGE_API_KEY` — xem tên đầy đủ các biến trong phần `environment` của từng service ở `docker-compose.microservices.yml`.
 
 ## 3. Chạy từng service riêng lẻ (không dùng Docker)
+
+Các backend cần cùng biến bí mật `INTERNAL_API_TOKEN` để xác thực REST nội bộ.
+`start-demo-local.ps1` tự tạo khóa ngẫu nhiên trong `.env` nếu chưa có và giữ lại
+qua các lần chạy. Nếu chạy Compose trực tiếp hoặc deploy riêng các service,
+cần cấu hình cùng giá trị này; thiếu khóa thì API nội bộ từ chối truy cập.
+Khóa này chỉ đặt ở backend, không đưa vào biến `VITE_*` hoặc mã frontend.
 
 Yêu cầu: Java 21 + Maven, Node.js 20, và tự cài Postgres 16 (khuyến khích bản có pgvector cho ai-service) + Redis + Kafka.
 
@@ -92,3 +103,19 @@ docker-compose.microservices.yml   Dựng toàn bộ hệ thống bằng Docker
 ## 5. Tài liệu liên quan
 
 - `TAI_KHOAN_DEMO.md` — danh sách tài khoản demo theo từng vai trò + thao tác chính.
+
+## Demo QR trên điện thoại cùng Wi-Fi — tự nhận IP (Windows)
+
+Trên máy Windows dùng để demo, cài một lần bằng `./install-demo-network.ps1`.
+`start-demo-local.ps1` cũng tự thực hiện bước cài này. Bộ nhận IP chạy ẩn và được đăng ký tại mục Run của người dùng Windows hiện tại; không cần quyền quản trị, không đổi router/IP/firewall và không mở tunnel Internet.
+
+Những lần sau: kết nối máy tính và điện thoại cùng Wi-Fi, bật Docker, chờ hệ thống sẵn sàng, rồi mở `http://localhost:5180/quan-ly/ban`. Mã QR trên trang tự lấy IP Wi-Fi hiện tại, không cần nhập địa chỉ hay bấm tạo lại. Bộ nhận IP và trang quản lý kiểm tra khoảng 5 giây/lần; sau khi đổi mạng có thể mất khoảng 10 giây để QR mới xuất hiện.
+
+QR đang hiển thị sẽ tự được tạo lại; ảnh đã tải/in từ mạng cũ không thể tự thay nội dung. Hãy quét QR hiện trên trang quản lý trong buổi demo. Wi-Fi phải cho phép các thiết bị kết nối trực tiếp với nhau; mạng khách có cách ly thiết bị không phù hợp với kiểu demo LAN này.
+
+Bộ nhận IP ghi duy nhất địa chỉ web và thời gian vào `work/runtime/lan.json`. Docker chỉ đọc thư mục runtime đó qua mount read-only; Nginx trả JSON với `Cache-Control: no-store`. Không đọc địa chỉ cũ từ localStorage hoặc từ bundle được build trước đó. Nếu chưa nhận được mạng, trang localhost chờ địa chỉ thay vì phát QR localhost sai.
+
+Gỡ tự chạy khi không cần nữa: `./install-demo-network.ps1 -Uninstall`.
+Nếu di chuyển mã nguồn sang thư mục khác hoặc sang máy Windows khác, chạy installer tại thư mục mới một lần.
+
+Kiểm thử phần chọn địa chỉ: `node --test qa/qr-network.test.mjs`.

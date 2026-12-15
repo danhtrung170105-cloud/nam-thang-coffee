@@ -34,6 +34,7 @@ public class CategoryController {
   @PostMapping
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Category create(@RequestBody Category body) {
+    validateSortOrder(body.sortOrder);
     Category saved = repo.save(body);
     events.changed("CATEGORY", saved.id);
     return saved;
@@ -42,6 +43,7 @@ public class CategoryController {
   @PatchMapping("/{id}")
   @PreAuthorize("hasAnyRole('MANAGER','OWNER')")
   public Category update(@PathVariable Long id, @RequestBody Category body) {
+    validateSortOrder(body.sortOrder);
     Category existing = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy danh mục"));
     existing.name = body.name;
     existing.sortOrder = body.sortOrder;
@@ -55,5 +57,9 @@ public class CategoryController {
   public void delete(@PathVariable Long id) {
     repo.deleteById(id);
     events.changed("CATEGORY", id);
+  }
+
+  private void validateSortOrder(int sortOrder) {
+    if (sortOrder < 0) throw new IllegalArgumentException("Thứ tự danh mục không thể là số âm");
   }
 }

@@ -30,7 +30,13 @@ public class CatalogClient {
   public record SizeInfo(Long id, String label, BigDecimal priceDelta, boolean isDefault) {}
   public record ToppingInfo(Long id, String name, BigDecimal price, boolean available) {}
   public record PromotionValidateRequest(String code, BigDecimal subtotal) {}
-  public record PromotionValidateResponse(Long promotionId, String code, String description, BigDecimal discount, BigDecimal newTotal) {}
+  public record PromotionValidateResponse(Long promotionId, String code, String description, BigDecimal discount,
+      BigDecimal newTotal, String type, BigDecimal value) {}
+  public record PromotionPolicy(String type, BigDecimal value) {}
+
+  public PromotionPolicy promotionPolicy(Long id) {
+    return client.get().uri("/internal/promotions/{id}", id).retrieve().body(PromotionPolicy.class);
+  }
 
   public CatalogClient(RestClient.Builder builder, @Value("${services.catalog-base-url}") String baseUrl) {
     this.baseUrl = baseUrl;

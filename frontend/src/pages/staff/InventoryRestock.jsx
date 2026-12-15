@@ -9,6 +9,8 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { staffNavForRole } from './nav';
 
+const nonNegativeValue = (value) => (value === '' ? '' : Math.max(0, Number(value) || 0));
+
 /**
  * Cho phép nhân viên (không chỉ quản lý) ghi nhận nguyên liệu mới về kho ngay khi nhận hàng —
  * chỉ cộng thêm số lượng, không sửa/xoá được định nghĩa nguyên liệu hay công thức. Mỗi lần nhập
@@ -97,13 +99,12 @@ export default function InventoryRestock() {
       <div className="work-top">
         <div>
           <h1>Nhập kho</h1>
-          <p>Ghi nhận nguyên liệu mới về — chỉ cộng thêm số lượng tồn kho, không sửa được định nghĩa nguyên liệu.</p>
         </div>
       </div>
 
       {loadError ? (
         <div className="form-error" style={{ marginTop: 18 }}>
-          Không thể kết nối kho: {loadError} Kiểm tra dịch vụ kho và cấu hình VITE_INVENTORY_API_URL.
+          Không thể tải dữ liệu kho lúc này. Vui lòng tải lại trang hoặc thử lại sau.
         </div>
       ) : ingredients.length === 0 ? (
         <p className="empty">Chưa có nguyên liệu nào trong hệ thống. Liên hệ quản lý để thêm mới.</p>
@@ -137,7 +138,7 @@ export default function InventoryRestock() {
           </div>
         </div>
       )}
-      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><span>NHẬP KHO</span><h2 id="staff-restock-title">{restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: e.target.value }))} /></label><label>Ghi chú nhập kho <span className="clearable-wrap"><input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} />{restockForm.note && (
+      {restockTarget && <div className="inventory-dialog-backdrop" role="presentation"><section className="inventory-dialog inventory-dialog-small" role="dialog" aria-modal="true" aria-labelledby="staff-restock-title"><div className="inventory-dialog-header"><div><h2 id="staff-restock-title">Nhập kho: {restockTarget.name}</h2><p>Tồn hiện tại: <b>{restockTarget.stock} {restockTarget.unit}</b></p></div><button className="round" title="Đóng" onClick={() => setRestockTarget(null)}><X size={16} /></button></div><div className="inventory-dialog-form"><label>Số lượng nhập thêm ({restockTarget.unit})<input autoFocus type="number" min="0" placeholder="Ví dụ: 5" value={restockForm.amount} onChange={(e) => setRestockForm((form) => ({ ...form, amount: nonNegativeValue(e.target.value) }))} /></label><label>Ghi chú nhập kho <span className="clearable-wrap"><input placeholder="Ví dụ: Nhà cung cấp A, phiếu nhập #001" value={restockForm.note} onChange={(e) => setRestockForm((form) => ({ ...form, note: e.target.value }))} />{restockForm.note && (
   <button type="button" className="input-clear-btn" onClick={() => setRestockForm((f) => ({ ...f, note: '' }))} aria-label="Xóa" tabIndex={-1}>
     <X size={13} />
   </button>

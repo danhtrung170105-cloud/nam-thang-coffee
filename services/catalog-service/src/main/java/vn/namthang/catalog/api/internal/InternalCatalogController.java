@@ -92,7 +92,12 @@ public class InternalCatalogController {
     Promotion promo = promotionService.validate(body.code(), body.subtotal());
     BigDecimal discount = promotionService.discountFor(promo, body.subtotal());
     return new ValidateResponse(promo.id, promo.code, promo.description, discount,
-        body.subtotal().subtract(discount).max(BigDecimal.ZERO));
+        body.subtotal().subtract(discount).max(BigDecimal.ZERO), promo.type.name(), promo.value);
+  }
+
+  @GetMapping("/promotions/{id}")
+  public Promotion promotionPolicy(@PathVariable Long id) {
+    return promotions.findById(id).orElseThrow(() -> new NoSuchElementException("Không tìm thấy khuyến mãi"));
   }
 
   @PostMapping("/promotions/{id}/mark-used")

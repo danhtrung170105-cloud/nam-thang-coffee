@@ -16,8 +16,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $composeFile = Join-Path $projectRoot 'docker-compose.microservices.yml'
+$projectName = 'nam-thang-coffee-main'
 $envFile = Join-Path $projectRoot '.env'
 $envExample = Join-Path $projectRoot '.env.example'
+
+& (Join-Path $projectRoot 'install-demo-network.ps1')
 
 function Test-LocalUrl {
   param([string]$Url)
@@ -37,6 +40,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 
 try {
   docker info *> $null
+  if ($LASTEXITCODE -ne 0) { throw 'Docker daemon is unavailable.' }
 } catch {
   throw 'Docker Desktop chưa chạy. Hãy mở Docker Desktop, chờ trạng thái Running rồi chạy lại script.'
 }
@@ -47,9 +51,22 @@ if (-not (Test-Path -LiteralPath $envFile)) {
   Write-Host 'Bạn có thể bổ sung khóa VNPay/Gemini trong .env nếu cần demo các tính năng đó.' -ForegroundColor DarkYellow
 }
 
+# Keep a stable, random service credential across rebuilds; never print it.
+$envText = Get-Content -LiteralPath $envFile -Raw
+if ($envText -notmatch '(?m)^INTERNAL_API_TOKEN=\S+') {
+  $tokenBytes = New-Object byte[] 32
+  $tokenGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $tokenGenerator.GetBytes($tokenBytes) } finally { $tokenGenerator.Dispose() }
+  $serviceToken = [BitConverter]::ToString($tokenBytes).Replace('-', '').ToLowerInvariant()
+  $envText = $envText -replace '(?m)^INTERNAL_API_TOKEN=.*\r?\n?', ''
+  Add-Content -LiteralPath $envFile -Value ''
+  Set-Content -LiteralPath $envFile -Value ($envText.TrimEnd() + "`nINTERNAL_API_TOKEN=$serviceToken") -Encoding utf8
+  Write-Host 'Đã tạo khóa xác thực nội bộ cho các service.' -ForegroundColor DarkGreen
+}
+
 Push-Location $projectRoot
 try {
-  $upArgs = @('compose', '-f', $composeFile, 'up', '-d')
+  $upArgs = @('compose', '-p', $projectName, '-f', $composeFile, 'up', '-d')
   if ($Rebuild) {
     $upArgs += '--build'
     Write-Host 'Đang build lại và khởi động các service…' -ForegroundColor Yellow
@@ -70,7 +87,7 @@ try {
   }
 
   Write-Host "`n--- Trạng thái container ---" -ForegroundColor Cyan
-  & docker compose -f $composeFile ps
+  & docker compose -p $projectName -f $composeFile ps
 
   Write-Host "`n--- Link demo local ---" -ForegroundColor Cyan
   Write-Host 'Frontend:    http://localhost:5180'

@@ -53,7 +53,7 @@ export default function MemoryModeration() {
 
   return <StaffShell navItems={MANAGER_NAV}>
     <div className="work-top memory-moderation-heading">
-      <div><span className="staff-page-kicker">KIỂM DUYỆT NỘI DUNG</span><h1>Kỷ niệm khách hàng</h1><p>Bài mới và mọi bài đã chỉnh sửa đều phải được duyệt trước khi xuất hiện công khai.</p></div>
+      <div><h1>Kỷ niệm khách hàng</h1></div>
       <button className="memory-refresh" onClick={load}><RefreshCw size={16} /> Làm mới</button>
     </div>
     <section className="memory-moderation-card">

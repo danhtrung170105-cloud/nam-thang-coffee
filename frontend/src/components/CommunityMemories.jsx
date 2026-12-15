@@ -19,44 +19,6 @@ import "./community-memories.css";
 import "./community-date-picker.css";
 import "./community-memories-feedback.css";
 
-export const memoryFallback = [
-  {
-    id: "sample-1",
-    authorName: "Minh Anh",
-    title: "Chiếc bàn cạnh cửa sổ năm ấy",
-    content:
-      "Ngày còn là sinh viên, chúng mình thường hẹn nhau sau giờ học ở một góc nhỏ gần cửa sổ. Có hôm chỉ gọi một ly cà phê rồi ngồi đến khi trời tối, kể hết chuyện bài vở, chuyện tương lai và những điều chưa dám nói. Nhiều năm trôi qua, mùi cà phê phin vẫn khiến mình nhớ những buổi chiều ấy — rất bình thường mà cũng rất đẹp.",
-    createdAt: "2025-05-16T10:00:00Z",
-    likes: 24,
-  },
-  {
-    id: "sample-2",
-    authorName: "Thảo Vy",
-    title: "Một lời hẹn sau mùa thi",
-    content:
-      "Mùa thi năm cuối, cả nhóm gần như sống cùng deadline. Đến ngày nộp bài, chúng mình hẹn nhau ở Năm Tháng, không ai mang laptop nữa, chỉ mang những câu chuyện đã để dành quá lâu. Ly nước hôm ấy có vị ngọt hơn thường ngày, có lẽ vì ai cũng biết một chặng đường đã khép lại và tình bạn thì vẫn còn ở đó.",
-    createdAt: "2025-06-04T10:00:00Z",
-    likes: 18,
-  },
-  {
-    id: "sample-3",
-    authorName: "Quang Huy",
-    title: "Bản nhạc nghe chưa hết",
-    content:
-      "Có một buổi chiều mưa, quán bật đúng bài hát chúng mình từng nghe năm nhất. Cả nhóm ngồi im một lúc lâu, rồi một đứa bất chợt nói: hóa ra thời gian trôi nhanh thật. Không ai đáp, chỉ cùng nâng ly lên. Có những lời tạm biệt không cần nói ra, vì kỷ niệm đã tự ở lại.",
-    createdAt: "2025-07-22T10:00:00Z",
-    likes: 31,
-  },
-  {
-    id: "sample-4",
-    authorName: "Khánh Linh",
-    title: "Ngày tốt nghiệp, chúng mình vẫn hẹn nhau",
-    content:
-      "Sau lễ tốt nghiệp, áo cử nhân được gấp vội trong balo, chúng mình ghé quán như một thói quen. Không còn những bài kiểm tra ngày mai, không còn chuyện xin gia hạn deadline. Nhưng chiếc bàn cũ, câu chào quen và những ly nước vẫn khiến tất cả thấy mình như chưa hề rời xa những năm tháng sinh viên.",
-    createdAt: "2025-08-09T10:00:00Z",
-    likes: 42,
-  },
-];
 export const memoryDate = (
   value,
   language = localStorage.getItem("nam-thang-language") || "vi",
@@ -107,19 +69,11 @@ const typedDate = (value) => {
     : "";
 };
 const emptyForm = { title: "", content: "", imageUrl: "" };
-const memoryTranslations = {
-  "sample-1": { title: "That table by the window", content: "Back in our student days, we would meet after class at a small table by the window. Sometimes we ordered just one coffee and stayed until dark, sharing stories about classes, the future and things we had not yet dared to say. Years later, the scent of phin coffee still brings those afternoons back — simple, and beautiful." },
-  "sample-2": { title: "A promise after exam season", content: "During our final exams, the whole group practically lived with deadlines. On submission day, we met at Năm Tháng with no laptops — only the stories we had saved for too long. The drinks tasted sweeter than usual, perhaps because we all knew one chapter was ending while our friendship remained." },
-  "sample-3": { title: "The song we never finished", content: "One rainy afternoon, the café played the song we used to listen to in our first year. We sat quietly for a while, then someone said that time really does pass quickly. No one answered; we simply raised our cups. Some goodbyes need no words, because the memories have already stayed." },
-  "sample-4": { title: "After graduation, we still meet here", content: "After graduation, our gowns were folded hurriedly into backpacks and we stopped by the café out of habit. There were no exams waiting tomorrow and no requests for deadline extensions. Yet the familiar table, the familiar greeting and our drinks still made us feel as if we had never left our student days behind." },
-};
-const localizeMemory = (memory, language) => language === "en" && memoryTranslations[memory.id] ? { ...memory, ...memoryTranslations[memory.id] } : memory;
-
 export default function CommunityMemories() {
   const { user } = useAuth();
   const { push } = useToast();
   const confirm = useConfirm();
-  const [memories, setMemories] = useState(memoryFallback);
+  const [memories, setMemories] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
@@ -134,8 +88,8 @@ export default function CommunityMemories() {
   const load = () =>
     api
       .get("/customer-memories")
-      .then((items) => setMemories(items.length ? items : memoryFallback))
-      .catch(() => {});
+      .then((items) => setMemories(Array.isArray(items) ? items : []))
+      .catch(() => setMemories([]));
   useEffect(() => {
     load();
   }, []);
@@ -230,16 +184,6 @@ export default function CommunityMemories() {
   const like = async (memory) => {
     if (!user) {
       push("Hãy đăng nhập để gửi yêu thích", "error");
-      return;
-    }
-    if (String(memory.id).startsWith("sample")) {
-      setMemories((items) =>
-        items.map((item) =>
-          item.id === memory.id
-            ? { ...item, likes: (item.likes || 0) + 1 }
-            : item,
-        ),
-      );
       return;
     }
     try {
@@ -435,7 +379,6 @@ export default function CommunityMemories() {
         <div className="memory-carousel">
           <div className="memory-grid">
             {visible.map((memory) => {
-              const localizedMemory = localizeMemory(memory, language);
               const isOwner =
                 user &&
                 String(user.id) === String(memory.authorId);
@@ -458,7 +401,7 @@ export default function CommunityMemories() {
                     <Heart size={17} /> <span>{memory.likes || 0}</span>
                   </button>
                   <small>{memory.authorName}</small>
-                  <h3>{localizedMemory.title}</h3>
+                  <h3>{memory.title}</h3>
                   <time>
                     {language === "en" ? "Posted " : "Đăng ngày "}
                     {memoryDate(memory.createdAt, language)}
@@ -466,7 +409,7 @@ export default function CommunityMemories() {
                       ? ` · ${language === "en" ? "Edited " : "Chỉnh sửa "}${memoryDate(memory.updatedAt, language)}`
                       : ""}
                   </time>
-                  <p>{localizedMemory.content}</p>
+                  <p>{memory.content}</p>
                   <Link
                     className="memory-read"
                     to={`/ky-niem/${memory.id}`}

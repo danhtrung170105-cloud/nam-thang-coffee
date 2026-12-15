@@ -49,9 +49,9 @@ public class InternalOrderController {
   public OrderInfo markPaidGateway(@PathVariable String code, @RequestBody MarkPaidRequest body) {
     PaymentMethod method;
     try {
-      method = body.method() == null ? PaymentMethod.VNPAY : PaymentMethod.valueOf(body.method().toUpperCase());
-    } catch (IllegalArgumentException ex) {
-      method = PaymentMethod.VNPAY;
+      method = PaymentMethod.valueOf(body.method().toUpperCase());
+    } catch (IllegalArgumentException | NullPointerException ex) {
+      throw new IllegalArgumentException("Phương thức thanh toán không hợp lệ");
     }
     CafeOrder order = orderService.markPaidByGateway(code, method, body.amount());
     return orderInfo(order);

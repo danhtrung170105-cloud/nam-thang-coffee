@@ -4,7 +4,7 @@ export const newsItems = [
     tag: 'KHÔNG GIAN',
     title: 'Một góc nhỏ cho những buổi học không vội',
     summary: 'Tìm một chỗ ngồi đủ yên, một ly cà phê đủ thơm và để ý tưởng được tiếp tục.',
-    image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1400&q=88',
+    image: 'https://images.unsplash.com/photo-1777603409660-98e40617c772?auto=format&fit=crop&w=1400&q=88',
     body: [
       'Có những buổi chiều, thành phố ngoài kia dường như chạy nhanh hơn thường lệ. Tin nhắn đến liên tục, danh sách việc cần làm dài thêm, còn trang tài liệu trước mặt vẫn chưa chịu mở ra câu đầu tiên. Khi ấy, điều ta cần đôi khi không phải là một điều gì thật lớn lao — chỉ là một chiếc bàn đủ yên, một ổ cắm ở gần, một ly cà phê còn ấm và cảm giác rằng mình vẫn có thể bắt đầu lại từ từ.',
       'Ở Năm Tháng, chúng mình thường thấy những cuốn vở mở cạnh chiếc laptop, những dòng ghi chú chen giữa vài vệt nước tròn trên mặt bàn, những bạn trẻ ngồi lặng im thật lâu rồi bỗng mỉm cười khi tìm được lời giải. Mỗi người mang đến một câu chuyện riêng, nhưng đều vô tình gặp nhau ở nhu cầu giản dị: cần một nơi không thúc giục, không phán xét, chỉ đủ nhẹ nhàng để ý tưởng kịp trở về.',
@@ -16,7 +16,7 @@ export const newsItems = [
     tag: 'CHUYỆN CỦA QUÁN',
     title: 'Năm Tháng chuẩn bị cho một mùa gặp gỡ mới',
     summary: 'Từ chiếc bàn nhỏ đến góc cửa sổ, mọi chi tiết đều được giữ lại cho những kỷ niệm.',
-    image: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1400&q=88',
+    image: 'https://images.unsplash.com/photo-1761064392929-0ddc4654d7af?auto=format&fit=crop&w=1400&q=88',
     body: [
       'Mỗi lần xếp lại những chiếc ghế vào đầu ngày, chúng mình thường tự hỏi: hôm nay, ở chiếc bàn này sẽ có câu chuyện nào bắt đầu? Có thể là một buổi hẹn đầu còn nhiều ngập ngừng. Có thể là nhóm bạn cũ sau nhiều tháng mới kịp ngồi đủ mặt. Cũng có thể chỉ là một người ghé vào một mình, cần một nơi để nghe lòng mình rõ hơn.',
       'Vì thế, sự chuẩn bị của Năm Tháng chưa bao giờ chỉ là lau một mặt bàn hay mở một bản nhạc. Đó là việc chỉnh lại chiếc rèm để nắng rơi vừa đủ, chọn một bình hoa nhỏ cho góc cửa sổ, để sẵn một chiếc ghế trống cạnh bàn dài. Những chi tiết ấy rất nhỏ, nhỏ đến mức có thể chẳng ai nhắc tới, nhưng chúng góp phần làm nên cảm giác quen thuộc khiến người ta muốn quay lại.',

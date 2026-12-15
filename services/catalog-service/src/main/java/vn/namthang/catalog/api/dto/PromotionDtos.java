@@ -8,5 +8,6 @@ public class PromotionDtos {
   /** Dùng cho order-service gọi nội bộ khi áp mã lúc tạo đơn. */
   public record ValidateRequest(String code, BigDecimal subtotal) {}
 
-  public record ValidateResponse(Long promotionId, String code, String description, BigDecimal discount, BigDecimal newTotal) {}
+  public record ValidateResponse(Long promotionId, String code, String description, BigDecimal discount,
+      BigDecimal newTotal, String type, BigDecimal value) {}
 }
