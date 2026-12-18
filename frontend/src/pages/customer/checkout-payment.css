@@ -1,4 +1,12 @@
 .checkout-page .panel h2 { display: flex; align-items: center; gap: 8px; }
+.checkout-table-map-section{margin-top:14px}
+.checkout-table-map-toggle{display:inline-flex;align-items:center;gap:7px;color:#78553e;font-size:12px;font-weight:750}
+.checkout-table-map{display:grid;gap:12px;margin-top:12px}
+.checkout-map-floors{display:flex;gap:7px;flex-wrap:wrap}
+.checkout-map-floors button{padding:7px 12px;border:1px solid #e2d3c7;border-radius:8px;background:#fffaf6;color:#785b47;font-size:12px}
+.checkout-map-floors button.selected{background:#604533;border-color:#604533;color:#fff}
+.checkout-table-map .reservation-floorplan{position:static;top:auto;width:100%;max-width:420px;box-sizing:border-box;margin:0;padding:20px;border-radius:16px;background:#604533}
+.checkout-table-map>small{color:#897364;line-height:1.6}
 
 .order-type-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .order-type-picker button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 92px; padding: 14px 14px 12px; border: 1.5px solid #e2d3c7; border-radius: 14px; background: #fffaf6; color: #684b3a; text-align: left; transition: .18s ease; }
@@ -24,7 +32,7 @@
 
 /* Thẻ tổng thanh toán: tách bạch phần khuyến mãi, số tiền và phương thức thanh toán. */
 .checkout-summary { position:relative; padding:22px; border:1px solid #e7d9cf; border-radius:20px; background:linear-gradient(150deg,#fffefa 0%,#fffaf6 68%,#f8f0ea 100%); box-shadow:0 16px 34px rgba(67,41,27,.09); }
-.checkout-table-verification { position:absolute; z-index:5; inset:0; display:grid; align-content:center; justify-items:center; gap:9px; padding:30px; border-radius:20px; background:rgb(255 253 250 / 88%); color:#5b4032; text-align:center; backdrop-filter:blur(3px); }
+.checkout-table-verification { display:grid; justify-items:center; gap:9px; margin-top:12px; padding:16px; border-radius:12px; background:#fff8f0; color:#5b4032; text-align:center; }
 .checkout-table-verification svg { animation:checkout-spin .8s linear infinite; }
 .checkout-table-verification b { font-size:14px; }
 .checkout-table-verification small { max-width:270px; color:#896d5c; font-size:11.5px; line-height:1.5; }
@@ -102,3 +110,21 @@
 .saved-address-pill:hover { border-color: #c99a6f; }
 .saved-address-pill.selected { border-color: #8d4e38; background: #fdf8f2; box-shadow: 0 0 0 1px #8d4e38 inset; }
 .saved-address-field small { display: block; margin-top: 8px; }
+.checkout-table-map .plan-tables .live-table{opacity:1;filter:none;cursor:default;box-shadow:0 3px 0 #27160f40;gap:1px}
+.checkout-table-map .live-table.live-AVAILABLE,.checkout-map-legend .legend-AVAILABLE{background:#dcebdc;color:#31583a;border-color:#729977}
+.checkout-table-map .live-table.live-OCCUPIED,.checkout-map-legend .legend-OCCUPIED{background:#e8c4b5;color:#743e2b;border-color:#ad7158}
+.checkout-table-map .live-table.live-RESERVED,.checkout-map-legend .legend-RESERVED{background:#f4e1ad;color:#70551c;border-color:#b99a50}
+.checkout-table-map .live-table.live-PAYMENT_PENDING,.checkout-map-legend .legend-PAYMENT_PENDING{background:#e4d5ef;color:#65457f;border-color:#9a7ab5}
+.checkout-table-map .live-table.live-CLEANING,.checkout-map-legend .legend-CLEANING{background:#d1e3ed;color:#365f76;border-color:#799daf}
+.checkout-table-map .live-table.live-UNAVAILABLE,.checkout-map-legend .legend-UNAVAILABLE{background:#d8d2cc;color:#615b56;border-color:#91877d}
+.checkout-table-map .live-table.live-current{outline:2px solid #fff;outline-offset:2px}
+.checkout-table-map .live-table-state{font-size:6px;font-weight:800;white-space:nowrap}
+.checkout-table-map .live-booking-dot{position:absolute;right:2px;top:2px;width:6px;height:6px;border-radius:50%;background:#f3ce65;border:1px solid #8d6e2f}
+.checkout-map-legend{display:flex;gap:8px 14px;flex-wrap:wrap}
+.checkout-map-legend span{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#755e4e}
+.checkout-map-legend i{width:10px;height:10px;border:1px solid;border-radius:3px}
+.checkout-table-code-row{display:flex;align-items:stretch;gap:8px}
+.checkout-table-code-input{position:relative;flex:1;min-width:0}
+.checkout-table-code-input>input{width:100%;box-sizing:border-box;padding-right:38px}
+.checkout-table-code-input>.input-clear-btn{position:absolute;right:10px;top:50%;transform:translateY(-50%);margin:0}
+.checkout-table-code-row>.btn{flex:0 0 auto;min-width:90px;white-space:nowrap}

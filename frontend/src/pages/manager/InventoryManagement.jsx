@@ -177,7 +177,7 @@ export default function InventoryManagement() {
       push(`Đã xoá ${deleteTarget.name} khỏi kho.`, 'success');
       setDeleteTarget(null);
       load();
-    } catch (err) {
+    } catch {
       push('Không thể xoá — có công thức đang dùng nguyên liệu này', 'error');
     } finally {
       setSubmitting(false);

@@ -35,10 +35,11 @@ public class VnPayService {
       @Value("${vnpay.hash-secret:}") String hashSecret,
       @Value("${vnpay.pay-url:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}") String payUrl,
       @Value("${vnpay.return-url:http://localhost:5173/vnpay-return}") String returnUrl) {
-    this.tmnCode = tmnCode;
-    this.hashSecret = hashSecret;
-    this.payUrl = payUrl;
-    this.returnUrl = returnUrl;
+    // .env soạn trên Windows hay dính khoảng trắng/\r ở cuối dòng -> chữ ký sai (mã 70).
+    this.tmnCode = tmnCode == null ? "" : tmnCode.trim();
+    this.hashSecret = hashSecret == null ? "" : hashSecret.trim();
+    this.payUrl = payUrl == null ? "" : payUrl.trim();
+    this.returnUrl = returnUrl == null ? "" : returnUrl.trim();
   }
 
   public boolean isConfigured() {
@@ -47,25 +48,44 @@ public class VnPayService {
 
   /** Tạo URL để redirect khách sang trang thanh toán VNPay. amount tính bằng VNĐ (không nhân 100 trước). */
   public String buildPaymentUrl(String orderCode, BigDecimal amount, String clientIp) {
+    return buildPaymentUrl(orderCode, amount, clientIp, null);
+  }
+
+  /**
+   * @param returnUrlOverride địa chỉ trang /vnpay-return của chính frontend khách đang mở
+   *     (vd http://192.168.1.5:5180/vnpay-return khi quét QR bằng điện thoại). Null -> dùng
+   *     VNPAY_RETURN_URL. Trước đây luôn dùng cố định localhost nên điện thoại thanh toán xong
+   *     bị đưa về "localhost" của chính điện thoại -> không mở được trang kết quả.
+   */
+  public String buildPaymentUrl(String orderCode, BigDecimal amount, String clientIp, String returnUrlOverride) {
     if (!isConfigured()) {
-      throw new IllegalStateException("Chưa cấu hình VNPay (thiếu VNPAY_TMN_CODE/VNPAY_HASH_SECRET)");
+      throw new IllegalStateException("Chưa cấu hình VNPay: điền VNPAY_TMN_CODE và VNPAY_HASH_SECRET "
+          + "(lấy từ email đăng ký sandbox VNPay) vào file .env rồi khởi động lại payment-service");
     }
-    String createDate = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"))
-        .format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+    if (amount == null || amount.signum() <= 0) {
+      throw new IllegalStateException("Số tiền thanh toán không hợp lệ");
+    }
+    ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+    DateTimeFormatter vnpFormat = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    String createDate = now.format(vnpFormat);
+    // vnp_ExpireDate là tham số BẮT BUỘC của API 2.1.0 — thiếu thì sandbox báo
+    // "Dữ liệu gửi sang không đúng định dạng". Khớp với ONLINE_PAYMENT_TIMEOUT (15 phút) ở order-service.
+    String expireDate = now.plusMinutes(15).format(vnpFormat);
 
     TreeMap<String, String> params = new TreeMap<>();
     params.put("vnp_Version", "2.1.0");
     params.put("vnp_Command", "pay");
     params.put("vnp_TmnCode", tmnCode);
-    params.put("vnp_Amount", String.valueOf(amount.multiply(new BigDecimal(100)).longValue()));
+    params.put("vnp_Amount", amount.multiply(BigDecimal.valueOf(100)).setScale(0, java.math.RoundingMode.HALF_UP).toPlainString());
     params.put("vnp_CurrCode", "VND");
     params.put("vnp_TxnRef", orderCode);
     params.put("vnp_OrderInfo", "Thanh toan don hang " + orderCode);
     params.put("vnp_OrderType", "other");
     params.put("vnp_Locale", "vn");
-    params.put("vnp_ReturnUrl", returnUrl);
-    params.put("vnp_IpAddr", (clientIp == null || clientIp.isBlank()) ? "127.0.0.1" : clientIp);
+    params.put("vnp_ReturnUrl", (returnUrlOverride == null || returnUrlOverride.isBlank()) ? returnUrl : returnUrlOverride);
+    params.put("vnp_IpAddr", normalizeIp(clientIp));
     params.put("vnp_CreateDate", createDate);
+    params.put("vnp_ExpireDate", expireDate);
 
     StringBuilder hashData = new StringBuilder();
     StringBuilder query = new StringBuilder();
@@ -87,6 +107,18 @@ public class VnPayService {
     String secureHash = hmacSha512(hashSecret, hashData.toString());
     query.append("&vnp_SecureHash=").append(secureHash);
     return payUrl + "?" + query;
+  }
+
+  /**
+   * Sau nginx + Kong, X-Forwarded-For có dạng "ip-khach, ip-nginx" (nhiều IP, có dấu phẩy) hoặc
+   * IPv6 "0:0:0:0:0:0:0:1" — VNPay từ chối vnp_IpAddr dạng này. Chỉ lấy IP đầu tiên, IPv4 hợp lệ.
+   */
+  static String normalizeIp(String raw) {
+    if (raw == null) return "127.0.0.1";
+    String ip = raw.split(",")[0].trim();
+    if (ip.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return ip;
+    if (ip.startsWith("::ffff:") && ip.substring(7).matches("\\d{1,3}(\\.\\d{1,3}){3}")) return ip.substring(7);
+    return "127.0.0.1";
   }
 
   /** Xác thực chữ ký khi VNPay gọi IPN/return — bắt buộc phải kiểm tra để tránh giả mạo "đã thanh toán". */

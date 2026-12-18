@@ -12,6 +12,8 @@ import './checkout-payment.css';
 import './loyalty-checkout-feedback.css';
 import { useLanguage } from '../../lib/useLanguage';
 import { localizePreference, localizeProductName, localizeToppingName } from '../../lib/productCopy';
+import { FloorPlan } from './TableReservation';
+import { useRealtime } from '../../lib/ws';
 
 const ORDER_TYPES = ['DINE_IN', 'TAKEAWAY', 'DELIVERY'];
 const WELCOME_POINTS = 50;
@@ -133,6 +135,32 @@ export default function Checkout() {
   }, [orderType, user?.id]);
 
   const [tableInput, setTableInput] = useState(tableCode || '');
+  const [showTableMap, setShowTableMap] = useState(false);
+  const [mapTables, setMapTables] = useState([]);
+  const [mapFloor, setMapFloor] = useState(1);
+  const [mapStatus, setMapStatus] = useState('idle');
+  const loadTableMap = async (refresh = false) => {
+    if (!refresh) setMapStatus('loading');
+    try {
+      const [list, schedule] = await Promise.all([api.get('/tables/available'), api.get('/reservations/table-schedule')]);
+      const now = Date.now();
+      setMapTables((Array.isArray(list) ? list : []).map(table => {
+        const slots = schedule.filter(slot => slot.tableId === table.id);
+        const current = slots.find(slot => new Date(slot.startTime + '+07:00').getTime() <= now && new Date(slot.endTime + '+07:00').getTime() > now);
+        return { ...table, displayStatus: table.status === 'AVAILABLE' && current ? 'RESERVED' : table.status, nextBooking: slots.find(slot => new Date(slot.startTime + '+07:00').getTime() > now) };
+      }));
+      if (!refresh) setMapFloor(Number(tableInfo?.floor || list?.[0]?.floor || 1));
+      setMapStatus('ready');
+    } catch {
+      setMapStatus('error');
+    }
+  };
+  useRealtime(showTableMap ? '/topic/tables' : null, () => loadTableMap(true));
+  useEffect(() => {
+    if (!showTableMap) return undefined;
+    const timer = window.setInterval(() => loadTableMap(true), 10000);
+    return () => window.clearInterval(timer);
+  }, [showTableMap]);
   const [tableInfo, setTableInfo] = useState(null);
   const [activeTableOrder, setActiveTableOrder] = useState(null);
   const [tableError, setTableError] = useState('');
@@ -148,6 +176,9 @@ export default function Checkout() {
   // thấy bàn" lại đè lên kết quả đúng của lượt mới, hiện cả hai dòng mâu thuẫn nhau cùng lúc.
   // Đếm số thứ tự lượt tra cứu để chỉ áp dụng kết quả của lượt MỚI NHẤT.
   const tableLookupSeq = useRef(0);
+  const tableInputRef = useRef(null);
+  const phoneInputRef = useRef(null);
+  const deliveryAddressRef = useRef(null);
   const [note, setNote] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const [promoPreview, setPromoPreview] = useState(null);
@@ -254,7 +285,8 @@ export default function Checkout() {
     setTableInfo(null);
     setActiveTableOrder(null);
     setVerifiedTableCode(null);
-    if (!code) {
+    if (!code?.trim()) {
+      setTableError('Vui lòng nhập mã bàn rồi bấm Xác nhận.');
       setTableVerification(false);
       return;
     }
@@ -335,6 +367,17 @@ export default function Checkout() {
     window.location.replace(paymentUrl);
   };
 
+  const showValidationError = (message, fieldRef) => {
+    setError(message);
+    push(message, 'error');
+    if (fieldRef) {
+      window.requestAnimationFrame(() => {
+        fieldRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        fieldRef.current?.focus({ preventScroll: true });
+      });
+    }
+  };
+
   const submit = async () => {
     if (submitting) return;
     setError('');
@@ -348,33 +391,46 @@ export default function Checkout() {
       } catch (payErr) {
         await cancelUnpaidOnlineOrder(pendingGatewayPayment.order);
         setPendingGatewayPayment(null);
-        setError('Không thể kết nối VNPay; đơn chưa thanh toán đã được hủy. Các món vẫn ở trong giỏ hàng để bạn thử lại.');
+        setError(`Không thể kết nối VNPay${payErr?.message ? ` (${payErr.message})` : ''}; đơn chưa thanh toán đã được hủy. Các món vẫn ở trong giỏ hàng để bạn thử lại.`);
       } finally {
         setSubmitting(false);
       }
       return;
     }
 
-    if (orderServiceStatus === 'warming') {
-      setError('Đang kết nối máy chủ đặt món. Vui lòng chờ trong giây lát.');
+    if (items.length === 0) {
+      showValidationError('Giỏ hàng đang trống. Vui lòng chọn món trước khi đặt hàng.');
       return;
     }
 
-    if (orderType === 'DINE_IN' && !tableInfo) {
-      setTableError('Vui lòng nhập đúng mã bàn trước khi đặt món');
+    if (orderType === 'DINE_IN' && tableBillPending) {
+      showValidationError('Đang kiểm tra bàn và hóa đơn. Vui lòng chờ trong giây lát rồi thử lại.');
+      return;
+    }
+    if (orderType === 'DINE_IN' && (!tableInfo || tableError || (showTableInput && tableInput.trim().toUpperCase() !== verifiedTableCode))) {
+      const message = tableError || (tableInput.trim()
+        ? 'Vui lòng bấm Xác nhận mã bàn hợp lệ trước khi đặt món.'
+        : 'Vui lòng nhập mã bàn rồi bấm Xác nhận trước khi đặt món.');
+      setTableError(message);
+      setShowTableInput(true);
+      showValidationError(message, tableInputRef);
       return;
     }
     const normalizedPhone = normalizePhone(customerPhone);
     if (orderType !== 'DINE_IN' && !normalizedPhone) {
-      setError('Vui lòng nhập số điện thoại liên hệ');
+      showValidationError('Vui lòng nhập số điện thoại liên hệ.', phoneInputRef);
       return;
     }
     if (orderType !== 'DINE_IN' && !VIETNAM_PHONE_PATTERN.test(normalizedPhone)) {
-      setError('Nhập số điện thoại Việt Nam hợp lệ, ví dụ 0901234567.');
+      showValidationError('Nhập số điện thoại Việt Nam hợp lệ, ví dụ 0901234567.', phoneInputRef);
       return;
     }
     if (orderType === 'DELIVERY' && !deliveryAddress?.trim()) {
-      setError('Vui lòng nhập địa chỉ giao hàng');
+      showValidationError('Vui lòng nhập địa chỉ giao hàng.', deliveryAddressRef);
+      return;
+    }
+    if (orderServiceStatus === 'warming') {
+      showValidationError('Đang kết nối máy chủ đặt món. Vui lòng chờ trong giây lát rồi thử lại.');
       return;
     }
     setSubmitting(true);
@@ -428,7 +484,8 @@ export default function Checkout() {
           return;
         } catch (payErr) {
           await cancelUnpaidOnlineOrder(order);
-          setError('Không thể mở VNPay. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.');
+          // Hiện đúng lý do backend trả về (vd. chưa cấu hình VNPay) để biết cần sửa gì.
+          setError(`Không thể mở VNPay${payErr?.message ? `: ${payErr.message}` : ''}. Đơn chưa thanh toán đã được hủy; các món vẫn ở trong giỏ để bạn thử lại.`);
           return;
         }
       }
@@ -527,22 +584,41 @@ export default function Checkout() {
               ) : (
                 <>
                   <label>Mã bàn (xem trên bàn hoặc mã QR)</label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" />{tableInput && (
-  <button type="button" className="input-clear-btn" onClick={() => setTableInput('')} aria-label="Xóa" tabIndex={-1}>
+                  <div className="checkout-table-code-row">
+                    <span className="clearable-wrap checkout-table-code-input"><input ref={tableInputRef} value={tableInput} onChange={(e) => setTableInput(e.target.value.toUpperCase())} placeholder="VD: T01" aria-invalid={Boolean(tableError)} aria-describedby={tableError ? 'checkout-table-error' : undefined} />{tableInput && (
+  <button type="button" className="input-clear-btn" onClick={() => { setTableInput(''); tableInputRef.current?.focus(); }} aria-label="Xóa mã bàn">
     <X size={13} />
   </button>
-)}
+)}</span>
                     <button type="button" className="btn dark" onClick={() => { lookupTable(tableInput); setShowTableInput(false); }}>
                       Xác nhận
                     </button>
                   </div>
-                  {tableError && <p className="warning">{tableError}</p>}
+                  {tableError && <p id="checkout-table-error" className="warning" role="alert">{tableError}</p>}
                 </>
               )}
 
             </div>
           )}
+
+          {orderType === 'DINE_IN' && <div className="checkout-table-map-section">
+            <button type="button" className="link-btn checkout-table-map-toggle" aria-expanded={showTableMap} aria-controls="checkout-table-map" onClick={() => {
+              setShowTableMap(!showTableMap);
+              if (!showTableMap) loadTableMap();
+            }}><MapPin size={15} />{showTableMap ? 'Ẩn sơ đồ bàn' : 'Xem sơ đồ bàn'}</button>
+            {showTableMap && <div id="checkout-table-map" className="checkout-table-map">
+              {mapStatus === 'loading' && <p role="status">Đang tải sơ đồ bàn…</p>}
+              {mapStatus === 'error' && <div role="alert"><p>Chưa tải được sơ đồ bàn.</p><button type="button" className="btn soft" onClick={loadTableMap}>Thử lại</button></div>}
+              {mapStatus === 'ready' && <>
+                <nav className="checkout-map-floors" aria-label="Chọn tầng">{[...new Set(mapTables.map(table => Number(table.floor || 1)))].sort((a,b) => a-b).map(floor => <button type="button" key={floor} aria-pressed={mapFloor === floor} className={mapFloor === floor ? 'selected' : ''} onClick={() => setMapFloor(floor)}>Tầng {floor}</button>)}</nav>
+                <FloorPlan floor={mapFloor} tables={mapTables.filter(table => Number(table.floor || 1) === mapFloor)} selectedId={tableInfo?.id} candidateIds={new Set(mapTables.filter(table => table.status === 'AVAILABLE').map(table => table.id))} currentOrderTableCode={tableInfo?.code} canSelect={false} liveStatus />
+                <div className="checkout-map-legend">{[['AVAILABLE','Trống'],['OCCUPIED','Đang có khách'],['RESERVED','Đã giữ bàn'],['PAYMENT_PENDING','Chờ thanh toán'],['CLEANING','Đang dọn'],['UNAVAILABLE','Tạm ngưng']].map(([status,label]) => <span key={status}><i className={`legend-${status}`} />{label}</span>)}</div>
+                {mapTables.filter(table => Number(table.floor || 1) === mapFloor && table.nextBooking).map(table => <small key={table.id}>{table.code}: có lịch đặt {table.nextBooking.startTime.slice(8,10)}/{table.nextBooking.startTime.slice(5,7)} · {table.nextBooking.startTime.slice(11,16)}–{table.nextBooking.endTime.slice(11,16)}</small>)}
+                <small>Trạng thái hiện tại tự cập nhật. Bàn có lịch đặt ở giờ khác vẫn hiển thị trạng thái sử dụng hiện tại.</small>
+                <small>Tra mã trên sơ đồ, sau đó nhập mã bàn bạn đang ngồi và bấm Xác nhận.</small>
+              </>}
+            </div>}
+          </div>}
 
           {orderType !== 'DINE_IN' && savedAddresses.length > 0 && (
             <div className="field saved-address-field" style={{ marginTop: 14 }}>
@@ -576,7 +652,7 @@ export default function Checkout() {
               </div>
               <div className="field">
                 <label>Số điện thoại liên hệ</label>
-                <span className="clearable-wrap"><input type="tel" inputMode="tel" maxLength="12" value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" aria-invalid={Boolean(customerPhone && !VIETNAM_PHONE_PATTERN.test(normalizePhone(customerPhone)))} />{customerPhone && (
+                <span className="clearable-wrap"><input ref={phoneInputRef} type="tel" inputMode="tel" maxLength="12" value={customerPhone} onChange={(e) => setFulfillment({ customerPhone: e.target.value })} placeholder="VD: 0901234567" pattern="(?:\\+84|0)(?:3|5|7|8|9)[0-9]{8}" aria-invalid={Boolean(customerPhone && !VIETNAM_PHONE_PATTERN.test(normalizePhone(customerPhone)))} />{customerPhone && (
   <button type="button" className="input-clear-btn" onClick={() => setFulfillment({ customerPhone: '' })} aria-label="Xóa" tabIndex={-1}>
     <X size={13} />
   </button>
@@ -586,6 +662,7 @@ export default function Checkout() {
                 <div className="field">
                   <label>Địa chỉ giao hàng</label>
                   <textarea
+                    ref={deliveryAddressRef}
                     rows={2}
                     value={deliveryAddress}
                     onChange={(e) => setFulfillment({ deliveryAddress: e.target.value })}
@@ -740,11 +817,11 @@ export default function Checkout() {
               </>
             )}
           </div>
-          {error && <div className="form-error">{error}</div>}
+          {error && <div className="form-error" role="alert">{error}</div>}
           {orderServiceStatus === 'unavailable' && <div className="form-error">Máy chủ đặt món chưa phản hồi. Vui lòng thử lại sau ít phút.</div>}
-          <button className="primary" aria-busy={submitting} disabled={submitting || tableBillPending || (orderType === 'DINE_IN' && (!tableInfo || Boolean(tableError))) || items.length === 0 || orderServiceStatus === 'warming'} onClick={submit}>
+          <button className="primary" aria-busy={submitting} disabled={submitting} onClick={submit}>
             {submitting && <LoaderCircle className="checkout-button-spinner" size={17} />}
-            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : orderServiceStatus === 'warming' ? 'Đang kết nối máy chủ…' : activeTableOrder ? `Gọi thêm món vào đơn #${activeTableOrder.orderCode}` : pendingGatewayPayment ? 'Thử lại thanh toán VNPay' : 'Xác nhận đặt món'}
+            {submitting ? (pendingGatewayPayment ? 'Đang thử lại thanh toán…' : 'Đang gửi đơn…') : activeTableOrder ? `Gọi thêm món vào đơn #${activeTableOrder.orderCode}` : pendingGatewayPayment ? 'Thử lại thanh toán VNPay' : 'Xác nhận đặt món'}
           </button>
           {tableBillPending && (
             <div className="checkout-table-verification" role="status">

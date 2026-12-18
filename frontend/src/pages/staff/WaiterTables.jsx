@@ -176,7 +176,7 @@ export default function WaiterTables() {
     });
   };
 
-  const completeReservation = async (reservation, order) => {
+  const completeReservation = async (reservation) => {
     if (!(await confirm(`Xác nhận khách đã rời ${reservation.tableName}? Lượt đặt bàn sẽ kết thúc và bàn chuyển sang đang dọn dẹp.`))) return;
     return runAction(`complete:${reservation.code}`, async () => {
       try {
@@ -309,7 +309,7 @@ export default function WaiterTables() {
                         </button>
                       </>
                     )}
-                    <button className="btn dark" style={{ width: '100%' }} disabled={isAnyActionBusy} onClick={() => completeReservation(reservation, order)}>
+                    <button className="btn dark" style={{ width: '100%' }} disabled={isAnyActionBusy} onClick={() => completeReservation(reservation)}>
                       {completingReservation && <LoaderCircle className="spin" size={14} />} {completingReservation ? 'Đang cập nhật…' : 'Khách đã rời bàn'}
                     </button>
                   </div>

@@ -23,10 +23,13 @@ import java.util.Map;
 public class PaymentController {
   private final VnPayService vnPay;
   private final OrderClient orders;
+  private final boolean returnUrlFromOrigin;
 
-  public PaymentController(VnPayService vnPay, OrderClient orders) {
+  public PaymentController(VnPayService vnPay, OrderClient orders,
+      @org.springframework.beans.factory.annotation.Value("${vnpay.return-url-from-origin:false}") boolean returnUrlFromOrigin) {
     this.vnPay = vnPay;
     this.orders = orders;
+    this.returnUrlFromOrigin = returnUrlFromOrigin;
   }
 
   public record PaymentUrlResponse(String paymentUrl) {}
@@ -47,8 +50,9 @@ public class PaymentController {
     OrderInfo order = orders.getOrder(orderId);
     requireSelectedGateway(order, "VNPAY");
     String ip = request.getHeader("X-Forwarded-For");
+    if (ip == null || ip.isBlank()) ip = request.getHeader("X-Real-IP");
     if (ip == null || ip.isBlank()) ip = request.getRemoteAddr();
-    String url = vnPay.buildPaymentUrl(order.code(), order.total(), ip);
+    String url = vnPay.buildPaymentUrl(order.code(), order.total(), ip, returnUrlFromOrigin(request));
     return new PaymentUrlResponse(url);
   }
 
@@ -136,6 +140,21 @@ public class PaymentController {
     result.put("success", success && paid);
     result.put("orderCode", orderCode);
     return result;
+  }
+
+  /**
+   * Trả khách về đúng địa chỉ frontend họ đang dùng (localhost, IP LAN khi quét QR, hay domain
+   * Vercel). Chỉ nhận Origin dạng http(s)://host[:port] hợp lệ; không có thì dùng VNPAY_RETURN_URL.
+   */
+  private String returnUrlFromOrigin(HttpServletRequest request) {
+    // Mặc định TẮT: VNPay kiểm tra vnp_ReturnUrl theo website đã đăng ký với mã TMN; đổi domain
+    // trả về sẽ bị báo "Website này chưa được phê duyệt". Luôn dùng VNPAY_RETURN_URL đã đăng ký.
+    if (!returnUrlFromOrigin) return null;
+    String origin = request.getHeader("Origin");
+    if (origin == null || origin.isBlank() || "null".equals(origin)) return null;
+    origin = origin.trim();
+    if (!origin.matches("https?://[A-Za-z0-9.\\-\\[\\]:]+")) return null;
+    return origin.replaceAll("/+$", "") + "/vnpay-return";
   }
 
   /** A payment URL/QR must always match the method selected when the order was created. */

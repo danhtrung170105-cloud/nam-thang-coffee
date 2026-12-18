@@ -6,7 +6,6 @@ import vn.namthang.order.service.OrderService;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
-import java.util.NoSuchElementException;
 
 /**
  * API nội bộ (KHÔNG qua Kong, chỉ gọi service-to-service trong mạng Docker/K8s nội bộ) —

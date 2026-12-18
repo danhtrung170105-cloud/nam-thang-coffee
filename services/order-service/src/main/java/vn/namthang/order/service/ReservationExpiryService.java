@@ -1,7 +1,6 @@
 package vn.namthang.order.service;
 
 import vn.namthang.order.domain.BookingStatus;
-import vn.namthang.order.domain.TableReservation;
 import vn.namthang.order.kafka.OrderEventsProducer;
 import vn.namthang.order.repo.TableReservationRepository;
 import org.slf4j.Logger;

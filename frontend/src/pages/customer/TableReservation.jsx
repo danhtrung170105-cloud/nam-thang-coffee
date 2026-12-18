@@ -36,7 +36,6 @@ const initialTime = () => {
   const leadDate = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(Date.now() + 31 * 60000));
   return {date: slot && leadDate === today ? today : cafeDate(1), time: slot || '07:00'};
 };
-const GUEST_OPTIONS = Array.from({ length: 20 }, (_, index) => index + 1);
 const ACTIVE_DINE_IN_ORDER_STATUSES = new Set(['CREATED', 'CONFIRMED', 'PREPARING', 'READY', 'SERVED']);
 const normalizeTableCode = (value) => {
   const digits = String(value || '').match(/\d+/)?.[0];
@@ -75,7 +74,7 @@ function formatHHmm(isoLike) {
   return isoLike.slice(11, 16);
 }
 
-function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, currentOrderTableCode, canSelect, onSelect, actions }) {
+export function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, currentOrderTableCode, canSelect, onSelect, actions, liveStatus = false }) {
   const meta = floorPlan[floor] || floorPlan[1];
   return (
     <section className="reservation-intro reservation-floorplan">
@@ -109,11 +108,13 @@ function FloorPlan({ floor, tables, selectedId, candidateIds, reservation, curre
                 type="button"
                 disabled={!selectable}
                 onClick={() => onSelect(table)}
-                className={`${active ? 'selected ' : ''}${isCurrentTable ? 'unavailable current-position' : !visuallyAvailable ? 'unavailable' : ''}`}
-                title={isCurrentTable ? `${table.name} · Vị trí hiện tại` : `${table.name} · ${TABLE_STATUS_LABEL[table.status] || 'Trống'}`}
+                className={liveStatus ? `live-table live-${table.displayStatus || table.status}${isCurrentTable ? ' live-current' : ''}` : `${active ? 'selected ' : ''}${isCurrentTable ? 'unavailable current-position' : !visuallyAvailable ? 'unavailable' : ''}`}
+                title={liveStatus ? `${table.name} · ${TABLE_STATUS_LABEL[table.displayStatus || table.status] || 'Chưa xác định'}${table.nextBooking ? ` · Đặt ${table.nextBooking.startTime.replace('T', ' ').slice(0, 16)} – ${table.nextBooking.endTime.slice(11, 16)}` : ''}` : isCurrentTable ? `${table.name} · Vị trí hiện tại` : `${table.name} · ${TABLE_STATUS_LABEL[table.status] || 'Trống'}`}
               >
                 <b>{mapTableCode(table)}</b>
                 <small>{table.capacity} chỗ</small>
+                {liveStatus && <small className="live-table-state">{({AVAILABLE:'Trống',RESERVED:'Đã giữ',OCCUPIED:'Có khách',PAYMENT_PENDING:'Chờ trả',CLEANING:'Đang dọn',UNAVAILABLE:'Tạm ngưng'})[table.displayStatus || table.status] || 'Chưa rõ'}</small>}
+                {liveStatus && table.nextBooking && <i className="live-booking-dot" aria-label="Có lịch đặt trước" />}
               </button>
             );
           })}
@@ -190,6 +191,7 @@ export default function TableReservation() {
   const [dateError, setDateError] = useState('');
   const editFormRef = useRef(null);
   const scheduleRef = useRef(null);
+  const reservationDetailsRef = useRef(null);
   const reservationStorageKey = user ? `namthang.reservation.${user.id}` : null;
 
   const loadTables = () =>
@@ -314,6 +316,9 @@ export default function TableReservation() {
 
   const floors = useMemo(() => ALL_FLOORS, []);
   const shown = tables.filter((table) => (table.floor || 1) === floor);
+  const maxTableCapacity = Math.max(1, ...tables.map((table) => Number(table.capacity) || 0));
+  const guestOptions = Array.from({ length: maxTableCapacity }, (_, index) => index + 1);
+  const selectedGuestOptions = guestOptions.filter((guests) => !selected || guests <= Number(selected.capacity));
   const liveAvailableIds = useMemo(
     () => new Set(tables.filter((table) => table.status === 'AVAILABLE').map((table) => table.id)),
     [tables],
@@ -631,15 +636,23 @@ export default function TableReservation() {
         <FloorPlan floor={floor} tables={shown} selectedId={selectedTableId} candidateIds={candidateIds} reservation={activeReservation} currentOrderTableCode={tableCode?.toUpperCase()} canSelect={showTablePicker} onSelect={select} />
       )}
       <section className="reservation-booking">
-        <div className="reservation-manage">
-          <b>Lịch hẹn của bạn</b>
-          <small>Đặt trước ít nhất 30 phút, tối đa 7 ngày tới. Giữ tối đa 2 lịch sắp tới, không trùng giờ. Quán mở 07:00–22:00; giữa hai lượt có 15 phút dọn bàn.</small>
-          {bookings.map(r => <button type="button" key={r.code} onClick={() => { setReservation(r); setCreatingNew(false); setEditing(false); setChangingTable(false); setEditingContact(false); setSelected(null); }}>{r.date} · {r.time}–{formatHHmm(r.endTime)} · {r.tableName} · {BOOKING_STATUS_LABEL[r.status] || r.status}</button>)}
-          {!creatingNew && (activeReservation || activeDineInOrder) && <button type="button" disabled={bookings.filter(r => r.status === 'CONFIRMED' && new Date(r.endTime + '+07:00').getTime() > Date.now()).length >= 2} onClick={() => { setCreatingNew(true); setEditing(false); setEditingContact(false); setChangingTable(false); setSelected(null); setDateError(''); setForm(current => ({...current, ...initialTime(), durationHours: '1'})); }}>Đặt lịch mới</button>}
+        <div className="reservation-manage reservation-agenda">
+          <header className="reservation-agenda-heading"><div><span>ĐẶT BÀN</span><h2>Lịch hẹn của bạn</h2></div><CalendarDays size={21} /></header>
+          {bookings.length > 0 && <p className="reservation-agenda-description">Xem và quản lý những lần ghé quán sắp tới.</p>}
+          {bookings.map(r => {
+            const isCurrent = activeReservation?.code === r.code;
+            return <button type="button" key={r.code} className={`reservation-schedule-option${isCurrent ? ' is-current' : ''}`} aria-pressed={isCurrent} aria-controls="reservation-details" onClick={() => {
+              setReservation(r); setCreatingNew(false); setEditing(false); setChangingTable(false); setEditingContact(false); setSelected(null);
+              window.requestAnimationFrame(() => reservationDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+            }}><span className="reservation-date-tile"><strong>{r.date.slice(8, 10)}</strong><small>THÁNG {Number(r.date.slice(5, 7))}</small></span><span className="reservation-schedule-copy"><strong>{r.tableName}</strong><span><Clock3 size={13} /> {r.time} – {formatHHmm(r.endTime)}</span><small>{r.guests} khách · {r.date.slice(0, 4)}</small></span><span className="reservation-schedule-meta"><span className={`reservation-agenda-status status-${r.status.toLowerCase()}`}>{BOOKING_STATUS_LABEL[r.status] || r.status}</span><small>{isCurrent ? 'Đang chọn' : 'Xem chi tiết'}<ArrowRight size={13} /></small></span></button>;
+          })}
+          {!creatingNew && (activeReservation || activeDineInOrder) && <button className="reservation-add-schedule" type="button" disabled={bookings.filter(r => r.status === 'CONFIRMED' && new Date(r.endTime + '+07:00').getTime() > Date.now()).length >= 2} onClick={() => { setCreatingNew(true); setEditing(false); setEditingContact(false); setChangingTable(false); setSelected(null); setDateError(''); setForm(current => ({...current, ...initialTime(), durationHours: '1'})); }}><CalendarDays size={15} />Đặt thêm lịch khác<ArrowRight size={15} /></button>}
+          {creatingNew && <small role="status">Đang đặt lịch mới. Chọn một lịch ở trên để quay lại xem chi tiết lịch đã đặt.</small>}
+          <p className="reservation-agenda-policy">Đặt trước 30 phút · Tối đa 2 lịch trong 7 ngày<br />Giờ đón khách 07:00–22:00 · Giữa hai lượt có 15 phút dọn bàn</p>
         </div>
         {activeReservation && (
-          <div className="reservation-manage">
-            <b>Mã đặt bàn: {activeReservation.code}</b>
+          <div className="reservation-manage reservation-agenda-details" id="reservation-details" ref={reservationDetailsRef}>
+            <header><strong>Thông tin đặt bàn</strong><span>#{activeReservation.code}</span></header>
             <span>
               {activeReservation.tableName} · {floorCopy[activeReservation.floor]?.[0]} · {activeReservation.time} – {formatHHmm(activeReservation.endTime)}
             </span>
@@ -753,7 +766,7 @@ export default function TableReservation() {
             <label>
               <span>Số khách</span>
               <select value={form.guests} onChange={change('guests')}>
-                {GUEST_OPTIONS.map((n) => (
+                {guestOptions.map((n) => (
                   <option key={n} value={n}>
                     {n} khách
                   </option>
@@ -868,7 +881,7 @@ export default function TableReservation() {
                   <label>
                     Số khách
                     <select value={form.guests} onChange={change('guests')}>
-                      {GUEST_OPTIONS.map((guests) => <option key={guests} value={guests}>{guests} khách</option>)}
+                      {selectedGuestOptions.map((guests) => <option key={guests} value={guests}>{guests} khách</option>)}
                     </select>
                   </label>
                 </div>

@@ -78,6 +78,18 @@ public class TableReservationController {
   public record ContactRequest(String name, String phone, String note) {}
 
   public record TableCandidate(Long id, String code, String name, int capacity, int floor) {}
+  public record TableSchedule(Long tableId, LocalDateTime startTime, LocalDateTime endTime) {}
+
+  /** Public seating information only; never expose reservation owners or contact details. */
+  @GetMapping("/table-schedule")
+  public List<TableSchedule> tableSchedule() {
+    LocalDateTime now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+    return reservations.findAll().stream()
+        .filter(r -> ACTIVE.contains(r.status) && r.endTime != null && r.endTime.isAfter(now))
+        .filter(r -> r.table != null && r.startTime != null)
+        .sorted(Comparator.comparing(r -> r.startTime))
+        .map(r -> new TableSchedule(r.table.id, r.startTime, r.endTime)).toList();
+  }
 
   public record Response(String code, Long tableId, String tableCode, String tableName, int floor, String name, String phone,
       String date, String time, int durationHours, String endTime, int guests, String note,
@@ -427,14 +439,6 @@ public class TableReservationController {
   private TableReservation find(String code) {
     return reservations.findByCode(code)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy mã đặt bàn"));
-  }
-
-  private TableReservation editable(String code) {
-    TableReservation r = find(code);
-    if (r.status != BookingStatus.CONFIRMED) {
-      throw new ApiException(HttpStatus.FORBIDDEN, "Chỉ có thể sửa đặt bàn khi đang ở trạng thái đã xác nhận, chưa check-in");
-    }
-    return r;
   }
 
   /**

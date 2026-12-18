@@ -13,7 +13,7 @@ xóa fixture của phiên đó và khôi phục phần tồn kho do fixture làm
 Không chạy đồng thời với người đang thao tác dữ liệu để đối chiếu tồn kho chính xác.
 
 Các kết quả/runner lịch sử đã chuyển ra thư mục sao lưu bên ngoài dự án.
-Không nộp .env thật hoặc snapshot DB. Dùng prepare-submission.ps1 tạo gói mã nguồn.
+Không nộp .env thật hoặc snapshot DB. Bản nộp đã được đóng gói sẵn thành ZIP.
 
 Kiểm tra tự nhận địa chỉ QR: node --test qa/qr-network.test.mjs (6 ca).
 

@@ -72,7 +72,7 @@ export default function TableManagement() {
     try {
       await api.del(`/tables/${id}`);
       load();
-    } catch (err) {
+    } catch {
       push('Không thể xoá bàn đang có đơn', 'error');
     } finally {
       setSubmitting(false);

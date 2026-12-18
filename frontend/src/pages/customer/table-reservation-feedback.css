@@ -3,3 +3,39 @@
 .reservation-page .table-choice{scroll-margin-top:110px}
 .reservation-booking .table-choice > div:first-child > span,
 .reservation-booking .reservation-form > div:first-child > span{color:#80563f}
+.reservation-manage.reservation-agenda{gap:14px;padding:22px;background:#fffdfa;border:1px solid #e7ddd3;border-radius:18px;box-shadow:0 8px 28px #51372808}
+.reservation-agenda .reservation-agenda-heading{display:flex;align-items:center;justify-content:space-between;color:#967158}
+.reservation-agenda-heading>div{display:grid;gap:5px}
+.reservation-agenda-heading>div>span{font-size:9px;letter-spacing:1.5px;font-weight:800}
+.reservation-agenda-heading h2{margin:0;color:#49352a;font-size:21px;line-height:1.2}
+.reservation-agenda-description{margin:-5px 0 2px;color:#88756a;font-size:12px;line-height:1.5}
+.reservation-manage .reservation-schedule-option{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:13px;padding:15px;text-align:left;border:1px solid #e6ddd4;border-radius:12px;background:#fff;color:#503c30;transition:border-color .18s,background .18s}
+.reservation-manage .reservation-schedule-option:hover{border-color:#b2947d;background:#fcf8f4}
+.reservation-manage .reservation-schedule-option.is-current{border-color:#aa8468;background:#fcf8f2;box-shadow:inset 3px 0 #99704f}
+.reservation-schedule-option .reservation-date-tile{display:grid;justify-items:center;gap:3px;padding:9px 3px;border-radius:9px;background:#f0e7dd;color:#694b35}
+.reservation-date-tile strong{font-size:24px;line-height:1}
+.reservation-schedule-option .reservation-date-tile small{font-size:8px;font-weight:800;letter-spacing:.35px;color:#886a54}
+.reservation-schedule-option .reservation-schedule-copy{display:grid;gap:6px;color:#503c30}
+.reservation-schedule-copy>strong{font-size:14px}
+.reservation-schedule-copy>span{display:flex;align-items:center;gap:5px;font-size:12px;color:#79685d}
+.reservation-schedule-copy>small{font-size:10px;font-weight:500;color:#97867a}
+.reservation-schedule-option .reservation-schedule-meta{display:grid;justify-items:end;gap:12px}
+.reservation-schedule-meta .reservation-agenda-status{padding:5px 8px;border-radius:6px;background:#f1e9dd;color:#816339;font-size:10px;font-weight:750;white-space:nowrap}
+.reservation-schedule-meta .status-confirmed{background:#edf3ed;color:#497052}
+.reservation-schedule-meta>small{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:600;color:#92735c}
+.reservation-manage .reservation-add-schedule{justify-content:center;gap:8px;padding:11px;border:1px dashed #c8b29f;background:transparent;color:#74563e;border-radius:10px;font-size:12px}
+.reservation-manage .reservation-add-schedule:hover{background:#f7f0e8;border-color:#957254}
+.reservation-manage .reservation-add-schedule:disabled{opacity:.5;cursor:not-allowed}
+.reservation-agenda .reservation-agenda-policy{margin:0;padding-top:13px;border-top:1px solid #eee6de;color:#a08e81;font-size:10px;line-height:1.8;font-weight:400}
+.reservation-manage.reservation-agenda-details{gap:12px;padding:20px 22px;border:1px solid #e7ddd3;background:#fffdfa;border-radius:16px}
+.reservation-agenda-details>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid #eee6de}
+.reservation-agenda-details>header>strong{font-size:14px;color:#513b2e}
+.reservation-agenda-details>header>span{font:11px ui-monospace,monospace;color:#9a8473}
+@media(max-width:480px){.reservation-manage.reservation-agenda{padding:17px}.reservation-manage .reservation-schedule-option{grid-template-columns:48px minmax(0,1fr);gap:10px;padding:12px}.reservation-schedule-option .reservation-schedule-meta{grid-column:2;grid-template-columns:1fr auto;justify-items:start;align-items:center;gap:7px}.reservation-schedule-meta>small{justify-self:end}.reservation-date-tile strong{font-size:22px}}
+.reservation-manage .reservation-schedule-option:focus-visible{outline:2px solid #a96245;outline-offset:3px}
+#reservation-details{scroll-margin-top:110px}
+.reservation-page .reservation-row{align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.reservation-page .reservation-row>label{min-width:0;align-content:start}
+.reservation-page .reservation-row input,.reservation-page .reservation-row select{height:48px;min-height:48px;min-width:0;box-sizing:border-box}
+.reservation-page .reservation-row .reservation-field-error{margin-top:0}
+@media(max-width:560px){.reservation-page .reservation-row{grid-template-columns:1fr}}

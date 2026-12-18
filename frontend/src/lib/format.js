@@ -73,7 +73,6 @@ export const PAYMENT_METHOD_LABEL = {
 // Khớp với LoyaltyService phía backend: 1 điểm / 10.000đ chi tiêu, 100 điểm đổi được 10.000đ giảm giá.
 export const POINTS_PER_DISCOUNT_UNIT = 100;
 export const DISCOUNT_PER_100_POINTS = 10000;
-export const POINTS_PER_VND = 1 / 10000;
 
 export function discountForPoints(points) {
   return Math.floor((Math.max(0, points) / POINTS_PER_DISCOUNT_UNIT) * DISCOUNT_PER_100_POINTS);

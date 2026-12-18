@@ -174,7 +174,7 @@ export default function MenuManagement() {
     try {
       await api.del(`/categories/${id}`);
       load();
-    } catch (err) {
+    } catch {
       push('Không thể xoá — có thể còn món thuộc danh mục này', 'error');
     } finally {
       setSubmitting(false);

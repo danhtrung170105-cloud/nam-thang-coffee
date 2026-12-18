@@ -1,9 +1,0 @@
-Identity Maven verify:
-SocialAccountTest: 5 tests, 0 failures, 0 errors.
-SocialLoginTest: 9 tests, 0 failures, 0 errors.
-Frontend production build: passed.
-Local smoke: providers disabled without keys; Google/Facebook start fails safely; invalid ticket rejected; invalid callback redirects with sanitized error.
-Regression: 97/97 passed; cleanup stockDifferences=[] .
-Live Google/Meta account flow: pending provider app configuration and credentials; not tested with real provider login.
-
-Real Google configuration: imported Web OAuth JSON into local .env; google=true, facebook=false. Website Google button reaches Google account chooser. Final account selection and consent pending user; real callback/exchange success not yet verified.

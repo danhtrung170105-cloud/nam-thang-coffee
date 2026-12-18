@@ -6,6 +6,8 @@ vnpay:
   hash-secret: ${VNPAY_HASH_SECRET:}
   pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
   return-url: ${VNPAY_RETURN_URL:http://localhost:5173/vnpay-return}
+  # Chỉ bật (true) khi mọi domain frontend đều đã đăng ký với VNPay.
+  return-url-from-origin: ${VNPAY_RETURN_URL_FROM_ORIGIN:false}
 
 services:
   order-base-url: ${ORDER_SERVICE_URL:http://localhost:8083}

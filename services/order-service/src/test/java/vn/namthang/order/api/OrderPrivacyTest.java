@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import vn.namthang.order.domain.CafeOrder;
 import vn.namthang.order.repo.OrderRepository;
-import vn.namthang.order.security.CurrentUser;
 import vn.namthang.order.service.OrderService;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,8 +23,7 @@ class OrderPrivacyTest {
     item.note = "Private per-item note";
     order.items.add(item);
     when(repository.findByCodeIgnoreCase("TEST")).thenReturn(Optional.of(order));
-    // Auto-discovery also loads the Scala module from Kafka's test dependencies;
-    // use the Java collection/time mapping used by the web application.
+    // Use the Java collection/time mapping used by the web application.
     var controller = new OrderController(mock(OrderService.class), repository,
         new ObjectMapper().registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule()));
     var response = controller.track("TEST", null);
